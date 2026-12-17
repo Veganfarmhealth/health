@@ -1,0 +1,5 @@
+alter table public.appointment_requests add column status text not null default 'requested' check (status in ('requested','cancelled'));
+alter policy appointment_request on public.appointment_requests with check (user_id = (select auth.uid()) and requested_at > now() and status = 'requested' and exists (select 1 from public.clinics c where c.id = appointment_requests.clinic_id and c.published));
+create function public.cancel_own_appointment(p_id uuid) returns boolean language plpgsql security definer set search_path = '' as $$ begin update public.appointment_requests set status='cancelled' where id=p_id and user_id=auth.uid() and status='requested' and requested_at>now(); return found; end; $$;
+revoke all on function public.cancel_own_appointment(uuid) from public, anon;
+grant execute on function public.cancel_own_appointment(uuid) to authenticated;
