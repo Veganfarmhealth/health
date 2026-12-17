@@ -1,0 +1,1 @@
+alter table public.appointment_requests add constraint appointment_animal_name_length check (char_length(btrim(animal_name)) between 1 and 120), add constraint appointment_reason_length check (char_length(btrim(reason)) between 1 and 1000);
