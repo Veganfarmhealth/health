@@ -1,0 +1,137 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Transparent Veterinary Treatment Pricing | Veganfarm Health</title>
+<meta name="description" content="Compare independently reviewed indicative veterinary treatment prices from real clinics. Booking is free.">
+<link rel="stylesheet" href="assets/brand.css"><link rel="stylesheet" href="assets/pricing.css"><script type="module" src="assets/auth-guard.js"></script>
+<style>html:not(.customer-ready) body{visibility:hidden}body{margin:0;background:#f5f7f3;color:#153e2f;font:16px system-ui}
+main{max-width:1150px;margin:auto;padding:25px 18px 80px}.headline{background:linear-gradient(115deg,#123c2e,#265e48);border-radius:23px;color:#fff;padding:clamp(25px,5vw,48px);margin:20px 0}
+.headline h1{font-size:clamp(28px,4.5vw,48px);margin:12px 0;line-height:1.13}.headline p{max-width:680px;line-height:1.6;color:#e2efe8}
+a{color:#155440}p{line-height:1.6}label{font-weight:600}input,select,textarea{font:inherit}
+button{cursor:pointer} .result-status{margin:14px 0}.two-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,.75fr);gap:18px}
+.report-details{border-top:1px solid #d7e2d8;margin-top:12px;padding-top:12px}.report-details textarea{width:100%;min-height:80px;border:1px solid #b8cfc0;border-radius:10px;padding:10px}
+[hidden]{display:none!important}@media(max-width:780px){.two-cols{grid-template-columns:1fr}main{padding:13px}.headline{border-radius:15px}}
+</style><noscript><style>html:not(.customer-ready) body{visibility:visible}</style><p>JavaScript is required. <a href="emergency.html">Emergency guidance</a></p></noscript>
+</head><body><main><a href="index.html#find">← Back to veterinary care search</a>
+<header class="headline"><small>VEGANFARM HEALTH · VERIFIED INDICATIVE PRICING</small><h1>Understand veterinary costs before your visit.</h1>
+<p>Compare independently reviewed clinic-submitted service prices and calculate an indicative enquiry total. Treatment decisions and exact charges must be confirmed by the veterinarian.</p>
+</header>
+<section class="pricing-section"><h2>Compare the same veterinary service</h2>
+<div class="pricing-controls"><label>Veterinary service<select id="service"></select></label>
+<label>Animal species<select id="species"><option value="">Any supported species</option><option>Dog</option><option>Cat</option><option>Cow</option><option>Buffalo</option><option>Goat</option><option>Bird</option><option>Horse</option><option>Other</option></select></label>
+<label>City or PIN (optional)<input id="locationFilter" maxlength="80" placeholder="e.g. Mumbai"></label>
+<label>Maximum indicated minimum price (₹, optional)<input id="maxFee" type="number" min="0" max="1000000" step=".01"></label>
+<label>Price display<select id="pricingSort"><option value="clinic">Clinic name</option><option value="lowest">Lowest fully bounded quote first</option></select></label></div>
+<label><input id="rescue" type="checkbox"> I am enquiring for a rescued street animal</label>
+<p class="pricing-note">Only approved entries from published verified clinics appear. A rescuer rate is displayed only when independently reviewed street-animal acceptance is on record. Prices may change and should not be treated as a guaranteed medical bill.</p>
+<button id="search" class="pricing-action">Compare verified prices</button>
+<p id="status" class="result-status" role="status"></p>
+<div id="results" class="pricing-grid" aria-live="polite"></div>
+</section>
+<section class="pricing-section"><h2>Indicative treatment cost estimator</h2>
+<p>Select the services you want to ask the clinic about. This tool does not identify necessary medical treatment or recommend procedures.</p>
+<div class="pricing-controls"><label>Choose clinic<select id="estimateClinic"></select></label></div>
+<div id="estimateServices" class="pricing-compare"></div>
+<div id="estimateTotal" class="pricing-estimate" aria-live="polite">Select a clinic with reviewed prices, then select services to calculate an estimate.</div>
+<p class="pricing-note">Excluded costs, medicine, anesthesia, tests or other procedures may increase the final bill. Unknown or open-ended prices make an exact maximum impossible. Booking fee ₹0. No advance payment or platform commission.</p>
+</section>
+<section class="pricing-section"><h2>Need an exact estimate?</h2><p>Contact the verified clinic directly to explain your animal's needs and request a written breakdown. An appointment request does not lock treatment charges.</p><a class="pricing-link" href="index.html#find">Find a veterinary clinic</a> <a class="pricing-link" href="emergency.html">Emergency guidance</a></section>
+</main><script src="assets/pricing.js"></script><script type="module">
+import{createClient}from'https://esm.sh/@supabase/supabase-js@2.49.4';
+const db=createClient('https://fkktmbffvwyhgcbppwtv.supabase.co','sb_publishable_26iFCMK3wBuxR1kguUBNdw_lrIx9Ed4');
+const e=id=>document.getElementById(id),msg=s=>e('status').textContent=s;
+for(const [code,label] of Object.entries(VFPricing.labels)){const opt=document.createElement('option');opt.value=code;opt.textContent=label;e('service').append(opt);}
+const params=new URLSearchParams(location.search);if(VFPricing.labels[params.get('service')])e('service').value=params.get('service');if(['Dog','Cat','Cow','Buffalo','Goat','Bird','Horse','Other'].includes(params.get('species')))e('species').value=params.get('species');if(params.get('rescue')==='1')e('rescue').checked=true;
+let all=[],clinics=new Map(),rescueSupport=new Map(),loadId=0,authUser=null;
+const getAmount=(p,rescue)=>VFPricing.price(p,rescue);
+const eligibleRescue=id=>rescueSupport.get(id)?.street_acceptance===true;
+const rescueFor=id=>e('rescue').checked&&eligibleRescue(id);
+const make=(tag,txt,cls)=>{const node=document.createElement(tag);node.textContent=txt;if(cls)node.className=cls;return node};
+const normal=x=>String(x||'').toLocaleLowerCase('en-IN');
+async function reload(){
+ const version=++loadId;e('search').disabled=true;msg('Loading reviewed pricing…');e('results').replaceChildren();e('estimateServices').replaceChildren();e('estimateClinic').replaceChildren();e('estimateTotal').textContent='Select a clinic with reviewed prices.';
+ try{
+ const {data, error}=await db.from('public_treatment_pricing')
+   .select('id,clinic_id,service_code,service_name,species,price_type,price_min_paise,price_max_paise,rescuer_min_paise,rescuer_max_paise,inclusions,exclusions,concession_terms,reviewed_at,updated_at')
+   .order('clinic_id').limit(500);
+ if(error)throw error;
+ if(version!==loadId)return;all=data||[];
+ const ids=[...new Set(all.map(p=>p.clinic_id))];
+ let clinicRows=[],rescueRows=[];
+ if(ids.length){
+  const [cr,rr]=await Promise.all([
+   db.from('public_clinics').select('id,name,city,state,pin_code,phone,whatsapp,consultation_fee_paise').in('id',ids),
+   db.from('public_rescue_support').select('clinic_id,street_acceptance,rescuer_fee_paise,concession_terms').in('clinic_id',ids)
+  ]);
+  if(cr.error)throw cr.error;clinicRows=cr.data||[];rescueRows=rr.error?[]:rr.data||[];
+ }
+ if(version!==loadId)return;
+ clinics=new Map(clinicRows.map(c=>[c.id,c]));rescueSupport=new Map(rescueRows.map(r=>[r.clinic_id,r]));
+ renderCompare();renderClinicChoices();msg(all.length?'Showing independently reviewed prices from eligible clinics. Results are limited to the first 500 records; use the clinic profile for additional details.':'No independently reviewed service prices are published yet. Prices will appear after genuine clinic submissions and administrator verification.');
+ }catch(err){if(version===loadId){msg('Pricing could not be loaded. Please try again.');e('results').textContent='No estimate is displayed when reviewed pricing is unavailable.';}}
+ finally{if(version===loadId)e('search').disabled=false;}
+}
+function matching(){
+ const service=e('service').value, species=e('species').value,location=normal(e('locationFilter').value.trim()),raw=e('maxFee').value;
+ const cap=raw===''?null:Math.round(Number(raw)*100);
+ if(raw!==''&&(!Number.isFinite(cap)||cap<0)){msg('Enter a valid maximum price.');return [];}
+ let result=all.filter(p=>p.service_code===service&&clinics.has(p.clinic_id))
+  .filter(p=>!species||!p.species.length||p.species.includes(species))
+  .filter(p=>{const c=clinics.get(p.clinic_id);return !location||[c.city,c.state,c.pin_code,c.name].some(s=>normal(s).includes(location));})
+  .filter(p=>{const q=getAmount(p,rescueFor(p.clinic_id));return cap===null||(q.known&&q.bounded&&q.max<=cap);});
+ if(e('pricingSort').value==='lowest')result.sort((a,b)=>{const pa=getAmount(a,rescueFor(a.clinic_id)),pb=getAmount(b,rescueFor(b.clinic_id));
+  const order=p=>!p.known?2:!p.bounded?1:0;return order(pa)-order(pb)||(pa.max??pa.min??Infinity)-(pb.max??pb.min??Infinity);
+ });else result.sort((a,b)=>clinics.get(a.clinic_id).name.localeCompare(clinics.get(b.clinic_id).name));
+ return result;
+}
+function renderCompare(){e('results').replaceChildren();
+ const results=matching();if(!results.length){e('results').append(make('p','No reviewed comparable prices meet the filters. Unknown costs are never treated as free. Try another service, species or city.'));return;}
+ for(const p of results){
+ const clinic=clinics.get(p.clinic_id),card=make('article','','pricing-card'),title=make('h3',p.service_name),price=make('strong',VFPricing.display(p,rescueFor(p.clinic_id)));
+ card.append(title,make('p',clinic.name+' · '+[clinic.city,clinic.pin_code].filter(Boolean).join(' ')),price);
+ card.append(make('p',(p.species.length?p.species.join(', '):'Species: confirm with clinic')+' · Reviewed '+new Date(p.reviewed_at).toLocaleDateString('en-IN'),'pricing-info'));
+ card.append(make('p','Included: '+(p.inclusions||'Not specified')+' · Excluded/extra: '+(p.exclusions||'Not specified')));
+ if(rescueFor(p.clinic_id)&&p.rescuer_min_paise!=null)card.append(make('p','Rescuer conditions: '+(p.concession_terms||'Contact clinic to confirm eligibility.'),'pricing-note'));
+ else if(e('rescue').checked)card.append(make('p','No confirmed rescuer-specific discount for this service. Regular indicative price shown.','pricing-note'));
+ const doctor=make('a','View clinic','pricing-link');doctor.href='doctor.html?id='+encodeURIComponent(p.clinic_id)+(e('rescue').checked?'&mode=rescue':'');
+ const contact=make('a','Call clinic','pricing-link');contact.href='tel:'+String(clinic.phone||'').replace(/[^+0-9]/g,'');
+ card.append(doctor);if(String(clinic.phone||'').replace(/\D/g,'').length>=7)card.append(document.createTextNode(' '),contact);
+ const details=make('details','','report-details'),summary=make('summary','Report incorrect pricing'),form=document.createElement('form'),
+ textarea=document.createElement('textarea'),button=make('button','Send report','pricing-action'),reportStatus=make('p','','pricing-note');
+ textarea.required=true;textarea.minLength=10;textarea.maxLength=2000;textarea.placeholder='Describe the difference without personal or medical information.';
+ form.append(textarea,button,reportStatus);details.append(summary,form);form.onsubmit=async ev=>{ev.preventDefault();button.disabled=true;
+ try{if(!authUser){const {data:u}=await db.auth.getUser();authUser=u.user;}if(!authUser)throw Error('Please sign in to submit a report.');
+ const{error}=await db.from('pricing_reports').insert({pricing_id:p.id,clinic_id:p.clinic_id,reporter:authUser.id,details:textarea.value.trim()});
+ if(error)throw error;reportStatus.textContent='Report submitted privately for administrator review.';form.reset();
+ }catch(err){reportStatus.textContent='Report could not be submitted: '+err.message;}finally{button.disabled=false;}};
+ card.append(details);e('results').append(card);
+ }
+}
+function renderClinicChoices(){
+ const idSet=[...new Set(all.map(p=>p.clinic_id))].filter(id=>clinics.has(id));
+ for(const id of idSet){const o=document.createElement('option');o.value=id;o.textContent=clinics.get(id).name;e('estimateClinic').append(o);}
+ const preferred=params.get('clinic');if(idSet.includes(preferred))e('estimateClinic').value=preferred;
+ renderEstimateServices();
+}
+function renderEstimateServices(){
+ const id=e('estimateClinic').value;e('estimateServices').replaceChildren();
+ const rows=all.filter(p=>p.clinic_id===id);
+ if(!rows.length){e('estimateTotal').textContent='Choose a clinic with reviewed prices.';return;}
+ for(const p of rows){const label=document.createElement('label'),input=document.createElement('input');input.type='checkbox';input.value=p.id;input.className='estimate-choice';label.append(input,document.createTextNode(' '+p.service_name+' — '+VFPricing.display(p,rescueFor(id))));label.className='pricing-card';e('estimateServices').append(label);input.onchange=calculate;}
+ calculate();
+}
+function calculate(){
+ const id=e('estimateClinic').value,selected=[...document.querySelectorAll('.estimate-choice:checked')].map(x=>all.find(p=>p.id===x.value)).filter(Boolean);
+ if(!selected.length){e('estimateTotal').textContent='Choose one or more services to calculate an indicative enquiry total.';return;}
+ const total=VFPricing.estimate(selected,rescueFor(id)),line=[];
+ line.push('Known minimum subtotal: '+VFPricing.currency(total.minimum)+(total.unknown?' (excludes '+total.unknown+' unknown service price(s))':''));
+ if(total.complete)line.push('Indicative maximum subtotal: '+VFPricing.currency(total.maximum));
+ else line.push('Maximum total unavailable: '+(total.unknown?total.unknown+' service(s) require a quote. ':'')+(total.open?'At least one service has no upper price limit.':''));
+ line.push('Not included: unlisted treatments, medicines, exclusions, added procedures or other charges.');
+ line.push('Booking fee: ₹0 · Advance: ₹0 · Consultation and treatment paid directly to clinic.');
+ e('estimateTotal').textContent=line.join('\n');
+}
+e('search').onclick=renderCompare;
+e('service').onchange=renderCompare;e('species').onchange=renderCompare;e('locationFilter').oninput=renderCompare;e('maxFee').onchange=renderCompare;e('pricingSort').onchange=renderCompare;
+e('rescue').onchange=()=>{renderCompare();renderEstimateServices();};
+e('estimateClinic').onchange=renderEstimateServices;
+reload();
+</script></body></html>
