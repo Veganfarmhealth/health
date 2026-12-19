@@ -1,0 +1,2 @@
+# Stage 6B regression
+Live rollback-only fixture test passed: four temporary identities, two clinics, receptionist and cross-clinic veterinarian, two slots, booking, request, withdrawal, second request, cross-clinic approval rejection, receptionist approval, confirmation and owner cancellation. All five RPCs exercised. Transaction rolled back. Browser smoke workflow tests anonymous gate at three viewport sizes; authenticated browser tests and Google OAuth remain pending. No paid service or credentials used.
