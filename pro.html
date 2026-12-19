@@ -10,25 +10,25 @@
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.49.4';
 const db=createClient('https://fkktmbffvwyhgcbppwtv.supabase.co','sb_publishable_26iFCMK3wBuxR1kguUBNdw_lrIx9Ed4');
 const e=id=>document.getElementById(id),msg=s=>e('status').textContent=s;
-let generation=0;
-function hide(){for(const id of ['portal','gate','denied'])e(id).hidden=true;e('clinic').replaceChildren();}
+let generation=0,permissions=null;
+function hide(){permissions=null;for(const id of ['portal','gate','denied'])e(id).hidden=true;e('clinic').replaceChildren();}
 function deny(reason){hide();e('deniedReason').textContent=reason;e('denied').hidden=false;msg('Professional access not granted.');}
 async function init(){const g=++generation;hide();msg('Checking professional access…');try{
 const {data,error}=await db.auth.getUser();if(g!==generation)return;
 if(error||!data?.user){e('gate').hidden=false;msg('Sign in to continue.');return;}
 const user=data.user;
-const [a,s]=await Promise.all([db.rpc('check_health_admin'),db.from('vetnow_staff').select('clinic_id').eq('user_id',user.id)]);
+const [a,s]=await Promise.all([db.rpc('check_health_admin'),db.from('vetnow_staff').select('clinic_id,professional_role').eq('user_id',user.id)]);
 if(g!==generation)return;if(a.error||s.error)throw Error('Unable to validate clinic permissions.');
-const admin=a.data===true;const ids=[...new Set((s.data||[]).map(x=>x.clinic_id))];
+const admin=a.data===true;const assignments=new Map((s.data||[]).map(x=>[x.clinic_id,x.professional_role||'legacy_staff']));const ids=[...assignments.keys()];
 if(!admin&&!ids.length){deny('Your account has no administrator-assigned clinic access. Contact support.');return;}
 let q=db.from('clinics').select('id,name').order('name');if(!admin)q=q.in('id',ids);
 const c=await q;if(g!==generation)return;if(c.error)throw Error('Unable to load authorized clinics.');
 if(!c.data?.length){deny('No accessible clinics are assigned to this account.');return;}
 for(const row of c.data){const o=document.createElement('option');o.value=row.id;o.textContent=row.name;e('clinic').append(o);}
-e('clinicInfo').textContent=admin?'Administrator access · existing clinic permissions apply.':'Assigned clinic staff · existing clinic permissions apply.';
+permissions={admin,assignments};
 updateLinks();e('portal').hidden=false;msg('Professional access validated.');
 }catch{if(g===generation)deny('Access could not be verified. Check your connection and reload.');}}
-function updateLinks(){const id=e('clinic').value;for(const key of ['price','navPrice'])e(key).href='pricing-admin.html?clinic='+encodeURIComponent(id);}
+function updateLinks(){const id=e('clinic').value;const role=permissions?.admin?'platform_admin':permissions?.assignments.get(id)||'legacy_staff';const labels={platform_admin:'Platform administrator',legacy_staff:'Legacy clinic staff',clinic_owner:'Clinic owner',veterinarian:'Veterinarian',clinic_administrator:'Clinic administrator',receptionist:'Receptionist'};const canPrice=['platform_admin','legacy_staff','clinic_owner','clinic_administrator'].includes(role);e('clinicInfo').textContent=(labels[role]||'Assigned clinic staff')+' · Access scoped to this clinic. Verified professional information requires independent approval.';for(const key of ['price','navPrice']){e(key).href='pricing-admin.html?clinic='+encodeURIComponent(id);e(key).hidden=!canPrice;}}
 e('clinic').onchange=updateLinks;
 const redirect=new URL('pro.html',location.href).href;
 e('google').onclick=async()=>{e('google').disabled=true;try{const {error}=await db.auth.signInWithOAuth({provider:'google',options:{redirectTo:redirect}});if(error)throw error;}catch{msg('Google sign-in failed. Try again.');e('google').disabled=false;}};
