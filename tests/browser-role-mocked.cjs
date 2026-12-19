@@ -8,7 +8,7 @@ async function open(browser,role,hasClinic=true){
  const exp=Math.floor(Date.now()/1000)+3600,token=b64({alg:'HS256',typ:'JWT'})+'.'+b64({sub:user.id,role:'authenticated',aud:'authenticated',exp,iat:exp-30})+'.mock-not-cryptographically-valid';
  const session={user,access_token:token,refresh_token:'mock',token_type:'bearer',expires_at:exp,expires_in:3600};
  const state={assigned:['veterinarian','receptionist'].includes(role),prefs:null,reads:new Set()};
- await page.addInitScript(({key,session})=>localStorage.setItem(key,JSON.stringify(session)),{key:KEY,session});
+ await page.addInitScript(({key,session})=>{if(!sessionStorage.getItem('__vfqa_seeded')){localStorage.setItem(key,JSON.stringify(session));sessionStorage.setItem('__vfqa_seeded','1');}},{key:KEY,session});
  await page.route('**/auth/v1/**',route=>{
   const path=new URL(route.request().url()).pathname;
   if(path.endsWith('/user'))return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(user)});
