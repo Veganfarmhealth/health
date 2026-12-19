@@ -26,6 +26,19 @@ begin
     and column_name in ('private_notes','evidence_path','reviewed_by')) then
     raise exception 'Private rescue metadata leaked into public views';
   end if;
+  if not exists (select 1 from pg_class where oid='public.rescue_public_claims'::regclass and relrowsecurity) then
+    raise exception 'Public reviewed claims table must have RLS enabled';
+  end if;
+  if exists(select 1 from information_schema.columns where table_schema='public' and
+    table_name='rescue_public_claims' and column_name in ('private_notes','evidence_path','reviewed_by')) then
+    raise exception 'Private fields present in public rescue data';
+  end if;
+  if not exists (
+    select 1 from pg_class where oid='public.public_rescue_support'::regclass and reloptions @> array['security_invoker=true']
+  ) then raise exception 'Public rescue support must be security invoker';end if;
+  if not exists (
+    select 1 from pg_class where oid='public.rescue_directory'::regclass and reloptions @> array['security_invoker=true']
+  ) then raise exception 'Rescue directory must be security invoker';end if;
   if not exists (select 1 from pg_constraint where conname='rescue_appointment_species_check') then
     raise exception 'Rescue appointment species constraint missing';
   end if;
