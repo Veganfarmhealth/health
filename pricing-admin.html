@@ -76,15 +76,20 @@ async function loadPrices(){const id=e('clinic').value;if(!uuid(id))return;
 async function loadPrivate(){const id=e('reviewEntry').value;reviewPrivate=null;e('notes').value='';e('history').replaceChildren();if(!id)return;
  const {data,error}=await db.from('pricing_private_reviews').select('private_notes,evidence_path').eq('entry_id',id).maybeSingle();
  if(error){msg('Private review unavailable: '+error.message);return;}reviewPrivate=data;e('notes').value=data?.private_notes||'';
- const {data:audit,error:ae}=await db.from('pricing_audit').select('action,actor,changed_at').eq('entry_id',id).order('changed_at',{ascending:false}).limit(30);
+ const {data:audit,error:ae}=await db.from('pricing_audit').select('action,actor,changed_at,before_record,after_record').eq('entry_id',id).order('changed_at',{ascending:false}).limit(30);
  if(ae){e('history').textContent='Audit cannot be loaded.';return;}
- for(const item of audit||[]){const div=document.createElement('div');div.className='pricing-note';div.textContent=new Date(item.changed_at).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})+' IST · '+item.action+' · '+(item.actor||'system');e('history').append(div);}
+ for(const item of audit||[]){const div=document.createElement('div');div.className='pricing-note';const previous=item.before_record?VFPricing.display(item.before_record):'No prior value';
+ const current=item.after_record?VFPricing.display(item.after_record):'Record deleted';
+ div.textContent=new Date(item.changed_at).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})+' IST · '+item.action+' · '+previous+' → '+current+' · '+(item.actor||'system');e('history').append(div);}
 }
 async function loadReports(){const {data,error}=await db.from('pricing_reports').select('id,pricing_id,details,status,created_at').order('created_at',{ascending:false}).limit(100);
  e('reports').replaceChildren();if(error){e('reports').textContent='Reports unavailable: '+error.message;return;}
  if(!data?.length)e('reports').textContent='No reports submitted.';
  for(const r of data||[]){const a=document.createElement('article');a.textContent=r.status+' · '+r.details+' · '+new Date(r.created_at).toLocaleDateString('en-IN');
- const b=document.createElement('button');b.textContent='Mark reviewed';b.disabled=r.status!=='pending';b.onclick=async()=>{const{error}=await db.from('pricing_reports').update({status:'reviewed'}).eq('id',r.id).select('id').single();msg(error?error.message:'Report marked reviewed');await loadReports();};a.append(b);e('reports').append(a);}
+ const b=document.createElement('button');b.textContent='Mark reviewed';b.disabled=r.status!=='pending';b.onclick=async()=>{const{error}=await db.from('pricing_reports').update({status:'reviewed'}).eq('id',r.id).select('id').single();msg(error?error.message:'Report marked reviewed');await loadReports();};a.append(b);
+ const resolved=document.createElement('button');resolved.textContent='Mark resolved';resolved.disabled=r.status==='resolved';
+ resolved.onclick=async()=>{const{error}=await db.from('pricing_reports').update({status:'resolved'}).eq('id',r.id).select('id').single();msg(error?error.message:'Report resolved');await loadReports();};
+ a.append(resolved);e('reports').append(a);}
 }
 e('reviewEntry').onchange=loadPrivate;
 e('pricingForm').onsubmit=async ev=>{ev.preventDefault();e('save').disabled=true;try{const row=payload();if(!row.service_name||row.service_name.length<3)throw Error('Enter a genuine service name.');
