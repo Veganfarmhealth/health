@@ -1,0 +1,20 @@
+alter table public.clinics add column registration_authority text not null default '', add column identity_checked_at timestamptz, add column registration_checked_at timestamptz, add column qualifications_checked_at timestamptz, add column clinic_checked_at timestamptz;
+alter table public.clinics add constraint trust_passport_publication check(not published or (identity_checked_at is not null and registration_checked_at is not null and qualifications_checked_at is not null and clinic_checked_at is not null and length(trim(registration_authority))>0));
+create function health_private.reset_changed_checks() returns trigger language plpgsql set search_path='' as $$ begin
+if new.doctor_name is distinct from old.doctor_name or new.doctor_photo is distinct from old.doctor_photo then new.identity_checked_at=null; end if;
+if row(new.registration_number,new.registration_authority) is distinct from row(old.registration_number,old.registration_authority) then new.registration_checked_at=null; end if;
+if new.qualifications is distinct from old.qualifications then new.qualifications_checked_at=null; end if;
+if row(new.name,new.address,new.city,new.state,new.pin_code,new.latitude,new.longitude) is distinct from row(old.name,old.address,old.city,old.state,old.pin_code,old.latitude,old.longitude) then new.clinic_checked_at=null; end if;
+if new.identity_checked_at is null or new.registration_checked_at is null or new.qualifications_checked_at is null or new.clinic_checked_at is null then new.published=false; if new.verification_status='approved' then new.verification_status='pending'; end if; end if;
+return new; end $$;
+create trigger reset_changed_checks before update on public.clinics for each row execute function health_private.reset_changed_checks();
+create table public.trust_notes(id uuid primary key default gen_random_uuid(),clinic_id uuid not null references public.clinics(id) on delete cascade,actor uuid not null default auth.uid(),note text not null check(length(trim(note)) between 1 and 4000),created_at timestamptz not null default now());
+alter table public.trust_notes enable row level security; revoke all on public.trust_notes from anon,authenticated; grant select,insert on public.trust_notes to authenticated;
+create policy trust_notes_read on public.trust_notes for select to authenticated using((select health_private.is_health_admin()));
+create policy trust_notes_insert on public.trust_notes for insert to authenticated with check((select health_private.is_health_admin()) and actor=(select auth.uid()));
+create table public.clinic_reports(id uuid primary key default gen_random_uuid(),clinic_id uuid not null references public.clinics(id) on delete cascade,reporter uuid not null default auth.uid(),details text not null check(length(trim(details)) between 10 and 2000),status text not null default 'open' check(status in ('open','reviewed')),created_at timestamptz not null default now());
+alter table public.clinic_reports enable row level security; revoke all on public.clinic_reports from anon,authenticated; grant insert(clinic_id,details) on public.clinic_reports to authenticated; grant select,update(status) on public.clinic_reports to authenticated;
+create policy report_submit on public.clinic_reports for insert to authenticated with check(reporter=(select auth.uid()) and status='open' and exists(select 1 from public.clinics c where c.id=clinic_id and c.published));
+create policy report_admin_read on public.clinic_reports for select to authenticated using((select health_private.is_health_admin()));
+create policy report_admin_update on public.clinic_reports for update to authenticated using((select health_private.is_health_admin())) with check((select health_private.is_health_admin()));
+alter policy public_published_clinics on public.clinics using(published and active and verification_status='approved' and identity_checked_at is not null and registration_checked_at is not null and qualifications_checked_at is not null and clinic_checked_at is not null);
