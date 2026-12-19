@@ -103,10 +103,15 @@ These findings do not certify or imply a breach; they are explicit mandatory rev
 - [ ] Test slow network, session expiration, partial failures, and performance of history retrieval for users with >150 appointments or >1,000 events.
 - [ ] Accessibility checks including mobile keyboard, screen reader, reduced motion and PDF print output.
 
-**Feature 09's three migrations were applied and committed:**
+- [x] Direct appointment insert hardening: forged staff notes and reschedule metadata rejected; rescued animal species cannot be NULL.
+- [x] Rollback-only authenticated SQL intake checks: fake notes, fake reschedule, missing rescue species denied, valid rescued booking accepted.
+- [ ] Cross-session capacity concurrency and verified live browser checkout are mandatory even after these rollback-only tests.
+
+**Feature 09's four migrations were applied and committed:**
 `20261219143100_smart_appointment_lifecycle.sql`,
 `20261219143409_appointment_reschedule_scoped_authorization.sql`,
-`20261219143519_appointment_pending_reschedule_cancellation_cleanup.sql`.
+`20261219143519_appointment_pending_reschedule_cancellation_cleanup.sql`,
+`20261219143649_appointment_creation_rescue_species_hardening.sql`.
 
 Read-only test: `tests/appointment-readonly.sql`.
 Card assertions: `node tests/appointment-card.mjs`.
