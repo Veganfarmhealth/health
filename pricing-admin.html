@@ -88,7 +88,7 @@ async function loadReports(){const {data,error}=await db.from('pricing_reports')
 }
 e('reviewEntry').onchange=loadPrivate;
 e('pricingForm').onsubmit=async ev=>{ev.preventDefault();e('save').disabled=true;try{const row=payload();if(!row.service_name||row.service_name.length<3)throw Error('Enter a genuine service name.');
- const operation=selected?db.from('pricing_entries').update(row).eq('id',selected):db.from('pricing_entries').insert(row);
+ const patch={...row};if(selected)delete patch.clinic_id;const operation=selected?db.from('pricing_entries').update(patch).eq('id',selected):db.from('pricing_entries').insert(row);
  const {data,error}=await operation.select('id').single();if(error)throw error;
  msg('Saved. All new or materially changed prices require administrator review.');resetForm();await loadPrices();
  }catch(err){msg('Price not saved: '+err.message);}finally{e('save').disabled=false;}};
