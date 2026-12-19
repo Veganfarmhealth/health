@@ -25,4 +25,4 @@ assert.equal(estimate([fixed,free]).minimum,15000);
 assert.equal(estimate([rescue],true).minimum,8000);
 assert.equal(estimate([rescue],true).maximum,11000);
 assert.equal(price(rescue,false).discount,false);
-console.log('Feature 08: 14/14 arithmetic, free/unknown, bounded/unbounded and rescue cases passed');
+console.log('Feature 08: 15/15 arithmetic, free/unknown, bounded/unbounded and rescue cases passed');
