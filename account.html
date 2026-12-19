@@ -6,7 +6,7 @@
  if(error){target.textContent='Unable to load your appointments. Retry after checking your connection.';return;}
  if(!data?.length){target.textContent='No appointment requests yet. Find a verified clinic to request a free booking.';return;}
  const ids=[...new Set(data.map(x=>x.clinic_id))];
- const{data:listed}=await db.from('public_clinics').select('id,name,doctor_details,address,city,state,pin_code,phone').in('id',ids);
+ const{data:listed}=await db.from('public_clinics').select('id,name,doctor_details,address,city,state,pin_code,phone,consultation_fee_paise').in('id',ids);
  const clinics=new Map((listed||[]).map(c=>[c.id,c]));
  const eventsById=new Map();
  const {data:evs}=await db.from('appointment_events').select('appointment_id,event_kind,old_status,new_status,details,occurred_at')
@@ -27,7 +27,7 @@
   if(a.status_note){const note=document.createElement('p');note.className='appointment-muted';note.textContent='Clinic note: '+a.status_note;container.append(note);}
   if(a.reschedule_target_slot_id){const msgRow=document.createElement('p');msgRow.textContent='Reschedule requested on '+VFAppointment.ist(a.reschedule_requested_at)+'. Existing appointment time remains reserved until clinic approval.';container.append(msgRow);}
   const actions=document.createElement('div');actions.className='appointment-actions';
-  const card={appointment:a,clinic,customerName:'Your account',feeLabel:'Verify current consultation estimate with clinic'};
+  const card={appointment:a,clinic,customerName:'Your account',feeLabel:Number.isInteger(clinic.consultation_fee_paise)?'Clinic-listed ₹'+(clinic.consultation_fee_paise/100).toLocaleString('en-IN')+' (not a guaranteed final bill)':'Verify current consultation estimate with clinic'};
   actions.append(makeButton('Print / Save PDF',()=>VFAppointment.printCard(card)),
    makeButton('Download card',()=>VFAppointment.downloadText(card)),
    makeButton('Share WhatsApp',()=>VFAppointment.whatsapp(card)));
