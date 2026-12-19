@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rescue support review | Veganfarm Health</title><link rel="stylesheet" href="assets/brand.css">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f5ef;color:#174d3c;font:16px system-ui}main{max-width:920px;margin:0 auto;padding:26px 18px 60px}
+section,article{background:white;border:1px solid #d8e3d9;border-radius:16px;padding:20px;margin:15px 0}
+h1{font-size:clamp(24px,4vw,36px)}h2{font-size:19px}.form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+label{display:grid;gap:6px;font-weight:600}input,select,textarea,button{font:inherit;padding:11px;border-radius:9px;border:1px solid #bccac0;max-width:100%}
+textarea{width:100%;resize:vertical;min-height:90px}button{background:#174d3c;color:white;cursor:pointer;border:none;margin:6px 6px 6px 0}
+button.secondary{background:#edf3ed;color:#174d3c;border:1px solid #a0b6aa}button:disabled{opacity:.5;cursor:not-allowed}
+a{color:#174d3c}#auditList{overflow-wrap:anywhere}#status{min-height:22px}.note{color:#4a6759;line-height:1.5}
+@media(max-width:600px){main{padding:16px 12px}section{padding:14px}button{width:100%;margin:6px 0}}
+</style></head><body><main><a href="admin.html">← Administrator dashboard</a>
+<h1>Street animal rescue support review</h1><p class="note">Only administrators can review these claims. Trust Passport verification does not independently verify rescue concessions, government or charitable status.</p>
+<p id="status" role="status">Checking administrator permissions…</p>
+<section id="panel" hidden><h2 id="clinicName"></h2><p id="reviewState"></p>
+<form id="reviewForm"><div class="form-grid" id="claims"></div>
+<label>Verified rescuer consultation fee (₹, optional)<input id="rescuerFee" type="number" min="0" max="1000000" step=".01" placeholder="Leave blank if not confirmed"></label>
+<label>Public concession eligibility and conditions<textarea id="concessionTerms" maxlength="1200" placeholder="Eligibility, operating conditions, limitations"></textarea></label>
+<label>Public animal rescue helpline (only if confirmed)<input id="publicHelpline" type="tel" maxlength="40"></label>
+<label>Private administrator notes<textarea id="privateNotes" maxlength="4000" placeholder="Never published"></textarea></label>
+<label>Private supporting document (PDF, JPG, PNG up to 10 MB)<input id="evidence" type="file" accept="application/pdf,image/jpeg,image/png"></label>
+<p class="note">Saving changed claims or supporting evidence automatically revokes earlier review. Review claims only after verifying supporting records.</p>
+<div><button id="save" type="submit">Save claims as pending review</button><button type="button" id="approve">Approve reviewed rescue support</button><button type="button" class="secondary" id="revoke">Revoke approval</button><button type="button" class="secondary" id="viewEvidence">View private evidence</button></div></form>
+<h2>Private audit history</h2><div id="auditList"></div>
+</section></main>
+<script type="module">
+import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.49.4';
+const db=createClient('https://fkktmbffvwyhgcbppwtv.supabase.co','sb_publishable_26iFCMK3wBuxR1kguUBNdw_lrIx9Ed4');
+const e=id=>document.getElementById(id),status=s=>e('status').textContent=s;
+const id=new URLSearchParams(location.search).get('clinic');
+const fields=[
+['street_acceptance','Accepts street animals'],
+['government_hospital','Government veterinary facility'],
+['charitable_hospital','Charitable veterinary hospital'],
+['ngo_hospital','NGO-run veterinary hospital'],
+['free_consultation','Free treatment consultation programme'],
+['subsidized_treatment','Subsidized treatment programme'],
+['street_hospitalization','Accepts rescued animals for hospitalization'],
+['animal_transport','Animal transport service'],
+['rescue_helpline','Rescue helpline arrangement']];
+let current=null;
+for(const [key,label] of fields){const wrapper=document.createElement('label');wrapper.textContent=label;const select=document.createElement('select');select.id='field_'+key;for(const [value,text] of [['','Not specified'],['yes','Yes — requires review'],['no','No — reviewed as unavailable']]){const o=document.createElement('option');o.value=value;o.textContent=text;select.append(o);}wrapper.append(select);e('claims').append(wrapper);}
+const valueOf=k=>e('field_'+k).value==='yes'?true:e('field_'+k).value==='no'?false:null;
+async function load(){
+ const {data,error}=await db.from('rescue_support').select('*').eq('clinic_id',id).maybeSingle();
+ if(error)throw error;current=data;
+ for(const [key] of fields)e('field_'+key).value=data?.[key]===true?'yes':data?.[key]===false?'no':'';
+ e('rescuerFee').value=data?.rescuer_fee_paise==null?'':(data.rescuer_fee_paise/100).toFixed(2);
+ e('concessionTerms').value=data?.concession_terms||'';e('publicHelpline').value=data?.public_helpline||'';
+ e('privateNotes').value=data?.private_notes||'';
+ e('reviewState').textContent=data?.reviewed_at?'Independently reviewed on '+new Date(data.reviewed_at).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})+' IST':'Rescue support is not independently reviewed. Unverified claims will not appear as confirmed services.';
+ e('approve').disabled=!data||!!data.reviewed_at;
+ e('revoke').disabled=!data?.reviewed_at;
+ e('viewEvidence').disabled=!data?.evidence_path;
+ const {data:audit,error:ae}=await db.from('rescue_support_audit').select('actor,action,changed_at').eq('clinic_id',id).order('changed_at',{ascending:false}).limit(30);
+ e('auditList').replaceChildren();
+ if(ae){e('auditList').textContent='Unable to load audit history.';return;}
+ for(const a of audit||[]){const p=document.createElement('p');p.textContent=new Date(a.changed_at).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})+' IST · '+a.action+' · Administrator '+(a.actor||'system');e('auditList').append(p);}
+ if(!audit?.length)e('auditList').textContent='No review changes yet.';
+}
+e('reviewForm').onsubmit=async ev=>{
+ ev.preventDefault();const button=e('save');button.disabled=true;
+ try{
+  let path=current?.evidence_path||null;
+  const file=e('evidence').files[0];
+  if(file){const ext={'application/pdf':'pdf','image/jpeg':'jpg','image/png':'png'}[file.type];
+   if(!ext||file.size>10485760)throw Error('Select PDF, JPG or PNG no larger than 10 MB.');
+   path='rescue/'+id+'/'+crypto.randomUUID()+'.'+ext;
+   const {error:uploadError}=await db.storage.from('clinic-verification').upload(path,file,{upsert:false,contentType:file.type});
+   if(uploadError)throw uploadError;
+  }
+  const raw=e('rescuerFee').value;const amount=raw===''?null:Math.round(Number(raw)*100);
+  if(amount!==null&&(!Number.isSafeInteger(amount)||amount<0||amount>100000000))throw Error('Invalid rescuer consultation fee.');
+  const row={clinic_id:id,rescuer_fee_paise:amount,concession_terms:e('concessionTerms').value.trim(),public_helpline:e('publicHelpline').value.trim(),private_notes:e('privateNotes').value.trim(),evidence_path:path,reviewed_at:null};
+  for(const [key] of fields)row[key]=valueOf(key);
+  const {error}=await db.from('rescue_support').upsert(row,{onConflict:'clinic_id'});
+  if(error)throw error;e('evidence').value='';status('Saved. Rescue support is pending administrator review.');await load();
+ }catch(err){status('Could not save: '+err.message);}finally{button.disabled=false;}
+};
+e('approve').onclick=async()=>{
+ if(!confirm('Approve these exact rescue claims only after independently verifying supporting evidence?'))return;
+ e('approve').disabled=true;
+ const {data,error}=await db.from('rescue_support').update({reviewed_at:new Date().toISOString()}).eq('clinic_id',id).select('clinic_id').single();
+ status(error?'Approval failed: '+error.message:'Rescue support independently reviewed.');await load();
+};
+e('revoke').onclick=async()=>{
+ if(!confirm('Revoke the public verification of all rescue claims for this clinic?'))return;
+ const {error}=await db.from('rescue_support').update({reviewed_at:null}).eq('clinic_id',id).select('clinic_id').single();
+ status(error?'Revocation failed: '+error.message:'Rescue support verification revoked.');await load();
+};
+e('viewEvidence').onclick=async()=>{
+ if(!current?.evidence_path)return;
+ const {data,error}=await db.storage.from('clinic-verification').createSignedUrl(current.evidence_path,60);
+ if(error){status('Private evidence unavailable: '+error.message);return;}
+ window.open(data.signedUrl,'_blank','noopener,noreferrer');
+};
+(async function init(){
+ if(!/^[a-f0-9-]{36}$/i.test(id||'')){status('Select a clinic from the administrator dashboard.');return;}
+ const {data:userResult,error:authError}=await db.auth.getUser();
+ if(authError||!userResult.user){status('Sign in through the administrator dashboard first.');return;}
+ const {data:isAdmin,error:permissionError}=await db.rpc('check_health_admin');
+ if(permissionError||isAdmin!==true){status('Administrator authorization required.');return;}
+ const {data:clinic,error}=await db.from('clinics').select('name').eq('id',id).single();
+ if(error||!clinic){status('Clinic not found or access denied.');return;}
+ e('clinicName').textContent=clinic.name;e('panel').hidden=false;status('Authorized administrator. Review supporting documents before approving.');
+ await load();
+})().catch(err=>status('Unable to load rescue review: '+err.message));
+</script></body></html>
