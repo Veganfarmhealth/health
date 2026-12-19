@@ -1,0 +1,131 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Manage treatment pricing | Veganfarm Health</title>
+<link rel="stylesheet" href="assets/brand.css"><link rel="stylesheet" href="assets/pricing.css">
+<style>body{margin:0;background:#f4f6f1;color:#173c30;font:16px system-ui}main{max-width:1100px;margin:auto;padding:22px 18px 70px}a{color:#145c42}
+header{display:flex;justify-content:space-between;flex-wrap:wrap;gap:15px;margin:10px 0 24px}
+h1{font-size:clamp(24px,4vw,34px)}section{background:white;border:1px solid #d8e5db;border-radius:18px;padding:22px;margin:18px 0}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
+.rows{display:grid;gap:12px}.rows article{border:1px solid #d7e4da;border-radius:14px;padding:16px;background:#f9fbf8}
+.rows article strong{font-size:19px}.rows button{margin:7px 8px 7px 0;padding:10px;border-radius:9px;background:#174d3c;color:white;border:0;cursor:pointer}
+.rows article p{overflow-wrap:anywhere;line-height:1.5}
+[hidden]{display:none!important}#status{min-height:20px}input[type=checkbox]{width:auto}legend{font-weight:700}
+@media(max-width:580px){main{padding:12px}section{padding:14px}.rows button{width:100%}}
+</style></head><body><main><header><div><a href="index.html">← Veganfarm Health</a><h1>Treatment pricing management</h1><p class="pricing-note">Clinic-submitted prices remain private until independently approved. Booking is always free.</p></div><a class="pricing-link" href="vetnow.html">VetNow availability</a></header>
+<p id="status" role="status">Checking access…</p><section id="panel" hidden>
+<label>Authorized clinic<select id="clinic" style="padding:12px;border-radius:10px;max-width:100%;width:100%"></select></label>
+<h2 id="formTitle">Submit indicative service pricing</h2><form id="pricingForm" class="pricing-admin-form">
+<div class="two"><label>Service category<select id="service" required></select></label><label>Displayed service name<input id="name" minlength="3" maxlength="120" required></label></div>
+<fieldset><legend>Animal species supported by this price</legend><div id="species" class="two"></div><p class="pricing-note">Leave all unchecked only if the clinic confirms the same terms for every species it treats.</p></fieldset>
+<div class="two"><label>Price type<select id="priceType"><option value="fixed">Fixed indicative price</option><option value="range">Indicative minimum–maximum</option><option value="from">Starting from</option><option value="free">Confirmed free service</option><option value="quote">Contact clinic for quote</option></select></label><label>Minimum / fixed price (₹)<input id="minPrice" type="number" min="0" max="1000000" step=".01"></label>
+<label>Maximum price (₹, for range)<input id="maxPrice" type="number" min="0" max="1000000" step=".01"></label></div>
+<fieldset><legend>Rescuer-specific indicative charges (optional)</legend><div class="two"><label>Minimum rescuer charge (₹)<input id="rescueMin" type="number" min="0" max="1000000" step=".01"></label><label>Maximum rescuer charge (₹)<input id="rescueMax" type="number" min="0" max="1000000" step=".01"></label></div><p class="pricing-note">Only displayed as eligible rescuer pricing when the treatment price is approved and the clinic's street-animal acceptance is independently reviewed.</p></fieldset>
+<label>Included in quoted charge<textarea id="inclusions" maxlength="1200" placeholder="Describe included items. Do not promise an unreviewed service."></textarea></label>
+<label>Excluded costs / possible additional charges<textarea id="exclusions" maxlength="1200" placeholder="E.g. medicines, anesthesia, procedures or testing may cost extra, where applicable."></textarea></label>
+<label>Rescuer eligibility / concession conditions<textarea id="terms" maxlength="1200"></textarea></label>
+<label><input id="active" type="checkbox" checked> Price currently offered (disable when outdated)</label>
+<div><button type="submit" class="pricing-action" id="save">Save as clinic-declared price</button><button type="button" class="pricing-action" id="clear">New price</button></div>
+<p class="pricing-note">Changing approved prices automatically removes approval until an administrator rechecks them. Indicative fees are not final veterinary bills.</p></form>
+</section>
+<section id="listPanel" hidden><h2>Saved prices</h2><div class="rows" id="entries"></div></section>
+<section id="adminPanel" hidden><h2>Administrator review, evidence and audit</h2><p class="pricing-warning">Independent price approval is separate from Trust Passport verification. Verify actual supporting information before approving a claim.</p>
+<label>Selected price record<select id="reviewEntry" style="padding:12px;border-radius:10px;max-width:100%"></select></label>
+<label>Private administrator notes<textarea id="notes" maxlength="4000" style="width:100%"></textarea></label>
+<label>Private document (PDF/JPG/PNG up to 10 MB)<input id="evidence" type="file" accept="application/pdf,image/jpeg,image/png"></label>
+<div><button type="button" class="pricing-action" id="saveReview">Save private review evidence</button><button type="button" class="pricing-action" id="approve">Approve this service price</button><button type="button" class="pricing-action" id="revoke">Revoke approval</button><button type="button" class="pricing-action" id="viewEvidence">View private evidence</button></div>
+<h3>Review history</h3><div class="rows" id="history"></div><h3>Incorrect pricing reports</h3><div class="rows" id="reports"></div></section>
+</main><script src="assets/pricing.js"></script><script type="module">
+import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.49.4';
+const db=createClient('https://fkktmbffvwyhgcbppwtv.supabase.co','sb_publishable_26iFCMK3wBuxR1kguUBNdw_lrIx9Ed4');
+const e=id=>document.getElementById(id),msg=s=>e('status').textContent=s;
+const species=['Dog','Cat','Cow','Buffalo','Goat','Bird','Horse','Other'];
+for(const [key,label] of Object.entries(VFPricing.labels)){const o=document.createElement('option');o.value=key;o.textContent=label;e('service').append(o);}
+for(const sp of species){const label=document.createElement('label');label.textContent=sp;const input=document.createElement('input');input.type='checkbox';input.value=sp;input.className='species-choice';label.prepend(input);e('species').append(label);}
+let admin=false,selected=null,rows=[],reviewPrivate=null;
+const displayPrice=x=>VFPricing.display(x,false);
+const asRupees=p=>p==null?'':(p/100).toFixed(2);
+const money=p=>{if(p===''||p===null||p===undefined)return null;const n=Number(p);if(!Number.isFinite(n)||n<0||n>1000000)throw Error('Price must be between ₹0 and ₹10,00,000');return Math.round(n*100);};
+const uuid=v=>/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(v||'');
+function resetForm(){selected=null;e('pricingForm').reset();e('formTitle').textContent='Submit indicative service pricing';e('name').value=VFPricing.labels[e('service').value];syncPrice();}
+function syncPrice(){const t=e('priceType').value;e('minPrice').disabled=t==='quote'||t==='free';e('maxPrice').disabled=t!=='range';if(t==='free'){e('minPrice').value='0';e('maxPrice').value='0';}else if(t==='quote'){e('minPrice').value='';e('maxPrice').value='';}else if(t!=='range')e('maxPrice').value='';}
+e('priceType').onchange=syncPrice;e('service').onchange=()=>{if(!selected)e('name').value=VFPricing.labels[e('service').value]||'Veterinary service';};
+function payload(){
+ const kind=e('priceType').value;let min=null,max=null;
+ if(kind==='free'){min=0;max=0;}
+ else if(kind!=='quote'){min=money(e('minPrice').value);if(min===null)throw Error('Enter the minimum price.');if(kind==='range'){max=money(e('maxPrice').value);if(max===null||max<min)throw Error('Enter a maximum price at least as high as the minimum.');}}
+ let rescueMin=money(e('rescueMin').value),rescueMax=money(e('rescueMax').value);
+ if((rescueMin===null)!==(rescueMax===null))throw Error('Enter both rescuer minimum and maximum, or leave both blank.');
+ if(rescueMin!==null&&rescueMax<rescueMin)throw Error('Rescuer maximum must not be below minimum.');
+ return{clinic_id:e('clinic').value,service_code:e('service').value,service_name:e('name').value.trim(),
+ species:[...document.querySelectorAll('.species-choice:checked')].map(x=>x.value),
+ price_type:kind,price_min_paise:min,price_max_paise:max,rescuer_min_paise:rescueMin,rescuer_max_paise:rescueMax,
+ inclusions:e('inclusions').value.trim(),exclusions:e('exclusions').value.trim(),
+ concession_terms:e('terms').value.trim(),is_active:e('active').checked};
+}
+async function loadPrices(){const id=e('clinic').value;if(!uuid(id))return;
+ const {data,error}=await db.from('pricing_entries').select('id,clinic_id,service_code,service_name,species,price_type,price_min_paise,price_max_paise,rescuer_min_paise,rescuer_max_paise,inclusions,exclusions,concession_terms,is_active,reviewed_at,updated_at').eq('clinic_id',id).order('updated_at',{ascending:false}).limit(150);
+ if(error){msg('Unable to read prices: '+error.message);return;}rows=data||[];e('entries').replaceChildren();e('reviewEntry').replaceChildren();
+ if(!rows.length)e('entries').textContent='No clinic-submitted prices yet. Submit genuine fees to begin.';
+ for(const x of rows){const a=document.createElement('article'),h=document.createElement('strong');h.textContent=x.service_name;
+ const p=document.createElement('p');p.textContent=displayPrice(x)+' · '+(x.is_active?(x.reviewed_at?'Independently reviewed':'Clinic-declared / pending review'):'Disabled')+' · '+(x.species.length?x.species.join(', '):'All treated species');
+ const extra=document.createElement('p');extra.className='pricing-note';extra.textContent='Inclusions: '+(x.inclusions||'Not specified')+' · Exclusions: '+(x.exclusions||'Not specified');
+ const edit=document.createElement('button');edit.textContent='Edit';edit.onclick=()=>{selected=x.id;e('formTitle').textContent='Edit '+x.service_name;e('service').value=x.service_code;e('name').value=x.service_name;e('priceType').value=x.price_type;e('minPrice').value=asRupees(x.price_min_paise);e('maxPrice').value=asRupees(x.price_max_paise);e('rescueMin').value=asRupees(x.rescuer_min_paise);e('rescueMax').value=asRupees(x.rescuer_max_paise);e('inclusions').value=x.inclusions;e('exclusions').value=x.exclusions;e('terms').value=x.concession_terms;e('active').checked=x.is_active;document.querySelectorAll('.species-choice').forEach(c=>c.checked=x.species.includes(c.value));syncPrice();e('pricingForm').scrollIntoView({behavior:'smooth',block:'start'});};
+ a.append(h,p,extra,edit);e('entries').append(a);
+ const o=document.createElement('option');o.value=x.id;o.textContent=x.service_name+' · '+(x.reviewed_at?'Reviewed':'Pending');e('reviewEntry').append(o);
+ }
+ if(admin){await loadPrivate();await loadReports();}
+}
+async function loadPrivate(){const id=e('reviewEntry').value;reviewPrivate=null;e('notes').value='';e('history').replaceChildren();if(!id)return;
+ const {data,error}=await db.from('pricing_private_reviews').select('private_notes,evidence_path').eq('entry_id',id).maybeSingle();
+ if(error){msg('Private review unavailable: '+error.message);return;}reviewPrivate=data;e('notes').value=data?.private_notes||'';
+ const {data:audit,error:ae}=await db.from('pricing_audit').select('action,actor,changed_at').eq('entry_id',id).order('changed_at',{ascending:false}).limit(30);
+ if(ae){e('history').textContent='Audit cannot be loaded.';return;}
+ for(const item of audit||[]){const div=document.createElement('div');div.className='pricing-note';div.textContent=new Date(item.changed_at).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})+' IST · '+item.action+' · '+(item.actor||'system');e('history').append(div);}
+}
+async function loadReports(){const {data,error}=await db.from('pricing_reports').select('id,pricing_id,details,status,created_at').order('created_at',{ascending:false}).limit(100);
+ e('reports').replaceChildren();if(error){e('reports').textContent='Reports unavailable: '+error.message;return;}
+ if(!data?.length)e('reports').textContent='No reports submitted.';
+ for(const r of data||[]){const a=document.createElement('article');a.textContent=r.status+' · '+r.details+' · '+new Date(r.created_at).toLocaleDateString('en-IN');
+ const b=document.createElement('button');b.textContent='Mark reviewed';b.disabled=r.status!=='pending';b.onclick=async()=>{const{error}=await db.from('pricing_reports').update({status:'reviewed'}).eq('id',r.id).select('id').single();msg(error?error.message:'Report marked reviewed');await loadReports();};a.append(b);e('reports').append(a);}
+}
+e('reviewEntry').onchange=loadPrivate;
+e('pricingForm').onsubmit=async ev=>{ev.preventDefault();e('save').disabled=true;try{const row=payload();if(!row.service_name||row.service_name.length<3)throw Error('Enter a genuine service name.');
+ const operation=selected?db.from('pricing_entries').update(row).eq('id',selected):db.from('pricing_entries').insert(row);
+ const {data,error}=await operation.select('id').single();if(error)throw error;
+ msg('Saved. All new or materially changed prices require administrator review.');resetForm();await loadPrices();
+ }catch(err){msg('Price not saved: '+err.message);}finally{e('save').disabled=false;}};
+e('clear').onclick=resetForm;
+e('saveReview').onclick=async()=>{const id=e('reviewEntry').value;if(!id)return;const btn=e('saveReview');btn.disabled=true;
+ try{let evidence=reviewPrivate?.evidence_path||null;const file=e('evidence').files[0];
+ if(file){const ext={'application/pdf':'pdf','image/jpeg':'jpg','image/png':'png'}[file.type];if(!ext||file.size>10485760)throw Error('Use PDF, JPG or PNG up to 10 MB.');
+ evidence='pricing/'+id+'/'+crypto.randomUUID()+'.'+ext;
+ const {error}=await db.storage.from('clinic-verification').upload(evidence,file,{upsert:false,contentType:file.type});if(error)throw error;
+ }
+ const {error}=await db.from('pricing_private_reviews').upsert({entry_id:id,private_notes:e('notes').value.trim(),evidence_path:evidence},{onConflict:'entry_id'});
+ if(error)throw error;e('evidence').value='';msg('Private review saved. Evidence updates invalidate previous approval.');await loadPrices();
+ }catch(err){msg('Private review failed: '+err.message);}finally{btn.disabled=false;}};
+e('approve').onclick=async()=>{const id=e('reviewEntry').value;if(!id||!confirm('Independently verify actual service, species, inclusions, exclusions, price and evidence before approval. Continue?'))return;
+ const {error}=await db.from('pricing_entries').update({reviewed_at:new Date().toISOString()}).eq('id',id).eq('is_active',true).select('id').single();
+ msg(error?'Approval failed: '+error.message:'Price independently approved.');await loadPrices();};
+e('revoke').onclick=async()=>{const id=e('reviewEntry').value;if(!id||!confirm('Revoke reviewed treatment price? It will disappear from the public pricing directory.'))return;
+ const {error}=await db.from('pricing_entries').update({reviewed_at:null}).eq('id',id).select('id').single();
+ msg(error?'Revocation failed: '+error.message:'Review revoked.');await loadPrices();};
+e('viewEvidence').onclick=async()=>{if(!reviewPrivate?.evidence_path)return msg('No supporting evidence uploaded.');
+ const{data,error}=await db.storage.from('clinic-verification').createSignedUrl(reviewPrivate.evidence_path,60);if(error)return msg(error.message);window.open(data.signedUrl,'_blank','noopener,noreferrer');};
+e('clinic').onchange=()=>{resetForm();loadPrices();};
+(async()=>{const {data:auth,error:ae}=await db.auth.getUser();if(ae||!auth.user){msg('Sign in through My Account or the administrator dashboard first.');return;}
+ const {data:allowed}=await db.rpc('check_health_admin');admin=allowed===true;
+ let clinics=[];
+ if(admin){const{data,error}=await db.from('clinics').select('id,name').order('name');if(error)throw error;clinics=data||[];}
+ else {const{data:assigned,error}=await db.from('vetnow_staff').select('clinic_id').eq('user_id',auth.user.id);if(error)throw error;
+ if(!assigned?.length){msg('No assigned clinic. Ask the administrator to give you VetNow staff access.');return;}
+ const ids=assigned.map(x=>x.clinic_id);
+ const{data:visible}=await db.from('public_clinics').select('id,name').in('id',ids);
+ clinics=ids.map(id=>({id,name:visible?.find(x=>x.id===id)?.name||'Assigned clinic '+id.slice(0,8)}));}
+ if(!clinics.length){msg('No clinics available to manage.');return;}
+ for(const c of clinics){const o=document.createElement('option');o.value=c.id;o.textContent=c.name;e('clinic').append(o);}
+ const requested=new URLSearchParams(location.search).get('clinic');
+ if(clinics.some(c=>c.id===requested))e('clinic').value=requested;
+ e('panel').hidden=false;e('listPanel').hidden=false;e('adminPanel').hidden=!admin;
+ resetForm();msg(admin?'Administrator pricing review enabled.':'Clinic staff pricing drafts enabled; only administrators can approve prices.');
+ await loadPrices();
+})().catch(err=>msg('Unable to initialize pricing management: '+err.message));
+</script></body></html>
