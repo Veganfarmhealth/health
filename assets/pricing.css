@@ -1,0 +1,22 @@
+*{box-sizing:border-box}
+.pricing-section{border:1px solid #d8e6da;border-radius:18px;background:#fff;padding:22px;margin:22px 0}
+.pricing-section h2{font-size:clamp(23px,3vw,32px);margin:0 0 12px}
+.pricing-section p{line-height:1.6}.pricing-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(235px,1fr));gap:15px}
+.pricing-card{padding:20px;border:1px solid #d8e6da;border-radius:17px;background:linear-gradient(160deg,#fff,#f5f9f4);transition:transform .18s ease,box-shadow .18s ease}
+.pricing-card:hover{transform:translateY(-2px);box-shadow:0 7px 22px #164d3920}
+.pricing-card h3{font-size:18px;margin:0 0 8px}.pricing-card strong{color:#11513c;font-size:23px;display:block;margin:8px 0}
+.pricing-card p{font-size:14px;margin:8px 0}.pricing-info{font-size:13px;color:#456757}
+.pricing-controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:15px 0}
+.pricing-controls label{display:grid;gap:7px;font-weight:600}
+.pricing-controls select,.pricing-controls input,.pricing-controls textarea{width:100%;padding:12px;border-radius:10px;border:1px solid #bacfc1;font:inherit}
+.pricing-action{border:0;border-radius:10px;background:#174d3c;color:white;padding:12px 18px;font:inherit;cursor:pointer}
+.pricing-action:disabled{opacity:.55;cursor:not-allowed}
+.pricing-link{display:inline-block;border-radius:10px;padding:10px 15px;background:#eff6f0;color:#164831;text-decoration:none;font-weight:650}
+.pricing-estimate{padding:16px;border-left:4px solid #256f4d;background:#eef6ef;line-height:1.7;border-radius:8px;margin:12px 0}
+.pricing-note{color:#50695a;font-size:14px}.pricing-warning{padding:14px;border:1px solid #e4c889;background:#fff8e8;border-radius:10px}
+.pricing-compare{display:grid;gap:12px}.pricing-compare article{background:white;border:1px solid #d8e6da;border-radius:16px;padding:17px}
+.pricing-admin-form{display:grid;gap:14px}.pricing-admin-form label{display:grid;gap:7px}
+.pricing-admin-form input,.pricing-admin-form select,.pricing-admin-form textarea{font:inherit;padding:11px;border:1px solid #bfd0c3;border-radius:10px;width:100%}
+.pricing-admin-form textarea{min-height:70px}.pricing-admin-form fieldset{border:1px solid #d8e6da;border-radius:12px}
+@media(max-width:520px){.pricing-section{padding:14px}.pricing-grid{grid-template-columns:1fr}.pricing-card{padding:16px}.pricing-action{width:100%}}
+@media(prefers-reduced-motion:reduce){.pricing-card{transition:none}.pricing-card:hover{transform:none}}
