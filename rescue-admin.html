@@ -21,7 +21,7 @@ a{color:#174d3c}#auditList{overflow-wrap:anywhere}#status{min-height:22px}.note{
 <label>Private administrator notes<textarea id="privateNotes" maxlength="4000" placeholder="Never published"></textarea></label>
 <label>Private supporting document (PDF, JPG, PNG up to 10 MB)<input id="evidence" type="file" accept="application/pdf,image/jpeg,image/png"></label>
 <p class="note">Saving changed claims or supporting evidence automatically revokes earlier review. Review claims only after verifying supporting records.</p>
-<div><button id="save" type="submit">Save claims as pending review</button><button type="button" id="approve">Approve reviewed rescue support</button><button type="button" class="secondary" id="revoke">Revoke approval</button><button type="button" class="secondary" id="viewEvidence">View private evidence</button></div></form>
+<div><button id="save" type="submit">Save claims and private notes</button><button type="button" id="approve">Approve reviewed rescue support</button><button type="button" class="secondary" id="revoke">Revoke approval</button><button type="button" class="secondary" id="viewEvidence">View private evidence</button></div></form>
 <h2>Private audit history</h2><div id="auditList"></div>
 </section></main>
 <script type="module">
@@ -72,10 +72,10 @@ e('reviewForm').onsubmit=async ev=>{
   }
   const raw=e('rescuerFee').value;const amount=raw===''?null:Math.round(Number(raw)*100);
   if(amount!==null&&(!Number.isSafeInteger(amount)||amount<0||amount>100000000))throw Error('Invalid rescuer consultation fee.');
-  const row={clinic_id:id,rescuer_fee_paise:amount,concession_terms:e('concessionTerms').value.trim(),public_helpline:e('publicHelpline').value.trim(),private_notes:e('privateNotes').value.trim(),evidence_path:path,reviewed_at:null};
+  const row={clinic_id:id,rescuer_fee_paise:amount,concession_terms:e('concessionTerms').value.trim(),public_helpline:e('publicHelpline').value.trim(),private_notes:e('privateNotes').value.trim(),evidence_path:path};
   for(const [key] of fields)row[key]=valueOf(key);
   const {error}=await db.from('rescue_support').upsert(row,{onConflict:'clinic_id'});
-  if(error)throw error;e('evidence').value='';status('Saved. Rescue support is pending administrator review.');await load();
+  if(error)throw error;e('evidence').value='';status('Saved. Changes to reviewed public claims or evidence require approval again.');await load();
  }catch(err){status('Could not save: '+err.message);}finally{button.disabled=false;}
 };
 e('approve').onclick=async()=>{
