@@ -1,0 +1,14 @@
+create function health_private.is_assigned_team_member(p_clinic uuid) returns boolean language sql stable security definer set search_path='' as $$ select auth.uid() is not null and exists(select 1 from public.vetnow_staff where clinic_id=p_clinic and user_id=auth.uid()) $$;
+revoke all on function health_private.is_assigned_team_member(uuid) from public,anon,authenticated;
+grant execute on function health_private.is_assigned_team_member(uuid) to authenticated;
+drop policy staff_read on public.vetnow_staff;
+create policy staff_read on public.vetnow_staff for select to authenticated using ((select health_private.is_health_admin()) or health_private.is_assigned_team_member(clinic_id));
+drop policy staff_add on public.vetnow_staff;
+create policy staff_add on public.vetnow_staff for insert to authenticated with check ((select health_private.is_health_admin()) and user_id<>(select auth.uid()));
+drop policy staff_role_admin_update on public.vetnow_staff;
+create policy staff_role_admin_update on public.vetnow_staff for update to authenticated using ((select health_private.is_health_admin()) and user_id<>(select auth.uid())) with check ((select health_private.is_health_admin()) and user_id<>(select auth.uid()));
+drop policy staff_remove on public.vetnow_staff;
+create policy staff_remove on public.vetnow_staff for delete to authenticated using ((select health_private.is_health_admin()) and user_id<>(select auth.uid()));
+create function health_private.validate_team_account() returns trigger language plpgsql security definer set search_path='' as $$ begin if not exists(select 1 from auth.users where id=new.user_id and email_confirmed_at is not null) then raise exception 'Existing confirmed account required';end if;return new;end $$;
+revoke all on function health_private.validate_team_account() from public,anon,authenticated;
+create trigger validate_team_account before insert on public.vetnow_staff for each row execute function health_private.validate_team_account();
