@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - 'tests/browser-smoke.cjs'
+      - 'tests/browser-role-mocked.cjs'
       - '.github/workflows/browser-regression.yml'
 permissions:
   contents: read
@@ -19,3 +20,5 @@ jobs:
       - run: npm install --no-save --no-package-lock playwright@1.51.1
       - run: npx playwright install --with-deps chromium
       - run: node tests/browser-smoke.cjs
+      - name: Mocked authenticated UI behavior (not real authorization)
+        run: node tests/browser-role-mocked.cjs
