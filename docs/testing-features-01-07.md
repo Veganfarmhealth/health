@@ -40,3 +40,11 @@ A successful GitHub Pages deploy does not certify booking logic, clinical suitab
 Run tests/rescue-readonly.sql and tests/vetnow-readonly.sql in PostgreSQL. Run node tests/rescue-static.mjs and node --check assets/app.js in a cloned checkout.
 
 **Status:** Feature 07 functionality can be deployed but remains not production-certified until real authenticated and clinical tests pass. An empty published directory cannot establish booking or clinical suitability.
+
+## Security advisor findings after Feature 07
+
+Feature 07 private claims use admin-only RLS and its public read model uses invoker-security views with RLS. The current Supabase advisor still flags the following **pre-existing** privileged public views: public_capabilities, smart_directory, vetnow_available and vetnow_directory. Review and redesign these safely before production release; never change invoker flags alone if doing so would break controlled availability or expose sensitive records.
+
+Other outstanding advisor findings: Supabase leaked-password protection disabled, and the authenticated callable SECURITY DEFINER cancellation function requires a dedicated security review to verify intentional access and ownership safeguards.
+
+These findings do not certify or imply a breach; they are explicit mandatory review items, not reasons to remove working booking protections without tests.
