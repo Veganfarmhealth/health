@@ -113,7 +113,7 @@ function renderClinicChoices(){
 }
 function renderEstimateServices(){
  const id=e('estimateClinic').value;e('estimateServices').replaceChildren();
- const rows=all.filter(p=>p.clinic_id===id);
+ const species=e('species').value;const rows=all.filter(p=>p.clinic_id===id&&(!species||!p.species.length||p.species.includes(species)));
  if(!rows.length){e('estimateTotal').textContent='Choose a clinic with reviewed prices.';return;}
  for(const p of rows){const label=document.createElement('label'),input=document.createElement('input');input.type='checkbox';input.value=p.id;input.className='estimate-choice';label.append(input,document.createTextNode(' '+p.service_name+' — '+VFPricing.display(p,rescueFor(id))));label.className='pricing-card';e('estimateServices').append(label);input.onchange=calculate;}
  calculate();
@@ -130,7 +130,7 @@ function calculate(){
  e('estimateTotal').textContent=line.join('\n');
 }
 e('search').onclick=renderCompare;
-e('service').onchange=renderCompare;e('species').onchange=renderCompare;e('locationFilter').oninput=renderCompare;e('maxFee').onchange=renderCompare;e('pricingSort').onchange=renderCompare;
+e('service').onchange=renderCompare;e('species').onchange=()=>{renderCompare();renderEstimateServices();};e('locationFilter').oninput=renderCompare;e('maxFee').onchange=renderCompare;e('pricingSort').onchange=renderCompare;
 e('rescue').onchange=()=>{renderCompare();renderEstimateServices();};
 e('estimateClinic').onchange=renderEstimateServices;
 reload();
