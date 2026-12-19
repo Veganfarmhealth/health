@@ -12,7 +12,7 @@ This tracks feature implementation in GitHub, not production readiness. All medi
 | 06 | Smart Hospital Matching | Deployed; QA open |
 | 07 | Advanced Street Animal Rescue Mode | Deployed; QA open |
 | 08 | Transparent Treatment Pricing | Implemented in repository; awaiting final deployment verification and real clinical QA |
-| 09 | Smart Appointment Booking | Planned upgrade; base booking exists |
+| 09 | Smart Appointment Booking | Implemented; QA and final launch certification open |
 | 10 | Veganfarm Health Pro doctor portal | Planned upgrade; staff scheduling exists |
 | 11 | Doctor QR and Digital Reception | Planned |
 | 12 | Universal Animal Health ID | Planned |
@@ -37,4 +37,4 @@ Feature 19 is a website-wide premium final pass: photoreal veterinary/animal/cli
 - Separate rescue/NGO work; no donations/adoption/crowdfunding in the Health product.
 - Production security, veterinarian review and genuine-clinic usability tests are not optional.
 
-See `docs/testing-features-01-08.md` for the persistent detailed release checklist.
+See `docs/testing-features-01-09.md` for the persistent detailed release checklist.
