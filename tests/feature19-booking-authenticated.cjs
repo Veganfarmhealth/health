@@ -87,6 +87,10 @@ const dateIST=d=>new Date(new Date(d).getTime()+19800000).toISOString().slice(0,
     await page.locator('#submitBooking').click();
     await page.locator('#ticket').waitFor({state:'visible',timeout:30000});
     pass('real appointment form submission yields ticket '+width,await page.locator('#ticket').isVisible());
+    // Ticket panel becomes visible before an additional async profile read and the action handlers are set.
+    // Wait for the actual action to be wired; checking immediately after ticket visibility is racy.
+    await page.locator('#ticketActions').waitFor({state:'visible',timeout:15000});
+    await page.waitForFunction(()=>typeof document.getElementById('shareTicket')?.onclick==='function',{timeout:15000});
     pass('manual WhatsApp action available '+width,await page.locator('#shareTicket').isVisible());
     const saved=await api('/rest/v1/appointment_requests?select=id,user_id,clinic_id,slot_id,status&slot_id=eq.'+slots[i].id,'GET',undefined,session.access_token);
     pass('appointment persisted to own local Supabase account '+width,saved.length===1&&saved[0].user_id===u.id&&saved[0].clinic_id===c.id&&saved[0].status==='requested');
