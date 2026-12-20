@@ -82,7 +82,7 @@ async function main(){
    await own.page.waitForTimeout(2500);
    const ownerUrl=new URL(own.page.url());
    const localAuthStorage=await own.page.evaluate(()=>Object.keys(localStorage).filter(k=>k.startsWith('sb-')));
-   console.log('LOCAL OWNER AUTH '+JSON.stringify({hashKeys:[...new URLSearchParams(ownerUrl.hash.slice(1)).keys()],storedSessionKeys:localAuthStorage.length,hashContainsError:ownerUrl.hash.includes('error')}));
+   console.log('LOCAL OWNER AUTH '+JSON.stringify({hashKeys:[...new URLSearchParams(ownerUrl.hash.slice(1)).keys()],storedSessionKeys:localAuthStorage.length,hashContainsError:ownerUrl.hash.includes('error'),callback:await own.page.evaluate(()=>document.documentElement.dataset.authCallback||'none'),callbackCode:await own.page.evaluate(()=>document.documentElement.dataset.authCallbackCode||'none')}));
    console.log('LOCAL OWNER UI '+JSON.stringify({path:new URL(own.page.url()).pathname,status:(await own.page.locator('#status').textContent()).slice(0,140),gate:await own.page.locator('#gate').isVisible(),denied:await own.page.locator('#denied').isVisible(),portal:await own.page.locator('#portal').isVisible()}));
    await own.page.locator('#portal').waitFor({state:'visible',timeout:35000});
    assert.ok((await own.page.locator('#clinicInfo').innerText()).includes('Clinic owner'));
