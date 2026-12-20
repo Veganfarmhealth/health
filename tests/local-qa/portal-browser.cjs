@@ -102,7 +102,8 @@ async function login(page,email){
 }
 function mark(label){console.log('PASS genuine local-browser '+label)}
 async function main(){
- const owner=await user('owner'),vet=await user('vet'),customer=await user('customer');
+ const owner=await user('owner'),vet=await user('vet'),customer=await user('customer'),reception=await user('reception'),adminUser=await user('platform-admin');
+ await req('/rest/v1/admin_users','POST',{user_id:adminUser.id},true);
  const now=new Date().toISOString();
  const inserted=await req('/rest/v1/clinics?select=*','POST',[{
   name:'SYNTHETIC QA Browser Clinic',doctor_details:'Synthetic local-only',
@@ -114,9 +115,24 @@ async function main(){
   clinic_checked_at:now,verification_status:'approved',active:true,published:true
  }],true);
  const clinic=inserted[0];
+ const separate=await req('/rest/v1/clinics?select=*','POST',[{
+  name:'SYNTHETIC QA Other Clinic',doctor_details:'Local-only unrelated test',
+  address:'Synthetic Second Street',city:'Mumbai',state:'Maharashtra',pin_code:'400001',
+  phone:'0000000000',latitude:19.0759,longitude:72.8777,consultation_fee_paise:0,
+  services:['consultation'],species:['Dog'],doctor_name:'Synthetic QA Second Doctor',
+  registration_number:'QA-FAKE-OTHER',registration_authority:'Synthetic Testing',
+  identity_checked_at:now,registration_checked_at:now,qualifications_checked_at:now,
+  clinic_checked_at:now,verification_status:'approved',active:true,published:true
+ }],true);
+ const otherClinic=separate[0];
+ await req('/rest/v1/vetnow_slots?select=id','POST',[{
+  clinic_id:clinic.id,starts_at:new Date(Date.now()+48*3600000).toISOString(),
+  ends_at:new Date(Date.now()+48.5*3600000).toISOString(),capacity:1,is_open:true
+ }],true);
  await req('/rest/v1/vetnow_staff','POST',[
   {clinic_id:clinic.id,user_id:owner.id,professional_role:'clinic_owner'},
-  {clinic_id:clinic.id,user_id:vet.id,professional_role:'veterinarian'}
+  {clinic_id:clinic.id,user_id:vet.id,professional_role:'veterinarian'},
+  {clinic_id:clinic.id,user_id:reception.id,professional_role:'receptionist'}
  ],true);
  const browser=await chromium.launch({headless:true});
  try{
@@ -160,6 +176,76 @@ async function main(){
    assert.equal(await veterinary.page.locator('#portal').isVisible(),false);
    mark('real browser session loses portal access after role revocation');
   }finally{await veterinary.context.close();}
+
+  const administrator=await browserPage(browser,{width:1440,height:900});
+  try{
+   await login(administrator.page,adminUser.email);
+   await administrator.page.locator('#portal').waitFor({state:'visible',timeout:35000});
+   assert.equal(await administrator.page.locator('#navPrice').isVisible(),true);
+   assert.match(await administrator.page.locator('#clinicInfo').innerText(),/Platform administrator/);
+   mark('platform administrator enters real authenticated professional dashboard');
+   await administrator.page.goto(app+'/professional-settings.html?clinic='+clinic.id);
+   await administrator.page.locator('#panel').waitFor({state:'visible',timeout:30000});
+   assert.match(await administrator.page.locator('#role').innerText(),/Platform administrator/);
+   await administrator.page.locator('#language').selectOption('hi');
+   await administrator.page.locator('#save').click();
+   await administrator.page.getByText('Preferences saved',{exact:true}).waitFor({timeout:20000});
+   await administrator.page.reload({waitUntil:'domcontentloaded'});
+   await administrator.page.locator('#panel').waitFor({state:'visible',timeout:30000});
+   assert.equal(await administrator.page.locator('#language').inputValue(),'hi');
+   mark('administrator language preference saves and survives browser reload');
+   await administrator.page.goto(app+'/professional-notifications.html?clinic='+clinic.id);
+   await administrator.page.getByText('Notifications loaded.').waitFor({timeout:30000});
+   assert.ok(await administrator.page.locator('#list article').count()>0,'Administrator notification feed empty');
+   mark('administrator receives actual local clinic notification events');
+  }finally{await administrator.context.close();}
+  const desk=await browserPage(browser,{width:390,height:844});
+  try{
+   await login(desk.page,reception.email);
+   await desk.page.locator('#portal').waitFor({state:'visible',timeout:35000});
+   assert.match(await desk.page.locator('#clinicInfo').innerText(),/Receptionist/);
+   assert.equal(await desk.page.locator('#navPrice').isVisible(),false);
+   mark('receptionist is authorized to view clinic but cannot see pricing administration');
+   await desk.page.goto(app+'/professional-settings.html?clinic='+otherClinic.id);
+   await desk.page.getByText('Clinic not authorized',{exact:false}).waitFor({timeout:30000});
+   assert.equal(await desk.page.locator('#panel').isVisible(),false);
+   mark('receptionist cannot open another clinic settings via URL');
+   await desk.page.goto(app+'/professional-settings.html?clinic='+clinic.id);
+   await desk.page.locator('#panel').waitFor({state:'visible',timeout:30000});
+   await desk.page.locator('#language').selectOption('hi');
+   await desk.page.locator('#schedule').uncheck();
+   await desk.page.locator('#save').click();
+   await desk.page.getByText('Preferences saved',{exact:true}).waitFor({timeout:20000});
+   await desk.page.reload({waitUntil:'domcontentloaded'});
+   await desk.page.locator('#panel').waitFor({state:'visible',timeout:30000});
+   assert.equal(await desk.page.locator('#language').inputValue(),'hi');
+   assert.equal(await desk.page.locator('#schedule').isChecked(),false);
+   mark('receptionist saves persistent Hindi and schedule-notification preferences');
+   await desk.page.goto(app+'/professional-notifications.html?clinic='+clinic.id);
+   await desk.page.getByText('Notifications loaded.').waitFor({timeout:30000});
+   assert.equal(await desk.page.locator('#list article').count(),0,'Disabled notification category visible');
+   mark('receptionist disabled schedule notification category is filtered');
+   await desk.page.goto(app+'/professional-settings.html?clinic='+clinic.id);
+   await desk.page.locator('#panel').waitFor({state:'visible',timeout:30000});
+   await desk.page.locator('#schedule').check();
+   await desk.page.locator('#save').click();
+   await desk.page.getByText('Preferences saved',{exact:true}).waitFor({timeout:20000});
+   await desk.page.goto(app+'/professional-notifications.html?clinic='+clinic.id);
+   await desk.page.getByText('Notifications loaded.').waitFor({timeout:30000});
+   await desk.page.locator('#list article').first().waitFor({state:'visible'});
+   await desk.page.getByRole('button',{name:'Mark read'}).first().click();
+   await desk.page.getByText('Read status saved.').waitFor({timeout:20000});
+   await desk.page.reload({waitUntil:'domcontentloaded'});
+   await desk.page.getByText('Notifications loaded.').waitFor({timeout:30000});
+   assert.ok(await desk.page.getByRole('button',{name:'Mark unread'}).count()>0,'Read state did not persist');
+   mark('receptionist notification read marker persists after reload');
+   await req('/rest/v1/vetnow_staff?clinic_id=eq.'+clinic.id+'&user_id=eq.'+reception.id,'DELETE',undefined,true);
+   await desk.page.reload({waitUntil:'domcontentloaded'});
+   await desk.page.getByText('No assigned clinics.',{exact:false}).waitFor({timeout:30000});
+   assert.equal(await desk.page.locator('#panel').isVisible(),false);
+   mark('revoked receptionist loses notification panel access in existing browser session');
+  }finally{await desk.context.close();}
+
   const guest=await browserPage(browser,{width:390,height:844});
   try{
    await login(guest.page,customer.email);
