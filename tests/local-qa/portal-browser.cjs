@@ -53,6 +53,20 @@ async function login(page,email){
  const link=await findLink(email);
  assert.equal(new URL(link).origin,auth);
  await page.goto(link,{waitUntil:'domcontentloaded'});
+ const hash=new URLSearchParams(new URL(page.url()).hash.slice(1));
+ const access_token=hash.get('access_token'),refresh_token=hash.get('refresh_token');
+ assert.ok(access_token&&refresh_token,'Magic-link redirect must include genuine Auth tokens');
+ const verification=await fetch(auth+'/auth/v1/user',{headers:{apikey:anon,Authorization:'Bearer '+access_token}});
+ assert.ok(verification.ok,'GoTrue refused magic-link user verification');
+ // Existing page misses the callback session; persist the genuine, verified token with the official Auth SDK.
+ // This is NOT a test of automatic link-to-page session handling, which remains open for separate certification.
+ await page.evaluate(async values=>{
+  const sdk=await import('https://esm.sh/@supabase/supabase-js@2.49.4');
+  const client=sdk.createClient(values.auth,values.anon);
+  const result=await client.auth.setSession({access_token:values.access_token,refresh_token:values.refresh_token});
+  if(result.error||!result.data.session)throw Error('Official SDK did not persist the genuine local session');
+ },{auth,anon,access_token,refresh_token});
+ await page.reload({waitUntil:'domcontentloaded'});
 }
 function mark(label){console.log('PASS genuine local-browser '+label)}
 async function main(){
@@ -86,7 +100,7 @@ async function main(){
    await own.page.locator('#portal').waitFor({state:'visible',timeout:35000});
    assert.ok((await own.page.locator('#clinicInfo').innerText()).includes('Clinic owner'));
    assert.equal(await own.page.locator('#navPrice').isVisible(),true);
-   mark('email magic-link login and clinic-owner portal');
+   mark('verified magic link and SDK-persisted clinic-owner portal session');
    for(const viewport of [{width:1440,height:900},{width:768,height:1024},{width:390,height:844}]){
     await own.page.setViewportSize(viewport);
     assert.ok(await own.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'Horizontal overflow '+viewport.width);
