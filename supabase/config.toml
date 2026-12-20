@@ -12,7 +12,7 @@ enabled = false
 enabled = false
 [inbucket]
 enabled = true
-port = 54324
+port = 55424
 [storage]
 enabled = true
 [auth]
