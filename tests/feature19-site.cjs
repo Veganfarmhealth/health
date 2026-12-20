@@ -19,6 +19,8 @@ const viewports=[{width:1440,height:900},{width:768,height:1024},{width:390,heig
   for(const path of pages){
    const response=await page.goto(url+'/'+path,{waitUntil:'domcontentloaded',timeout:18000});
    assert.ok(response?.ok(),path+' responds '+viewport.width);
+   // Some minimal pages fire DOMContentLoaded before linked CSS settles.
+   await page.waitForFunction(()=>Array.from(document.styleSheets).some(x=>x.href?.endsWith('/assets/feature19-site.css')),{timeout:10000});
    const a=await page.evaluate(()=>{
     const link=document.querySelector('link[href="assets/feature19-site.css"]');
     const loaded=Array.from(document.styleSheets).some(x=>x.href?.endsWith('/assets/feature19-site.css'));
