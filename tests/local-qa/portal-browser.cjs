@@ -19,10 +19,10 @@ async function user(label){
 }
 async function findLink(email){
  for(let attempt=0;attempt<35;attempt++){
-  const list=await (await fetch('http://127.0.0.1:54324/api/v1/messages')).json();
+  const list=await (await fetch('http://127.0.0.1:55424/api/v1/messages')).json();
   const msg=(list.messages||[]).find(x=>(x.To||[]).some(y=>y.Address.toLowerCase()===email.toLowerCase()));
   if(msg){
-   const detail=await (await fetch('http://127.0.0.1:54324/api/v1/message/'+msg.ID)).json();
+   const detail=await (await fetch('http://127.0.0.1:55424/api/v1/message/'+msg.ID)).json();
    const link=(detail.Text||'').match(/https?:\/\/[^\s<>]+\/auth\/v1\/verify\?[^\s<>]+/)?.[0];
    if(link)return link;
   }
