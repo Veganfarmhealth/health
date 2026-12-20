@@ -58,3 +58,11 @@ The fixture runs against an isolated GitHub Actions local Supabase instance; no 
 The changed files were inspected: `auth-callback.html`, `pro.html`, local GitHub Actions workflow, local Supabase config, two browser/Auth test scripts, and this QA document. The callback replaces URL history before using tokens; requests a verified `getUser()` after the SDK session exchange; does not store secret credentials in source or tests. In local QA the browser callback is loaded with local Supabase configuration, after a real one-time verification redirects into an authorized callback URL. The QA-only Mailpit port changes are local testing configuration.
 
 **Open production release gates**: hosted Google OAuth with authorized user interaction and verification of configured redirect URLs, production callback behavior with the actual hosted Supabase project, review of auth-provider deployment settings, and explicit release approval. Successful isolated QA alone is not certification for hosted OAuth. The PR intentionally remains draft and unmerged; Feature 10 remains open, overall 9/19.
+
+## Hosted Google OAuth initiation preflight (20 December 2026)
+
+Credential-free hosted entrypoint check added in commit `005d02971fd65e889c06bc4ffba5f26b999eca98` to `tests/local-qa/hosted-google-entrypoint.cjs` and `.github/workflows/local-auth-qa.yml`.
+
+GitHub Actions run [#50598271587](https://github.com/Veganfarmhealth/health/actions/runs/50598271587), job `hosted-oauth-entrypoint`, **PASSED**. Logs: `PASS hosted Google provider authorization start: HTTP 302, destination host accounts.google.com`. The actual hosted Supabase project was contacted using a public authorization-start GET, with the proposed production callback URL; no user credentials, access tokens, service-role key, accounts, patient records, or paid providers were used. Only the HTTP status and destination hostname were logged.
+
+**This confirms only provider initiation**, not that Google consent/login succeeded, the proposed callback is allowlisted, the hosted callback page is deployed, PKCE/token exchange succeeded, or a browser session exists. These remain independent release gates. The QA branch and draft PR must remain unmerged until hosted callback acceptance is possible.
