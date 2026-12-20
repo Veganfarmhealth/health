@@ -1,0 +1,50 @@
+const assert = require('node:assert/strict');
+const { randomUUID } = require('node:crypto');
+const { chromium } = require('playwright');
+const base = 'http://127.0.0.1:54321';
+const key = process.env.QA_ANON_KEY;
+const admin = process.env.QA_SERVICE_KEY;
+if (!key || !admin) throw Error('Local keys missing');
+async function api(path, body, token=key, method='POST', apikey=key) {
+ const r = await fetch(base+path,{method,headers:{apikey,Authorization:'Bearer '+token,'Content-Type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)})});
+ if(!r.ok) throw Error('Auth endpoint '+path.split('?')[0]+' HTTP '+r.status);
+ return r.status===204?null:r.json();
+}
+(async()=>{
+ const password=randomUUID()+randomUUID();
+ for(const role of ['platform-admin','clinic-owner','clinic-admin','vet','receptionist','customer','unauthorized']){
+  const email=role+'-'+randomUUID()+'@example.com';
+  const user=await api('/auth/v1/admin/users',{email,password,email_confirm:true},admin,'POST',admin);
+  const session=await api('/auth/v1/token?grant_type=password',{email,password});
+  assert.equal((await api('/auth/v1/user',undefined,session.access_token,'GET')).id,user.id);
+  const refreshed=await api('/auth/v1/token?grant_type=refresh_token',{refresh_token:session.refresh_token});
+  assert.ok(refreshed.access_token);
+  await api('/auth/v1/logout',undefined,refreshed.access_token);
+  console.log('PASS genuine password session and refresh: '+role+' (identity only; role not assigned)');
+ }
+ const email='mail-'+randomUUID()+'@example.com';
+ await api('/auth/v1/otp',{email,create_user:true});
+ let link;
+ for(let i=0;i<30&&!link;i++){
+  const r=await fetch('http://127.0.0.1:54324/api/v1/messages');
+  const data=await r.json();
+  const msg=data.messages.find(m=>m.To.some(t=>t.Address===email));
+  if(msg){
+   const detail=await (await fetch('http://127.0.0.1:54324/api/v1/message/'+msg.ID)).json();
+   link=(detail.Text||'').match(/https?:\/\/[^\s<>]+\/auth\/v1\/verify\?[^\s<>]+/)?.[0];
+  }
+  if(!link)await new Promise(r=>setTimeout(r,1000));
+ }
+ assert.ok(link,'Mailpit magic link missing');
+ assert.equal(new URL(link).origin,base);
+ const browser=await chromium.launch();
+ try{
+  const page=await browser.newPage();
+  await page.goto(link);
+  const params=new URLSearchParams(new URL(page.url()).hash.slice(1));
+  const token=params.get('access_token');
+  assert.ok(token,'Magic link did not issue browser session');
+  assert.equal((await api('/auth/v1/user',undefined,token,'GET')).email,email);
+  console.log('PASS Mailpit genuine magic-link browser navigation and Auth user verification');
+ }finally{await browser.close();}
+})().catch(()=>{console.error('Local Auth smoke failed; sensitive response details suppressed');process.exitCode=1;});
