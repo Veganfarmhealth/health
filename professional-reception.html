@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="strict-origin"><title>Digital reception | Veganfarm Health Pro</title>
+<link rel="stylesheet" href="assets/brand.css">
+<style>
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:#f4f6f1;color:#173d30;font:16px system-ui,sans-serif}
+main{max-width:820px;margin:0 auto;padding:clamp(14px,4vw,36px)}
+.card{background:#fff;border:1px solid #dce5da;border-radius:18px;padding:clamp(16px,3vw,28px);margin:18px 0}
+h1{font-size:clamp(25px,4.5vw,38px);margin:8px 0}h2{font-size:21px}
+.lead{color:#536a5d;line-height:1.6}
+label,form{display:grid;gap:9px}form{gap:16px}
+input,button,select{font:inherit;padding:12px;border-radius:10px;border:1px solid #adbbaf;min-width:0;width:100%}
+button{background:#164a38;color:#fff;cursor:pointer}button:disabled{opacity:.5;cursor:not-allowed}
+button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid #bb9958;outline-offset:2px}
+.status{padding:12px 0;overflow-wrap:anywhere}.muted{color:#597365}
+#found{white-space:pre-line;line-height:1.7;background:#f1f8f2;border-left:4px solid #a98e51;border-radius:8px;padding:14px}
+table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:10px;border-bottom:1px solid #e1e8e0;text-align:left;overflow-wrap:anywhere}
+@media(max-width:540px){table{font-size:12px}main{padding:12px}h1{font-size:27px}}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important}}
+</style></head><body><main>
+<a href="pro.html" id="back">← Veganfarm Health Pro</a>
+<h1>Digital reception</h1>
+<p class="lead">Stage 1A · Staff-only lookup and check-in for confirmed appointments. This is not the QR scanner or walk-in feature yet.</p>
+<p id="status" class="status" role="status" aria-live="polite">Verifying professional access…</p>
+<div id="panel" hidden>
+<section class="card">
+<h2>Authorized clinic</h2>
+<label>Choose your clinic<select id="clinic" aria-label="Authorized clinic"></select></label>
+<p class="muted">Only clinics assigned to your professional account are available. Every check-in is authorized by the database.</p>
+</section>
+<section class="card">
+<h2>Find an appointment</h2>
+<form id="lookup"><label>Appointment ID<input id="appointmentId" type="text" required maxlength="36" autocomplete="off" spellcheck="false" placeholder="Paste appointment reference"></label>
+<button type="submit" id="lookupButton">Verify appointment</button></form>
+<p class="muted">Ask the customer for the appointment reference shown in their card. Do not request account passwords or login links.</p>
+<div id="result" hidden>
+<p id="found"></p><p id="checkinStatus" class="status" role="status" aria-live="polite"></p>
+<button id="checkin" type="button" disabled>Confirm arrival and check in</button>
+</div>
+</section>
+<section class="card"><h2>Recent check-ins</h2><button id="refresh" type="button">Refresh clinic arrivals</button>
+<p class="muted">Staff-only check-in audit. No consultation notes or medical records are shown here.</p>
+<div style="overflow-x:auto"><table><thead><tr><th>Reference</th><th>Check-in (IST)</th></tr></thead><tbody id="recent"></tbody></table></div>
+</section>
+<p class="muted">Free appointment booking · ₹0 platform fees · No advance. Consultation charges are paid directly to the clinic.</p>
+</div></main>
+<script type="module">
+import{createClient}from'https://esm.sh/@supabase/supabase-js@2.49.4';
+const db=createClient('https://fkktmbffvwyhgcbppwtv.supabase.co','sb_publishable_26iFCMK3wBuxR1kguUBNdw_lrIx9Ed4');
+const e=id=>document.getElementById(id);const say=t=>e('status').textContent=t;
+let uid=null,admin=false,active=null,seq=0;
+const validUuid=v=>/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(v);
+const fmt=v=>new Date(v).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',dateStyle:'medium',timeStyle:'short'})+' IST';
+function clearAppointment(){active=null;e('result').hidden=true;e('found').textContent='';e('checkin').disabled=true;e('checkinStatus').textContent='';}
+async function check(){
+ const u=await db.auth.getUser();if(u.error||u.data.user?.id!==uid)throw Error('Session ended. Sign in again through Pro.');
+ const a=await db.rpc('check_health_admin');if(a.error)throw Error('Unable to verify administrator access.');
+ if(a.data===true)return;
+ const s=await db.from('vetnow_staff').select('clinic_id,professional_role').eq('user_id',uid).eq('clinic_id',e('clinic').value).maybeSingle();
+ if(s.error||!s.data)throw Error('Clinic reception access has been revoked.');
+}
+async function init(){
+ try{
+  const u=await db.auth.getUser();if(u.error||!u.data.user)throw Error('Sign in through Veganfarm Health Pro first.');
+  uid=u.data.user.id;const [a,s]=await Promise.all([db.rpc('check_health_admin'),db.from('vetnow_staff').select('clinic_id,professional_role').eq('user_id',uid)]);
+  if(a.error||s.error)throw Error('Could not verify professional permissions.');
+  admin=a.data===true;const ids=(s.data||[]).map(x=>x.clinic_id);
+  if(!admin&&!ids.length)throw Error('No clinic reception permissions assigned.');
+  let q=db.from('clinics').select('id,name').order('name');if(!admin)q=q.in('id',ids);
+  const c=await q;if(c.error||!c.data?.length)throw Error('No authorized clinic available.');
+  const wanted=new URLSearchParams(location.search).get('clinic');
+  if(wanted&&!c.data.some(x=>x.id===wanted))throw Error('Requested clinic not authorized.');
+  for(const clinic of c.data){const o=document.createElement('option');o.value=clinic.id;o.textContent=clinic.name;e('clinic').append(o);}
+  if(wanted)e('clinic').value=wanted;
+  await check();
+  e('panel').hidden=false;say('Reception access verified.');await loadRecent();
+ }catch(err){e('panel').hidden=true;say(err.message);}
+}
+async function loadRecent(){
+ const v=++seq,clinic=e('clinic').value;e('recent').replaceChildren();
+ try{
+  await check();const {data,error}=await db.from('reception_checkins').select('appointment_id,checked_in_at').eq('clinic_id',clinic).order('checked_in_at',{ascending:false}).limit(10);
+  if(error)throw Error('Unable to load clinic check-ins.');
+  if(v!==seq||e('clinic').value!==clinic)return;
+  if(!data.length){const row=e('recent').insertRow();const cell=row.insertCell();cell.colSpan=2;cell.textContent='No check-ins recorded.';return;}
+  for(const item of data){const row=e('recent').insertRow();row.insertCell().textContent=item.appointment_id.slice(0,8)+'…';row.insertCell().textContent=fmt(item.checked_in_at);}
+ }catch(err){if(v===seq)say(err.message);}
+}
+e('clinic').onchange=()=>{clearAppointment();e('appointmentId').value='';loadRecent();};
+e('refresh').onclick=loadRecent;
+e('lookup').onsubmit=async ev=>{
+ ev.preventDefault();clearAppointment();const clinic=e('clinic').value,id=e('appointmentId').value.trim();
+ if(!validUuid(id)){say('Enter a valid appointment UUID.');return;}
+ e('lookupButton').disabled=true;
+ try{
+  await check();
+  const {data,error}=await db.from('appointment_requests').select('id,clinic_id,status,animal_name,requested_at').eq('id',id).eq('clinic_id',clinic).maybeSingle();
+  if(error||!data)throw Error('Appointment not found or not permitted for this clinic.');
+  await check();if(e('clinic').value!==clinic)return;
+  active=data;e('result').hidden=false;
+  e('found').textContent='Appointment: '+data.id+'\nAnimal: '+data.animal_name+'\nTime: '+fmt(data.requested_at)+'\nStatus: '+data.status;
+  const at=new Date(data.requested_at).getTime(),now=Date.now();
+  const eligible=data.status==='confirmed'&&at<=now+6*3600000&&at>=now-24*3600000;
+  const {data:prior,error:ce}=await db.from('reception_checkins').select('checked_in_at').eq('appointment_id',id).maybeSingle();
+  if(ce)throw Error('Unable to verify prior arrival.');
+  e('checkinStatus').textContent=prior?'Already checked in at '+fmt(prior.checked_in_at):eligible?'Confirmed appointment is eligible for reception check-in.':'Check-in requires a confirmed appointment within 6 hours before or 24 hours after its time.';
+  e('checkin').disabled=!eligible||!!prior;say('Appointment verified.');
+ }catch(err){clearAppointment();say(err.message);}finally{e('lookupButton').disabled=false;}
+};
+e('checkin').onclick=async()=>{
+ const a=active,clinic=e('clinic').value;if(!a||a.clinic_id!==clinic)return;
+ e('checkin').disabled=true;
+ try{
+  await check();const {data,error}=await db.rpc('reception_check_in',{p_appointment_id:a.id,p_clinic_id:clinic});
+  if(error||data!==true)throw Error('Check-in refused. Confirm the clinic, status and appointment time.');
+  const {data:record,error:re}=await db.from('reception_checkins').select('checked_in_at').eq('appointment_id',a.id).single();
+  if(re||!record)throw Error('Check-in confirmation unavailable. Check reception records before retrying.');
+  e('checkinStatus').textContent='Arrival recorded at '+fmt(record.checked_in_at)+'.';say('Reception check-in saved.');await loadRecent();
+ }catch(err){e('checkinStatus').textContent=err.message;say('Unable to complete reception check-in.');}
+};
+db.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT'){uid=null;active=null;e('panel').hidden=true;e('recent').replaceChildren();say('Signed out.');}});
+init();
+</script></body></html>
