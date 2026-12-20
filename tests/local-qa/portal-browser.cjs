@@ -35,6 +35,7 @@ async function browserPage(browser,viewport){
  await context.route('https://fkktmbffvwyhgcbppwtv.supabase.co/**',route=>route.abort());
  await context.route('**/*',async route=>{
   const url=new URL(route.request().url());
+  if(url.origin==='https://fkktmbffvwyhgcbppwtv.supabase.co')return route.abort();
   if(url.origin!==app||!url.pathname.endsWith('.html'))return route.continue();
   const original=await route.fetch();
   const html=(await original.text()).replaceAll('https://fkktmbffvwyhgcbppwtv.supabase.co',auth)
