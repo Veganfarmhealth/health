@@ -75,8 +75,11 @@ async function main(){
  const browser=await chromium.launch({headless:true});
  try{
   const own=await browserPage(browser,{width:1440,height:900});
+  own.page.on('pageerror',e=>console.log('LOCAL BROWSER ERROR '+e.message.slice(0,120)));
   try{
    await login(own.page,owner.email);
+   await own.page.waitForTimeout(2500);
+   console.log('LOCAL OWNER UI '+JSON.stringify({path:new URL(own.page.url()).pathname,status:(await own.page.locator('#status').textContent()).slice(0,140),gate:await own.page.locator('#gate').isVisible(),denied:await own.page.locator('#denied').isVisible(),portal:await own.page.locator('#portal').isVisible()}));
    await own.page.locator('#portal').waitFor({state:'visible',timeout:35000});
    assert.ok((await own.page.locator('#clinicInfo').innerText()).includes('Clinic owner'));
    assert.equal(await own.page.locator('#navPrice').isVisible(),true);
