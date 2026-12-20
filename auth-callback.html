@@ -37,7 +37,13 @@ if(error||(!code&&(!access_token||!refresh_token))){
   const result=code
    ?await client.auth.exchangeCodeForSession(code)
    :await client.auth.setSession({access_token,refresh_token});
-  if(result.error||!result.data?.session)throw new Error('Session verification failed');
+  if(result.error||!result.data?.session){
+   document.documentElement.dataset.authFailureKind=result.error?'sdk-error':'missing-session';
+   document.documentElement.dataset.authFailureCode=String(result.error?.code||'none').slice(0,60);
+   document.documentElement.dataset.authFailureClass=String(result.error?.name||'none').slice(0,60);
+   document.documentElement.dataset.authFailureStatus=String(result.error?.status||'none').slice(0,20);
+   throw new Error('Session verification failed');
+  }
   document.documentElement.dataset.authStage='get-user';
   const identity=await client.auth.getUser();
   if(identity.error||!identity.data?.user)throw new Error('Signed-in identity could not be verified');
