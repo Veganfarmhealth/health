@@ -33,3 +33,28 @@ The test used genuine Supabase Auth sessions and application RLS against throwaw
 - Complete any remaining authenticated receptionist/admin portal acceptance and full notification/settings browser workflows not exercised by this run.
 - Review and approve draft PR #2 before merging. Main/production was intentionally unchanged.
 - Feature 10 remains open; project remains 9/19 (47.4%). Do not assume Feature 11 is released.
+
+## Expanded real-session browser acceptance — 20 December 2026
+
+GitHub Actions [#50597777097](https://github.com/Veganfarmhealth/health/actions/runs/50597777097), commit `0ea85c94e0f6674d4eb6c953df5a256d3efc2eb3`, **completed successfully** on the isolated branch with **36/36 local database authorization checks and 18/18 actual Chromium browser checks**. Tests use **genuine local Supabase Auth tokens**, local RLS, synthetic clinics and browser sessions, not mocked frontend API responses.
+
+The previously passing clinic-owner automatic email callback, 1440×900 / 768×1024 / 390×844 viewport checks, reload session persistence, secure sign-out, veterinarian pricing restriction and revocation, and customer denial all passed again.
+
+New real-session checks additionally passed:
+- Platform administrator can open professional dashboard and access platform-scoped pricing.
+- Administrator changes Hindi preference, saves it, reloads and retrieves the persisted value.
+- Administrator loads actual local clinic notification events.
+- Receptionist gets assigned-clinic dashboard while pricing administration is hidden.
+- Receptionist cannot open an unrelated clinic's settings with a forged clinic query parameter.
+- Receptionist saves Hindi language and disables schedule notifications; both preferences survive reload.
+- Disabled schedule category is filtered from the receptionist notification center.
+- Notification read status survives browser reload.
+- Removing the receptionist's staff assignment causes their existing browser session to lose notification access.
+
+The fixture runs against an isolated GitHub Actions local Supabase instance; no real clinic, patient, service-role credential, paid service or production record was affected. Database cleanup occurs when the isolated services are stopped.
+
+### PR #2 production review
+
+The changed files were inspected: `auth-callback.html`, `pro.html`, local GitHub Actions workflow, local Supabase config, two browser/Auth test scripts, and this QA document. The callback replaces URL history before using tokens; requests a verified `getUser()` after the SDK session exchange; does not store secret credentials in source or tests. In local QA the browser callback is loaded with local Supabase configuration, after a real one-time verification redirects into an authorized callback URL. The QA-only Mailpit port changes are local testing configuration.
+
+**Open production release gates**: hosted Google OAuth with authorized user interaction and verification of configured redirect URLs, production callback behavior with the actual hosted Supabase project, review of auth-provider deployment settings, and explicit release approval. Successful isolated QA alone is not certification for hosted OAuth. The PR intentionally remains draft and unmerged; Feature 10 remains open, overall 9/19.
