@@ -14,7 +14,7 @@ This tracks feature implementation in GitHub, not production readiness. All medi
 | 08 | Transparent Treatment Pricing | Deployed; launch QA open |
 | 09 | Smart Appointment Booking | Deployed; launch QA open |
 | 10 | Veganfarm Health Pro doctor portal | Deployed; Stage 6B certification open |
-| 11 | Doctor QR and Digital Reception | Planned |
+| 11 | Doctor QR and Digital Reception | Stage 1A manual check-in on isolated QA branch; QR and walk-in still planned |
 | 12 | Universal Animal Health ID | Planned |
 | 13 | Medical Records and Recovery Tracker | Planned |
 | 14 | Advanced AI Health & Voice Assistant | Planned upgrade; basic text-only guidance exists |
@@ -26,7 +26,7 @@ This tracks feature implementation in GitHub, not production readiness. All medi
 
 ## Progress and sequencing
 
-9/19 (47.4%) implementation milestones completed. Feature 10 remains open until authenticated browser and behavioral security certification passes. Do not start Feature 11 before that gate; then progress becomes 10/19 (52.6%).
+9/19 (47.4%) implementation milestones completed. Feature 10 hosted authentication certification remains open. Feature 11 can progress on an isolated QA branch in parallel without deployment; its partial check-in Stage 1A does not count as a completed feature. Feature 11 is certified only after QR reception, walk-ins, authorization, test evidence and an approved release. Feature 10 remains unmerged until independent hosted authentication approval.
 
 ## Remaining feature acceptance scope
 
