@@ -79,7 +79,19 @@ async function login(page,email){
  await page.getByText('Check your email for the sign-in link.').waitFor({timeout:15000});
  const link=await findLink(email);
  assert.equal(new URL(link).origin,auth);
- await page.goto(link,{waitUntil:'domcontentloaded'});
+ // Playwright route handlers are not re-invoked for a redirect's follow-up
+ // navigation. Resolve the *genuine* one-time Auth verification redirect
+ // without following it, then open its issued callback as a fresh browser
+ // navigation so the localhost-only HTML rewrite is applied.
+ const verification=await page.request.get(link,{maxRedirects:0});
+ assert.ok([301,302,303,307,308].includes(verification.status()),
+  'Local magic-link verification did not issue a redirect');
+ const issuedUrl=verification.headers()['location'];
+ assert.ok(issuedUrl,'Local magic-link verification omitted callback');
+ const callback=new URL(issuedUrl,link);
+ assert.equal(callback.origin,app,'Magic link redirected outside local QA app');
+ assert.equal(callback.pathname,'/auth-callback.html','Unexpected magic link callback');
+ await page.goto(callback.href,{waitUntil:'domcontentloaded'});
  try{await page.waitForURL(url=>url.origin===app&&url.pathname==='/pro.html',{timeout:12000});}
  catch{
   const current=new URL(page.url());
