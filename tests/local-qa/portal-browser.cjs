@@ -57,7 +57,7 @@ async function login(page,email){
  catch{
   const current=new URL(page.url());
   const callbackStatus=await page.locator('#status').count()?await page.locator('#status').textContent():'No status element';
-  console.log('LOCAL CALLBACK DIAGNOSTIC '+JSON.stringify({path:current.pathname,status:String(callbackStatus).slice(0,140),queryKeys:[...current.searchParams.keys()],hashPresent:!!current.hash,stage:await page.evaluate(()=>document.documentElement.dataset.authStage||'none'),errorClass:await page.evaluate(()=>document.documentElement.dataset.authErrorClass||'none')}));
+  console.log('LOCAL CALLBACK DIAGNOSTIC '+JSON.stringify({path:current.pathname,status:String(callbackStatus).slice(0,140),queryKeys:[...current.searchParams.keys()],hashPresent:!!current.hash,stage:await page.evaluate(()=>document.documentElement.dataset.authStage||'none'),errorClass:await page.evaluate(()=>document.documentElement.dataset.authErrorClass||'none'),failureKind:await page.evaluate(()=>document.documentElement.dataset.authFailureKind||'none'),failureCode:await page.evaluate(()=>document.documentElement.dataset.authFailureCode||'none'),failureClass:await page.evaluate(()=>document.documentElement.dataset.authFailureClass||'none'),failureStatus:await page.evaluate(()=>document.documentElement.dataset.authFailureStatus||'none')}));
   throw Error('Genuine magic-link callback failed to reach professional portal');
  }
 }
