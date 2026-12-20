@@ -45,6 +45,7 @@ jobs:
           export QA_ANON_KEY="$ANON_KEY" QA_SERVICE_KEY="$SERVICE_ROLE_KEY"
           python3 -m http.server 4173 --bind 127.0.0.1 >/tmp/qa-http.log 2>&1 &
           node tests/local-qa/auth-smoke.cjs
+          node tests/local-qa/authorization.cjs
       - name: Stop local services
         if: always()
         run: supabase stop --no-backup >/tmp/local-supabase-stop.log 2>&1
