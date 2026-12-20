@@ -27,8 +27,15 @@ pass('no invented diagnosis, prescription or dosage',!JSON.stringify(engine.labe
  try{
   for(const viewport of [{width:1440,height:900},{width:768,height:1024},{width:390,height:844}]){
    const page=await browser.newPage({viewport});
-   await page.route('**/assets/auth-guard.js',route=>route.fulfill({status:200,contentType:'application/javascript',body:"document.documentElement.classList.add('customer-ready')"}));
-   await page.route('https://fkktmbffvwyhgcbppwtv.supabase.co/**',route=>route.abort());
+   // Pure UI test: remove module-based Auth/DB startup while retaining
+   // the real follow-up module and its DOM actions. No fake patient session.
+   await page.route('**/health-guide.html',async route=>{
+    const response=await route.fetch();
+    const html=(await response.text())
+      .replace(/<script\b[^>]*type="module"[^>]*>[\s\S]*?<\/script>/gi,'')
+      .replace(/<html\b([^>]*)>/i,'<html$1 class="customer-ready">');
+    await route.fulfill({response,body:html,contentType:'text/html'});
+   });
    await page.goto('http://127.0.0.1:4173/health-guide.html',{waitUntil:'domcontentloaded'});
    await page.locator('#guidedStart').waitFor({state:'visible'});
    pass('guided interface loads at '+viewport.width,await page.locator('#guidedConversation').isVisible());
