@@ -2,6 +2,7 @@ name: Local Supabase Auth QA
 on:
   push:
     paths:
+      - 'pro.html'
       - 'supabase/config.toml'
       - 'tests/local-qa/**'
       - '.github/workflows/local-auth-qa.yml'
