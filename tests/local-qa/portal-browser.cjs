@@ -53,7 +53,7 @@ async function login(page,email){
  const link=await findLink(email);
  assert.equal(new URL(link).origin,auth);
  await page.goto(link,{waitUntil:'domcontentloaded'});
-
+ await page.waitForURL(url=>url.origin===app&&url.pathname==='/pro.html',{timeout:30000});
 }
 function mark(label){console.log('PASS genuine local-browser '+label)}
 async function main(){
