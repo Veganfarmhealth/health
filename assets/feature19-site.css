@@ -8,6 +8,8 @@
 }
 html{scroll-padding-top:74px}
 body{font-family:"DM Sans",Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;letter-spacing:-.007em;line-height:1.55}
+/* Emergency and legacy pages previously set inline font shorthand. Keep type consistent. */
+body[style*="font:"]{font-family:"DM Sans",Inter,system-ui,sans-serif!important}
 h1,h2,h3{font-family:Manrope,"DM Sans",system-ui,sans-serif;letter-spacing:-.038em;line-height:1.19;text-wrap:balance}
 h1{font-weight:760}h2{font-weight:740}
 main{min-width:0}p{overflow-wrap:break-word}
