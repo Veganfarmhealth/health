@@ -24,3 +24,11 @@
 - Full browser E2E, accessibility, responsive QA, hosted test and final release approval.
 
 **Do not merge automatically.** Overall tracker remains 9/19 completed.
+
+## Independently verified local security run
+
+- GitHub Actions [#50599909797](https://github.com/Veganfarmhealth/health/actions/runs/50599909797): completed successfully.
+- 11/11 genuine local Supabase Auth and RLS assertions passed.
+- Verified no anonymous or nonowner issuance/read access, stable ID issuance, no direct client writes, and separate identifiers for separate animals.
+- Throwaway test services shut down; hosted and production records were not used.
+- The owner's actual browser journey and hosted integration still need acceptance before release.
