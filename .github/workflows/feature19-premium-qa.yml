@@ -3,10 +3,11 @@ on:
   push:
     branches: [feature19-premium-experience-qa]
     paths:
-      - 'index.html'
+      - '*.html'
       - 'assets/feature19-*'
       - 'assets/premium-experience.css'
       - 'tests/feature19-visual.cjs'
+      - 'tests/feature19-site.cjs'
       - '.github/workflows/feature19-premium-qa.yml'
   workflow_dispatch:
 permissions:
@@ -31,3 +32,4 @@ jobs:
         run: |
           python3 -m http.server 4173 --bind 127.0.0.1 >/tmp/feature19-web.log 2>&1 &
           node tests/feature19-visual.cjs
+          node tests/feature19-site.cjs
