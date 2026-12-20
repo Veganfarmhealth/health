@@ -9,6 +9,7 @@ on:
       - 'supabase/migrations/20261220130000_reception_checkin_stage1.sql'
       - 'supabase/migrations/20261220143000_reception_qr_stage1b.sql'
       - 'tests/local-qa/reception-qr.cjs'
+      - 'tests/local-qa/reception-qr-browser.cjs'
       - 'tests/local-qa/reception-checkin.cjs'
       - '.github/workflows/feature11-reception-qa.yml'
   workflow_dispatch:
@@ -57,6 +58,7 @@ jobs:
           python3 -m http.server 4173 --bind 127.0.0.1 >/tmp/feature11-web.log 2>&1 &
           node tests/local-qa/reception-checkin.cjs
           node tests/local-qa/reception-qr.cjs
+          node tests/local-qa/reception-qr-browser.cjs
       - name: Stop throwaway local services
         if: always()
         run: supabase stop --no-backup >/tmp/feature11-stop.log 2>&1
