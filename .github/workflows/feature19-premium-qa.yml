@@ -9,6 +9,7 @@ on:
       - 'tests/feature19-visual.cjs'
       - 'tests/feature19-site.cjs'
       - 'tests/feature19-performance.cjs'
+      - 'tests/feature19-photo.cjs'
       - 'tests/feature19-authenticated.cjs'
       - 'tests/feature19-booking-authenticated.cjs'
       - '.github/workflows/feature19-premium-qa.yml'
@@ -37,6 +38,7 @@ jobs:
           node tests/feature19-visual.cjs
           node tests/feature19-site.cjs
           node tests/feature19-performance.cjs
+          node tests/feature19-photo.cjs
 
   premium-genuine-auth:
     runs-on: ubuntu-24.04
