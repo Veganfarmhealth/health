@@ -53,7 +53,13 @@ async function login(page,email){
  const link=await findLink(email);
  assert.equal(new URL(link).origin,auth);
  await page.goto(link,{waitUntil:'domcontentloaded'});
- await page.waitForURL(url=>url.origin===app&&url.pathname==='/pro.html',{timeout:30000});
+ try{await page.waitForURL(url=>url.origin===app&&url.pathname==='/pro.html',{timeout:12000});}
+ catch{
+  const current=new URL(page.url());
+  const callbackStatus=await page.locator('#status').count()?await page.locator('#status').textContent():'No status element';
+  console.log('LOCAL CALLBACK DIAGNOSTIC '+JSON.stringify({path:current.pathname,status:String(callbackStatus).slice(0,140),queryKeys:[...current.searchParams.keys()],hashPresent:!!current.hash}));
+  throw Error('Genuine magic-link callback failed to reach professional portal');
+ }
 }
 function mark(label){console.log('PASS genuine local-browser '+label)}
 async function main(){
