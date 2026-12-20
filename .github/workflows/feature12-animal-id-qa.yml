@@ -1,0 +1,58 @@
+name: Feature 12 Animal Health ID QA
+on:
+  push:
+    paths:
+      - 'animal-health-id.html'
+      - 'account.html'
+      - 'supabase/migrations/20261220144500_animal_health_id_stage1a.sql'
+      - 'tests/local-qa/animal-health-id.cjs'
+      - 'tests/local-qa/animal-health-id-browser.cjs'
+      - '.github/workflows/feature12-animal-id-qa.yml'
+  workflow_dispatch:
+concurrency:
+  group: animal-id-qa-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  local-animal-id:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.79.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Start throwaway local Supabase
+        run: |
+          mkdir -p /tmp/legacy-migrations
+          mv supabase/migrations/*.sql /tmp/legacy-migrations/
+          if ! supabase start >/tmp/feature12-start.log 2>&1; then
+            echo 'Local startup failed (sanitized)'
+            sed -E 's/(eyJ[A-Za-z0-9_-]{20,}\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+)/[REDACTED_JWT]/g; s/(sb_secret_[A-Za-z0-9_-]+)/[REDACTED_SECRET]/g' /tmp/feature12-start.log | tail -n 50
+            exit 1
+          fi
+      - name: Apply base schema and Feature 12 isolated migration
+        run: |
+          PGPASSWORD=postgres psql -h 127.0.0.1 -p 54322 -U postgres -d postgres -v ON_ERROR_STOP=1 -f tests/local-qa/application-schema.sql >/tmp/feature12-base.log
+          PGPASSWORD=postgres psql -h 127.0.0.1 -p 54322 -U postgres -d postgres -v ON_ERROR_STOP=1 -f /tmp/legacy-migrations/20261220144500_animal_health_id_stage1a.sql
+      - name: Install Chromium for authenticated customer UI test
+        run: |
+          npm install --no-save --package-lock=false playwright@1.51.1
+          npx playwright install --with-deps chromium
+      - name: Verify owner-only Animal Health ID with genuine Supabase Auth
+        run: |
+          set +x
+          eval "$(supabase status -o env)"
+          echo "::add-mask::$ANON_KEY"
+          echo "::add-mask::$SERVICE_ROLE_KEY"
+          export QA_ANON_KEY="$ANON_KEY" QA_SERVICE_KEY="$SERVICE_ROLE_KEY"
+          python3 -m http.server 4173 --bind 127.0.0.1 >/tmp/animal-id-web.log 2>&1 &
+          node tests/local-qa/animal-health-id.cjs
+          node tests/local-qa/animal-health-id-browser.cjs
+      - name: Clean up local services
+        if: always()
+        run: supabase stop --no-backup >/tmp/feature12-stop.log 2>&1
