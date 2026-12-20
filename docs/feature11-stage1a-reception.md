@@ -26,4 +26,8 @@ The product remains ₹0 platform booking fee, no advance or platform commission
 
 ## Test evidence
 
-GitHub Actions [Feature 11 Digital Reception QA](https://github.com/Veganfarmhealth/health/actions/workflows/feature11-reception-qa.yml) runs against disposable local accounts and synthetic clinics. Only update this section with exact test results after GitHub reports completion.
+GitHub Actions [#50599130081](https://github.com/Veganfarmhealth/health/actions/runs/50599130081) **completed successfully**. The `local-reception` job passed the complete isolated schema replay, the Feature 11 reception migration, Chromium installation, **21/21 actual local-Supabase authorization/browser assertions**, and local service cleanup.
+
+Verified checks include: unauthorized customer/anonymous role restrictions, foreign clinic denial, wrong-clinic identifier refusal, unconfirmed/out-of-window check-in rejection, successful assigned-staff check-in, idempotent duplicate check-in, exactly one check-in event, private row reads, direct write prohibition, authorized admin check-in, mobile receptionist lookup and no horizontal overflow, immediate RPC denial after revocation, loss of reception UI after revocation and unassigned-account browser denial.
+
+These tests do not imply QR generation, camera scanning, walk-in registration, production database migration, hosted sign-in, final acceptance or Feature 11 completion. The QA branch contains only synthetic test fixtures; production records and paid services remain unchanged.
