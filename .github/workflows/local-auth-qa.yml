@@ -22,7 +22,9 @@ jobs:
           node-version: '22'
       - name: Start isolated local services
         run: |
-          if ! supabase start --ignore-health-check > /tmp/local-supabase-start.log 2>&1; then
+          mkdir -p /tmp/legacy-migrations
+          mv supabase/migrations/*.sql /tmp/legacy-migrations/
+          if ! supabase start > /tmp/local-supabase-start.log 2>&1; then
             echo 'Local Supabase failed to start; sanitized diagnostics:'
             sed -E 's/(eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)/[REDACTED_JWT]/g; s/(sb_secret_[A-Za-z0-9_-]+)/[REDACTED_SECRET]/g; s/(sb_publishable_[A-Za-z0-9_-]+)/[REDACTED_KEY]/g' /tmp/local-supabase-start.log | tail -n 100
             exit 1
