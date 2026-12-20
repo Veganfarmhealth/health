@@ -12,8 +12,8 @@ const viewports=[{width:1440,height:900},{width:768,height:1024},{width:390,heig
    const target=new URL(route.request().url());
    if(target.origin!==url)return route.continue();
    const response=await route.fetch(),html=await response.text();
-   const stable=html.replace(/<script\\b[^>]*>[\\s\\S]*?<\\/script>/gi,'')
-    .replace(/<html\\b([^>]*)>/i,'<html$1 class="customer-ready">');
+   const stable=html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'')
+    .replace(/<html\b([^>]*)>/i,'<html$1 class="customer-ready">');
    await route.fulfill({response,body:stable,contentType:'text/html'});
   });
   for(const path of pages){
