@@ -77,8 +77,8 @@ async function initializeFromAuthRedirect(){
  const params=new URLSearchParams(location.hash.slice(1));
  const access_token=params.get('access_token'),refresh_token=params.get('refresh_token');
  if(access_token&&refresh_token){
-  try{const{error}=await db.auth.setSession({access_token,refresh_token});if(error)throw error;}
-  catch{msg('The sign-in link could not be verified. Please request a new link.');}
+  try{await db.auth.getSession();const{error}=await db.auth.setSession({access_token,refresh_token});if(error)throw error;const{data:check}=await db.auth.getSession();if(!check?.session)throw Error('Missing local session');}
+  catch{document.documentElement.dataset.authCallback='failed';msg('The sign-in link could not be verified. Please request a new link.');}
   finally{history.replaceState(null,'',location.pathname+location.search);}
  }
  await init();
