@@ -66,3 +66,9 @@ Credential-free hosted entrypoint check added in commit `005d02971fd65e889c06bc4
 GitHub Actions run [#50598271587](https://github.com/Veganfarmhealth/health/actions/runs/50598271587), job `hosted-oauth-entrypoint`, **PASSED**. Logs: `PASS hosted Google provider authorization start: HTTP 302, destination host accounts.google.com`. The actual hosted Supabase project was contacted using a public authorization-start GET, with the proposed production callback URL; no user credentials, access tokens, service-role key, accounts, patient records, or paid providers were used. Only the HTTP status and destination hostname were logged.
 
 **This confirms only provider initiation**, not that Google consent/login succeeded, the proposed callback is allowlisted, the hosted callback page is deployed, PKCE/token exchange succeeded, or a browser session exists. These remain independent release gates. The QA branch and draft PR must remain unmerged until hosted callback acceptance is possible.
+
+### Stronger hosted provider metadata check
+
+The enhanced Google preflight in commit `433bdb07bdc3b2bd37e61bc80cee16a660eccade` passed in [#50598382467](https://github.com/Veganfarmhealth/health/actions/runs/50598382467), `hosted-oauth-entrypoint` job. The actual hosted OAuth authorization redirect returned HTTP 302; its Google authorization request used `https://fkktmbffvwyhgcbppwtv.supabase.co/auth/v1/callback` as the redirect URI, specified OAuth `response_type=code`, contained state and a nonempty client ID, and included the email scope. No client identifiers, state, tokens, full redirect URLs, secrets or user credentials were logged.
+
+This validates **provider-side initialization and callback destination**, NOT end-to-end OAuth consent, Supabase app redirect allowlisting, email callback delivery, or signed-in browser session. Hosted interactive authentication remains pending.
