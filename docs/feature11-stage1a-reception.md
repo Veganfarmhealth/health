@@ -1,0 +1,29 @@
+# Feature 11 — Digital Reception (Stage 1A, isolated QA)
+
+**Status:** Implemented on an independent QA branch; production and Feature 10 PR #2 unchanged. **Do not mark Feature 11 completed or merge before review.**
+
+## Implemented
+
+- `professional-reception.html`: responsive, authenticated professional page with clinic-only selection, appointment-reference lookup, confirmed-appointment eligibility and arrival check-in.
+- `pro.html`: adds navigation to the clinic-scoped reception page.
+- `supabase/migrations/20261220130000_reception_checkin_stage1.sql`: one immutable reception record per appointment, staff-only check-in RPC and audit trail.
+- `tests/local-qa/reception-checkin.cjs`: genuine local Supabase users and RLS checks, appointment status checks, idempotency, cross-clinic protections, customer read isolation, revoke-and-retry, and Chromium mobile behavior.
+- `.github/workflows/feature11-reception-qa.yml`: independent, isolated Supabase test job with no production keys or paid services.
+
+## Security design
+
+The appointment ID is an opaque identifier used solely for staff lookup; no public URL contains patient records. Clinic staff must have live `health_private.can_operate(clinic_id,'appointment')` access. The database RPC locks the appointment row, accepts only `confirmed` appointments within 6 hours before or 24 hours after the scheduled visit, and inserts at most one check-in row. It records a minimal `checked_in` appointment event with actor/time but no reason/symptom text. RLS permits the owning customer or assigned staff to read their own check-in; anonymous users cannot read or write; direct client writes are prohibited. Authorization and role revocation are enforced in the database, not just in the browser.
+
+The product remains ₹0 platform booking fee, no advance or platform commission, with treatment paid to the clinic.
+
+## Acceptance still pending
+
+- QR generation, scanning and clinic/doctor QR identity verification are **not yet implemented**. Stage 1A is manual appointment-reference verification only.
+- Walk-in registration, no-appointment identity verification, full reception workflow integration, patient permissions, deployment compatibility and mobile accessibility review remain open.
+- Test run must pass independently and be reviewed before any merge or hosted database migration.
+- The still-open Feature 10 hosted authentication acceptance and PR #2 release gates remain unaffected.
+- **Overall certified progress remains 9/19 (47.4%).** Feature 11 is *in development*, not complete.
+
+## Test evidence
+
+GitHub Actions [Feature 11 Digital Reception QA](https://github.com/Veganfarmhealth/health/actions/workflows/feature11-reception-qa.yml) runs against disposable local accounts and synthetic clinics. Only update this section with exact test results after GitHub reports completion.
