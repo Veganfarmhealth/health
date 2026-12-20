@@ -32,6 +32,24 @@ async function findLink(email){
 }
 async function browserPage(browser,viewport){
  const context=await browser.newContext({viewport});
+ await context.addInitScript(() => {
+  window.__qaAuthNetwork = [];
+  const nativeFetch = window.fetch.bind(window);
+  window.fetch = (...args) => {
+   let url;
+   try {url = new URL(typeof args[0] === 'string' ? args[0] : args[0].url, location.href);} catch {return nativeFetch(...args);}
+   if (!url.pathname.includes('/auth/v1/')) return nativeFetch(...args);
+   const info = {host:url.host, path:url.pathname};
+   return nativeFetch(...args).then(response => {
+    window.__qaAuthNetwork.push({...info,status:response.status});
+    return response;
+   }, error => {
+    window.__qaAuthNetwork.push({...info,errorType:String(error?.name||'unknown').slice(0,50),errorMessage:String(error?.message||'unknown').slice(0,100)});
+    throw error;
+   });
+  };
+ });
+
  await context.route('https://fkktmbffvwyhgcbppwtv.supabase.co/**',route=>route.abort());
  await context.route('**/*',async route=>{
   const url=new URL(route.request().url());
@@ -40,7 +58,11 @@ async function browserPage(browser,viewport){
   const original=await route.fetch();
   const html=(await original.text()).replaceAll('https://fkktmbffvwyhgcbppwtv.supabase.co',auth)
    .replace(/sb_publishable_[A-Za-z0-9_-]+/g,anon);
-  await route.fulfill({response:original,body:html,contentType:'text/html'});
+  // Only record the selected API host, never links, tokens, or keys.
+  const hostMatch=html.match(/createClient\(['"]([^'"]+)['"]/);
+  const configHost=hostMatch?new URL(hostMatch[1]).host:'not-found';
+  const tagged=html.replace('<html lang="en"', '<html data-qa-configured-origin="'+configHost+'" lang="en"');
+  await route.fulfill({response:original,body:tagged,contentType:'text/html'});
  });
  return {context,page:await context.newPage()};
 }
@@ -57,7 +79,7 @@ async function login(page,email){
  catch{
   const current=new URL(page.url());
   const callbackStatus=await page.locator('#status').count()?await page.locator('#status').textContent():'No status element';
-  console.log('LOCAL CALLBACK DIAGNOSTIC '+JSON.stringify({path:current.pathname,status:String(callbackStatus).slice(0,140),queryKeys:[...current.searchParams.keys()],hashPresent:!!current.hash,stage:await page.evaluate(()=>document.documentElement.dataset.authStage||'none'),errorClass:await page.evaluate(()=>document.documentElement.dataset.authErrorClass||'none'),failureKind:await page.evaluate(()=>document.documentElement.dataset.authFailureKind||'none'),failureCode:await page.evaluate(()=>document.documentElement.dataset.authFailureCode||'none'),failureClass:await page.evaluate(()=>document.documentElement.dataset.authFailureClass||'none'),failureStatus:await page.evaluate(()=>document.documentElement.dataset.authFailureStatus||'none')}));
+  console.log('LOCAL CALLBACK DIAGNOSTIC '+JSON.stringify({path:current.pathname,status:String(callbackStatus).slice(0,140),queryKeys:[...current.searchParams.keys()],hashPresent:!!current.hash,stage:await page.evaluate(()=>document.documentElement.dataset.authStage||'none'),errorClass:await page.evaluate(()=>document.documentElement.dataset.authErrorClass||'none'),failureKind:await page.evaluate(()=>document.documentElement.dataset.authFailureKind||'none'),failureCode:await page.evaluate(()=>document.documentElement.dataset.authFailureCode||'none'),failureClass:await page.evaluate(()=>document.documentElement.dataset.authFailureClass||'none'),failureStatus:await page.evaluate(()=>document.documentElement.dataset.authFailureStatus||'none'),network:await page.evaluate(()=>window.__qaAuthNetwork||[]),sdkOrigin:await page.evaluate(()=>document.documentElement.dataset.qaConfiguredOrigin||'unknown')}));
   throw Error('Genuine magic-link callback failed to reach professional portal');
  }
 }
