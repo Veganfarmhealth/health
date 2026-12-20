@@ -18,9 +18,19 @@ authorize.searchParams.set('redirect_to',redirect);
  const allowed=['accounts.google.com','www.google.com'];
  assert.ok(allowed.includes(destination.hostname),
    'Hosted provider returned an unexpected redirect host (no URL query logged)');
+ const returnedTo=destination.searchParams.get('redirect_uri');
+ assert.equal(returnedTo,host+'/auth/v1/callback',
+   'Google authorization is not configured to return to this Supabase Auth project');
+ assert.ok(destination.searchParams.get('client_id'),'Google client ID missing');
+ assert.equal(destination.searchParams.get('response_type'),'code','Google OAuth response type incorrect');
+ assert.ok(destination.searchParams.get('state'),'Google OAuth state missing');
+ const scopes=(destination.searchParams.get('scope')||'').split(/\s+/);
+ assert.ok(scopes.includes('email')||scopes.some(x=>x.endsWith('/userinfo.email')),
+   'Google OAuth email permission missing');
+
  // Confirm only a provider authorization start. Never follow or log the OAuth URL.
  console.log('PASS hosted Google provider authorization start: HTTP '+response.status+
-  ', destination host '+destination.hostname);
+  ', Google redirect URI, OAuth code response, state, and email scope validated (no identifiers logged)');
  console.log('NOT VERIFIED: hosted Google identity consent, callback allowlist, token exchange, and browser session.');
 })().catch(error=>{
  console.error('FAIL hosted Google entrypoint check: '+String(error?.name||'unknown').slice(0,40));
