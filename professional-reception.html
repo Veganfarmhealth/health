@@ -21,7 +21,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:10px;bord
 </style></head><body><main>
 <a href="pro.html" id="back">← Veganfarm Health Pro</a>
 <h1>Digital reception</h1>
-<p class="lead">Stage 1A · Staff-only lookup and check-in for confirmed appointments. This is not the QR scanner or walk-in feature yet.</p>
+<p class="lead">Stage 1B · Staff-only appointment lookup, private QR scanning and confirmed-appointment check-in. Walk-in registration is not yet available.</p>
 <p id="status" class="status" role="status" aria-live="polite">Verifying professional access…</p>
 <div id="panel" hidden>
 <section class="card">
@@ -38,6 +38,17 @@ table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:10px;bord
 <p id="found"></p><p id="checkinStatus" class="status" role="status" aria-live="polite"></p>
 <button id="checkin" type="button" disabled>Confirm arrival and check in</button>
 </div>
+</section>
+<section class="card" id="qrPanel">
+<h2>Scan an arrival QR</h2>
+<p class="muted">The customer's temporary code contains no animal name, clinical notes, location or appointment number. Your account must be authorized for this clinic.</p>
+<button type="button" id="startCamera">Scan using camera</button>
+<button type="button" id="stopCamera" hidden>Stop camera</button>
+<video id="qrVideo" hidden playsinline muted aria-label="QR scanner preview" style="width:100%;max-height:340px;border-radius:12px;margin:12px 0"></video>
+<form id="qrForm"><label>Private QR code or manual fallback<input id="qrCode" maxlength="65" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste the 65-character reception code" required></label>
+<button type="submit" id="qrRedeem">Check in with secure QR code</button></form>
+<p id="qrStatus" role="status" aria-live="polite" class="status"></p>
+<p class="muted">Camera access requires permission and a compatible browser. Manual entry remains available. No QR code is saved in browser storage.</p>
 </section>
 <section class="card"><h2>Recent check-ins</h2><button id="refresh" type="button">Refresh clinic arrivals</button>
 <p class="muted">Staff-only check-in audit. No consultation notes or medical records are shown here.</p>
@@ -87,7 +98,53 @@ async function loadRecent(){
   for(const item of data){const row=e('recent').insertRow();row.insertCell().textContent=item.appointment_id.slice(0,8)+'…';row.insertCell().textContent=fmt(item.checked_in_at);}
  }catch(err){if(v===seq)say(err.message);}
 }
-e('clinic').onchange=()=>{clearAppointment();e('appointmentId').value='';loadRecent();};
+const validQr=v=>/^vfh-reception:v1:[0-9a-f]{48}$/.test(v);
+let cameraStream=null,scanEpoch=0;
+function stopCamera(){
+ scanEpoch++;
+ if(cameraStream){for(const track of cameraStream.getTracks())track.stop();cameraStream=null;}
+ const video=e('qrVideo');video.pause();video.srcObject=null;video.hidden=true;
+ e('startCamera').hidden=false;e('stopCamera').hidden=true;
+}
+e('startCamera').onclick=async()=>{
+ if(cameraStream)return;
+ try{
+  await check();
+  if(!('BarcodeDetector' in window))throw Error('Camera QR detection is unavailable in this browser. Paste the QR code instead.');
+  if(!navigator.mediaDevices?.getUserMedia)throw Error('Camera unavailable. Paste the QR code instead.');
+  const detector=new BarcodeDetector({formats:['qr_code']});
+  const clinic=e('clinic').value;
+  cameraStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'},audio:false});
+  e('qrVideo').srcObject=cameraStream;e('qrVideo').hidden=false;await e('qrVideo').play();
+  e('startCamera').hidden=true;e('stopCamera').hidden=false;
+  const epoch=++scanEpoch;
+  const scan=async()=>{
+   if(epoch!==scanEpoch||clinic!==e('clinic').value)return;
+   try{
+    const codes=await detector.detect(e('qrVideo'));
+    const found=codes.map(x=>x.rawValue||'').find(validQr);
+    if(found){e('qrCode').value=found;stopCamera();e('qrStatus').textContent='QR scanned. Press Check in to confirm arrival.';return;}
+   }catch{stopCamera();e('qrStatus').textContent='Camera scan stopped. You can paste the code manually.';return;}
+   if(epoch===scanEpoch)requestAnimationFrame(scan);
+  };
+  requestAnimationFrame(scan);
+ }catch(err){stopCamera();e('qrStatus').textContent=err.message;}
+};
+e('stopCamera').onclick=stopCamera;
+e('qrForm').onsubmit=async ev=>{
+ ev.preventDefault();stopCamera();const clinic=e('clinic').value,token=e('qrCode').value.trim();
+ if(!validQr(token)){e('qrStatus').textContent='Invalid reception QR format. Ask the owner for a fresh code.';return;}
+ e('qrRedeem').disabled=true;e('qrStatus').textContent='Checking clinic authorization and code…';
+ try{
+  await check();
+  const {data,error}=await db.rpc('reception_check_in_qr',{p_clinic_id:clinic,p_qr_payload:token});
+  if(error||data!==true)throw Error('Code expired, already used or not valid for this clinic and confirmed appointment.');
+  e('qrCode').value='';e('qrStatus').textContent='QR arrival recorded securely.';say('Reception QR check-in saved.');await loadRecent();
+ }catch(err){e('qrCode').value='';e('qrStatus').textContent=err.message;}
+ finally{e('qrRedeem').disabled=false;}
+};
+window.addEventListener('pagehide',stopCamera);
+e('clinic').onchange=()=>{stopCamera();e('qrCode').value='';e('qrStatus').textContent='';clearAppointment();e('appointmentId').value='';loadRecent();};
 e('refresh').onclick=loadRecent;
 e('lookup').onsubmit=async ev=>{
  ev.preventDefault();clearAppointment();const clinic=e('clinic').value,id=e('appointmentId').value.trim();
@@ -119,6 +176,6 @@ e('checkin').onclick=async()=>{
   e('checkinStatus').textContent='Arrival recorded at '+fmt(record.checked_in_at)+'.';say('Reception check-in saved.');await loadRecent();
  }catch(err){e('checkinStatus').textContent=err.message;say('Unable to complete reception check-in.');}
 };
-db.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT'){uid=null;active=null;e('panel').hidden=true;e('recent').replaceChildren();say('Signed out.');}});
+db.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT'){stopCamera();uid=null;active=null;e('panel').hidden=true;e('recent').replaceChildren();say('Signed out.');}});
 init();
 </script></body></html>
