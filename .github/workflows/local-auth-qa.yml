@@ -6,6 +6,9 @@ on:
       - 'tests/local-qa/**'
       - '.github/workflows/local-auth-qa.yml'
   workflow_dispatch:
+concurrency:
+  group: local-auth-qa-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
