@@ -3,6 +3,8 @@ on:
   push:
     paths:
       - 'professional-reception.html'
+      - 'appointment-qr.html'
+      - 'appointment.html'
       - 'pro.html'
       - 'supabase/migrations/20261220130000_reception_checkin_stage1.sql'
       - 'supabase/migrations/20261220143000_reception_qr_stage1b.sql'
