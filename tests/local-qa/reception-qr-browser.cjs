@@ -22,9 +22,9 @@ async function sessionPage(browser,user,path){
  await context.route('https://fkktmbffvwyhgcbppwtv.supabase.co/**',route=>route.abort());
  await context.route('**/*',async route=>{
   const u=new URL(route.request().url());
-  if(u.origin!==app||!u.pathname.endsWith('.html'))return route.continue();
+  if(u.origin!==app||!(u.pathname.endsWith('.html')||u.pathname.endsWith('/assets/auth-guard.js')))return route.continue();
   const response=await route.fetch(),html=(await response.text()).replaceAll('https://fkktmbffvwyhgcbppwtv.supabase.co',base).replace(/sb_publishable_[A-Za-z0-9_-]+/g,anon);
-  await route.fulfill({response,body:html,contentType:'text/html'});
+  await route.fulfill({response,body:html,contentType:u.pathname.endsWith('.html')?'text/html':'application/javascript'});
  });
  const page=await context.newPage();await page.goto(app+'/professional-reception.html',{waitUntil:'domcontentloaded'});
  await page.evaluate(async({base,anon,session})=>{
