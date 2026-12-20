@@ -73,5 +73,15 @@ async function logout(){++generation;hide();msg('Signing out…');try{const{erro
 e('logout').onclick=logout;e('deniedLogout').onclick=logout;e('emptyLogout').onclick=logout;
 e('mobileNav').onclick=()=>{e('nav').hidden=!e('nav').hidden;e('mobileNav').setAttribute('aria-expanded',String(!e('nav').hidden));};
 db.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT'){++generation;hide();e('gate').hidden=false;msg('Signed out.');}});
-init();
+async function initializeFromAuthRedirect(){
+ const params=new URLSearchParams(location.hash.slice(1));
+ const access_token=params.get('access_token'),refresh_token=params.get('refresh_token');
+ if(access_token&&refresh_token){
+  try{const{error}=await db.auth.setSession({access_token,refresh_token});if(error)throw error;}
+  catch{msg('The sign-in link could not be verified. Please request a new link.');}
+  finally{history.replaceState(null,'',location.pathname+location.search);}
+ }
+ await init();
+}
+initializeFromAuthRedirect().catch(()=>deny('Unable to complete sign-in. Please request a new link.'));
 </script></body></html>
