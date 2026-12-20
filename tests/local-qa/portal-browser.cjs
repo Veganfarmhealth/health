@@ -83,7 +83,7 @@ async function login(page,email){
  // navigation. Resolve the *genuine* one-time Auth verification redirect
  // without following it, then open its issued callback as a fresh browser
  // navigation so the localhost-only HTML rewrite is applied.
- const verification=await page.request.get(link,{maxRedirects:0});
+ const verification=await page.request.get(link,{maxRedirects:0}).catch(()=>{throw Error('Local Auth magic-link verification request failed');});
  assert.ok([301,302,303,307,308].includes(verification.status()),
   'Local magic-link verification did not issue a redirect');
  const issuedUrl=verification.headers()['location'];
@@ -91,7 +91,7 @@ async function login(page,email){
  const callback=new URL(issuedUrl,link);
  assert.equal(callback.origin,app,'Magic link redirected outside local QA app');
  assert.equal(callback.pathname,'/auth-callback.html','Unexpected magic link callback');
- await page.goto(callback.href,{waitUntil:'domcontentloaded'});
+ await page.goto(callback.href,{waitUntil:'domcontentloaded'}).catch(()=>{throw Error('Issued Auth callback browser navigation failed');});
  try{await page.waitForURL(url=>url.origin===app&&url.pathname==='/pro.html',{timeout:12000});}
  catch{
   const current=new URL(page.url());
