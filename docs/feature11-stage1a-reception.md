@@ -31,3 +31,21 @@ GitHub Actions [#50599130081](https://github.com/Veganfarmhealth/health/actions/
 Verified checks include: unauthorized customer/anonymous role restrictions, foreign clinic denial, wrong-clinic identifier refusal, unconfirmed/out-of-window check-in rejection, successful assigned-staff check-in, idempotent duplicate check-in, exactly one check-in event, private row reads, direct write prohibition, authorized admin check-in, mobile receptionist lookup and no horizontal overflow, immediate RPC denial after revocation, loss of reception UI after revocation and unassigned-account browser denial.
 
 These tests do not imply QR generation, camera scanning, walk-in registration, production database migration, hosted sign-in, final acceptance or Feature 11 completion. The QA branch contains only synthetic test fixtures; production records and paid services remain unchanged.
+
+
+## Stage 1B — appointment QR implementation (20 December 2026)
+
+Stage 1B adds:
+- `appointment-qr.html`, with a signed-in appointment owner's 10-minute random arrival QR and manual code fallback.
+- `professional-reception.html`, with optional QR camera scanning, manual code entry, and staff-only QR redemption.
+- `supabase/migrations/20261220143000_reception_qr_stage1b.sql`, with an owner-only issuance RPC, hash-only token storage, strict expiry, rotation and one-time redemption. No customer details are embedded in the QR.
+- Customer booking card navigation to the QR page.
+- Isolated `tests/local-qa/reception-qr.cjs` and browser acceptance `tests/local-qa/reception-qr-browser.cjs`.
+
+### Verified security run
+GitHub Actions [#50599687662](https://github.com/Veganfarmhealth/health/actions/runs/50599687662) passed:
+- **21/21** existing reception assertions, plus **19/19** new QR API security assertions, total **40/40**.
+- Cases include unrelated owners, forged tokens, cross-clinic access, token rotation, replay denial, legitimate reception check-in and immediate revocation of professional permissions.
+- A **separate** browser journey for customer QR rendering and receptionist manual reception has been added; verify its own successful CI run before marking UI acceptance complete.
+
+**Still not implemented:** walk-in registration, final camera/device compatibility acceptance and hosted release. PR remains draft and unmerged.
