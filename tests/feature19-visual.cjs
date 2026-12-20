@@ -20,7 +20,7 @@ const app='http://127.0.0.1:4173';
    pass('home loads at '+viewport.width,response?.ok());
    await page.locator('.hero-visual .clinical-visual').waitFor({state:'visible'});
    pass('cinematic hero renders '+viewport.width,await page.locator('.hero-visual .clinical-visual').isVisible());
-   pass('local artwork requested '+viewport.width,(await page.locator('.hero-visual .clinical-visual').evaluate(el=>getComputedStyle(el).backgroundImage)).includes('feature19-vet-care.svg'));
+   pass('licensed veterinary photograph configured '+viewport.width,(await page.locator('.hero-visual .clinical-visual').evaluate(el=>getComputedStyle(el).backgroundImage)).includes('photo-1770836037289-e00e5f351d11'));
    pass('no horizontal overflow '+viewport.width,await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
    pass('reduced motion prevents tilt '+viewport.width,await page.locator('.hero-visual .clinical-visual').evaluate(el=>getComputedStyle(el).transform==='none'));
    pass('no uncaught client errors '+viewport.width,errors.length===0);
