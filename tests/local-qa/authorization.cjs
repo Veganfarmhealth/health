@@ -78,11 +78,11 @@ async function main(){
  pass('Receptionist denied inserting another clinic schedule',denied(attempted));
  const restricted=await db('vetnow_slots','POST',{clinic_id:a.id,starts_at:later(92),ends_at:later(92.5),capacity:1},stranger.token);
  pass('Unassigned user denied professional schedule mutation',denied(restricted));
- const ownPrefs=await db('professional_preferences','POST',{user_id:vet.id,language:'hi',appointments:false},vet.token);
+ const ownPrefs=await db('professional_preferences','POST',{language:'hi',appointments:false},vet.token);
  pass('Veterinarian saves own Hindi notification preferences',ownPrefs.status===201);
  const peekPrefs=await db('professional_preferences','GET',undefined,stranger.token,'?select=*&user_id=eq.'+vet.id);
  pass('Other user cannot read professional preferences',peekPrefs.ok&&peekPrefs.body.length===0);
- const notification=await db('professional_notification_reads','POST',{user_id:reception.id,clinic_id:a.id,event_key:'local-auth-test'},reception.token);
+ const notification=await db('professional_notification_reads','POST',{clinic_id:a.id,event_key:'local-auth-test'},reception.token);
  pass('Assigned receptionist can mark clinic notification read',notification.status===201);
  const otherNotice=await db('professional_notification_reads','GET',undefined,manager.token,'?select=*&clinic_id=eq.'+a.id);
  pass('Cross-clinic notification reads isolated',otherNotice.ok&&otherNotice.body.length===0);
