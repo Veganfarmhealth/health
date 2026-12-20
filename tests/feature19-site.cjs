@@ -6,8 +6,16 @@ const viewports=[{width:1440,height:900},{width:768,height:1024},{width:390,heig
 (async()=>{let n=0;const browser=await chromium.launch({headless:true});try{
  for(const viewport of viewports){
   const page=await browser.newPage({viewport,reducedMotion:'reduce'});
-  await page.route('https://fkktmbffvwyhgcbppwtv.supabase.co/**',route=>route.abort());
-  await page.route('**/assets/auth-guard.js',route=>route.fulfill({status:200,contentType:'application/javascript',body:"document.documentElement.classList.add('customer-ready')"}));
+  // Design-only isolation. Strip application scripts on local HTML routes so
+  // no authenticated flow redirects, DB calls, or patient records are invoked.
+  await page.route('**/*.html',async route=>{
+   const target=new URL(route.request().url());
+   if(target.origin!==url)return route.continue();
+   const response=await route.fetch(),html=await response.text();
+   const stable=html.replace(/<script\\b[^>]*>[\\s\\S]*?<\\/script>/gi,'')
+    .replace(/<html\\b([^>]*)>/i,'<html$1 class="customer-ready">');
+   await route.fulfill({response,body:stable,contentType:'text/html'});
+  });
   for(const path of pages){
    const response=await page.goto(url+'/'+path,{waitUntil:'domcontentloaded',timeout:18000});
    assert.ok(response?.ok(),path+' responds '+viewport.width);
@@ -22,7 +30,7 @@ const viewports=[{width:1440,height:900},{width:768,height:1024},{width:390,heig
    assert.ok(a.fonts.includes('DM Sans'),path+' premium typography applied '+viewport.width);
    assert.ok(a.motion,path+' honors reduced-motion media '+viewport.width);
    assert.ok(a.overflow<=2,path+' horizontal overflow '+viewport.width+' ('+a.overflow+'px)');
-   n+=5;
+   n+=5;console.log('PASS premium site '+path+' '+viewport.width);
   }
   await page.close();
  }
