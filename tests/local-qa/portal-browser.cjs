@@ -77,6 +77,8 @@ async function main(){
  try{
   const own=await browserPage(browser,{width:1440,height:900});
   own.page.on('pageerror',e=>console.log('LOCAL BROWSER ERROR '+e.message.slice(0,120)));
+  own.page.on('requestfailed',request=>{const url=new URL(request.url()); if(url.hostname==='127.0.0.1'&&url.port==='54321')console.log('LOCAL AUTH REQUEST FAILED '+url.pathname+' '+(request.failure()?.errorText||'unknown'));});
+  own.page.on('response',response=>{const url=new URL(response.url());if(url.hostname==='127.0.0.1'&&url.port==='54321'&&response.status()>=400)console.log('LOCAL AUTH HTTP '+response.status()+' '+url.pathname);});
   try{
    await login(own.page,owner.email);
    await own.page.waitForTimeout(2500);
