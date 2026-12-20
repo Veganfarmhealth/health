@@ -14,6 +14,23 @@ mic.onclick=()=>{
 };
 stop.onclick=()=>{recognition?.abort();end();status.textContent='Microphone stopped.';};
 read.disabled=!('speechSynthesis' in window);
-read.onclick=()=>{const answer=document.getElementById('answer').textContent.trim();if(!answer){status.textContent='Submit symptoms first.';return}window.speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(answer);u.lang='en-IN';window.speechSynthesis.speak(u)};
+read.onclick=()=>{
+ const answer=document.getElementById('answer').textContent.trim();
+ const bubbles=document.querySelectorAll('#guidedLog .guided-bubble.assistant');
+ const latest=bubbles.length?bubbles[bubbles.length-1].textContent.trim():'';
+ const spoken=answer||latest;
+ if(!spoken){status.textContent='Add symptoms or begin guided questions before playback.';return}
+ const configured=document.getElementById('guidedLanguage')?.value||'auto';
+ const fallback=lang.value==='hi-IN'?'hi':'en';
+ const detected=window.VFHealthFollowups?.language(spoken,configured==='auto'?fallback:configured)||fallback;
+ const locale=detected==='hi'?'hi-IN':'en-IN';
+ try{
+  window.speechSynthesis.cancel();
+  const u=new SpeechSynthesisUtterance(spoken);u.lang=locale;u.rate=.95;
+  u.onerror=()=>{status.textContent='Voice playback unavailable in this browser. You can read the text above.'};
+  window.speechSynthesis.speak(u);
+  status.textContent='Voice playback requested in '+(locale==='hi-IN'?'Hindi':'English/Hinglish')+'. Playback depends on installed device voices.';
+ }catch{status.textContent='Voice playback unavailable. Read the text above.'}
+};
 document.getElementById('voiceSilence').onclick=()=>window.speechSynthesis?.cancel();
 window.addEventListener('pagehide',()=>{recognition?.abort();window.speechSynthesis?.cancel()});
