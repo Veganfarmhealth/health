@@ -61,6 +61,11 @@ async function browserPage(browser,viewport){
   // Only record the selected API host, never links, tokens, or keys.
   const hostMatch=html.match(/createClient\(['"]([^'"]+)['"]/);
   const configHost=hostMatch?new URL(hostMatch[1]).host:'not-found';
+  if (url.pathname.endsWith('/auth-callback.html')) {
+   const expectedLocal=html.includes("const endpoint='"+auth+"'");
+   console.log('LOCAL QA CALLBACK HTML '+JSON.stringify({rewrittenToLocal:expectedLocal,hasProductionEndpoint:html.includes("const endpoint='https://fkktmbffvwyhgcbppwtv.supabase.co'")}));
+   if (!expectedLocal) throw Error('Isolated callback HTML did not replace production Auth origin');
+  }
   const tagged=html.replace('<html lang="en"', '<html data-qa-configured-origin="'+configHost+'" lang="en"');
   await route.fulfill({response:original,body:tagged,contentType:'text/html'});
  });
@@ -79,7 +84,7 @@ async function login(page,email){
  catch{
   const current=new URL(page.url());
   const callbackStatus=await page.locator('#status').count()?await page.locator('#status').textContent():'No status element';
-  console.log('LOCAL CALLBACK DIAGNOSTIC '+JSON.stringify({path:current.pathname,status:String(callbackStatus).slice(0,140),queryKeys:[...current.searchParams.keys()],hashPresent:!!current.hash,stage:await page.evaluate(()=>document.documentElement.dataset.authStage||'none'),errorClass:await page.evaluate(()=>document.documentElement.dataset.authErrorClass||'none'),failureKind:await page.evaluate(()=>document.documentElement.dataset.authFailureKind||'none'),failureCode:await page.evaluate(()=>document.documentElement.dataset.authFailureCode||'none'),failureClass:await page.evaluate(()=>document.documentElement.dataset.authFailureClass||'none'),failureStatus:await page.evaluate(()=>document.documentElement.dataset.authFailureStatus||'none'),network:await page.evaluate(()=>window.__qaAuthNetwork||[]),sdkOrigin:await page.evaluate(()=>document.documentElement.dataset.qaConfiguredOrigin||'unknown')}));
+  console.log('LOCAL CALLBACK DIAGNOSTIC '+JSON.stringify({path:current.pathname,status:String(callbackStatus).slice(0,140),queryKeys:[...current.searchParams.keys()],hashPresent:!!current.hash,stage:await page.evaluate(()=>document.documentElement.dataset.authStage||'none'),errorClass:await page.evaluate(()=>document.documentElement.dataset.authErrorClass||'none'),failureKind:await page.evaluate(()=>document.documentElement.dataset.authFailureKind||'none'),failureCode:await page.evaluate(()=>document.documentElement.dataset.authFailureCode||'none'),failureClass:await page.evaluate(()=>document.documentElement.dataset.authFailureClass||'none'),failureStatus:await page.evaluate(()=>document.documentElement.dataset.authFailureStatus||'none'),network:await page.evaluate(()=>window.__qaAuthNetwork||[]),sdkOrigin:await page.evaluate(()=>document.documentElement.dataset.qaConfiguredOrigin||'unknown'),scriptEndpointHost:await page.evaluate(()=>{const m=[...document.scripts].map(x=>x.textContent.match(/const endpoint=['\"]([^'\"]+)/)).find(Boolean);return m?new URL(m[1]).host:'unknown';})}));
   throw Error('Genuine magic-link callback failed to reach professional portal');
  }
 }
