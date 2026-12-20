@@ -10,7 +10,7 @@ permissions:
   contents: read
 jobs:
   local-auth:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -21,7 +21,12 @@ jobs:
         with:
           node-version: '22'
       - name: Start isolated local services
-        run: supabase start > /tmp/local-supabase-start.log 2>&1
+        run: |
+          if ! supabase start > /tmp/local-supabase-start.log 2>&1; then
+            echo 'Local Supabase failed to start; sanitized diagnostics:'
+            sed -E 's/(eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)/[REDACTED_JWT]/g; s/(sb_secret_[A-Za-z0-9_-]+)/[REDACTED_SECRET]/g; s/(sb_publishable_[A-Za-z0-9_-]+)/[REDACTED_KEY]/g' /tmp/local-supabase-start.log | tail -n 100
+            exit 1
+          fi
       - name: Replay application schema
         run: |
           PGPASSWORD=postgres psql -h 127.0.0.1 -p 54322 -U postgres -d postgres -v ON_ERROR_STOP=1 -f tests/local-qa/application-schema.sql
