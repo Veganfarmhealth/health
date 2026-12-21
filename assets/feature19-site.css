@@ -55,3 +55,12 @@ button{min-height:42px}
 @media(prefers-reduced-data:reduce){.vf-skeleton{animation:none!important}}
 /* Respect the existing user-selected dark theme on account pages. */
 html[data-appearance="dark"] #login,html[data-appearance="dark"] .premium-settings{color:inherit}
+
+/* Feature 19 accessibility correction, verified by automated WCAG color-contrast audit.
+ * Preserve the cream/forest/gold visual identity, but use deep gold for body-sized
+ * text on light backgrounds. Decorative gold accent remains unchanged elsewhere. */
+.logo-name strong span{color:#79541f}
+.logo-name small{color:#475d4e}
+.care-toggle button:not(.active){color:#364d3c}
+.services .overline{color:#475b3b}
+.brandbar b{color:#79541f}
