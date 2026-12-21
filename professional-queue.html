@@ -93,7 +93,14 @@ async function watch(){
  const version=contextVersion,clinic=e('clinic').value,old=subscription;subscription=null;
  if(old)await db.removeChannel(old);
  if(!uid||!clinic||version!==contextVersion)return;
- subscription=db.channel('queue-staff-'+clinic).on('postgres_changes',{event:'*',schema:'public',table:'clinic_queue_entries',filter:'clinic_id=eq.'+clinic},()=>{if(version===contextVersion&&uid&&!document.hidden)load();}).subscribe(status=>{if(status==='SUBSCRIBED'&&version===contextVersion&&uid)void load();});
+ subscription=db.channel('queue-staff-'+clinic).on('postgres_changes',{event:'*',schema:'public',table:'clinic_queue_entries',filter:'clinic_id=eq.'+clinic},()=>{if(version===contextVersion&&uid&&!document.hidden)load();}).subscribe(status=>{
+  if(version!==contextVersion||!uid||e('clinic').value!==clinic)return;
+  if(status==='SUBSCRIBED'){if(!document.hidden)void load();}
+  else if(status==='CHANNEL_ERROR'||status==='TIMED_OUT'||status==='CLOSED'){
+   say('Live queue connection interrupted. Secure refresh remains available; reconnecting where possible.');
+   if(!document.hidden)void load();
+  }
+ });
 }
 e('register').onsubmit=async ev=>{
  ev.preventDefault();const version=contextVersion,clinic=e('clinic').value,ref=e('reference').value.trim(),kind=e('source').value,button=e('issue');
