@@ -8,6 +8,7 @@ on:
       - 'assets/premium-experience.css'
       - 'tests/feature19-visual.cjs'
       - 'tests/feature19-site.cjs'
+      - 'tests/feature19-accessibility.cjs'
       - 'tests/feature19-performance.cjs'
       - 'tests/feature19-photo.cjs'
       - 'tests/feature19-authenticated.cjs'
@@ -37,6 +38,7 @@ jobs:
           python3 -m http.server 4173 --bind 127.0.0.1 >/tmp/feature19-web.log 2>&1 &
           node tests/feature19-visual.cjs
           node tests/feature19-site.cjs
+          node tests/feature19-accessibility.cjs
           node tests/feature19-performance.cjs
           node tests/feature19-photo.cjs
 
