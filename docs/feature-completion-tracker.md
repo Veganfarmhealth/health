@@ -95,3 +95,10 @@ Production `main` and production Supabase remain outside this QA change scope. P
 - [`bcdb560`](https://github.com/Veganfarmhealth/health/commit/bcdb560c61a86d933135a99f81914f184b63ae7c) applies the equivalent owner-only queue privacy and reconnect behavior.
 - [`4fb1396`](https://github.com/Veganfarmhealth/health/commit/4fb1396559868443109c2fe422b8e9236de8439e) adds genuine browser offline/recovery checks for both professional and customer queues without weakening signout, clinic-isolation or revocation assertions.
 - **Engineering change committed; exact-head automated QA has not yet completed.** Hosted WebSocket reconnection, multiple concurrent physical clients, consent/privacy review, actual devices and production rollout remain unverified. Historical milestone counters unchanged. No production branch or hosted database modifications.
+
+## Commander privacy regression — Feature 16 (21 December 2026)
+
+- Preserve the previously committed temporary-offline Supabase authentication recovery changes through `3f1907ffcbc726f7b06ce30ae03e9b0c06935000`.
+- [`174be63`](https://github.com/Veganfarmhealth/health/commit/174be63ec243e43e4c8a5d04d1bfb8e4b13edfc5): customer queue now blanks a previously displayed private walk-in receipt status before new authenticated refresh/receipt lookup. A failed authorization/network check no longer leaves the prior receipt text displayed.
+- [`e383cfb`](https://github.com/Veganfarmhealth/health/commit/e383cfbed2a5a68d4d531419d29bd5ad3e4d58c3): extends genuine local Supabase browser regression by checking that receipt status is cleared during a fresh customer authorization cycle. Existing session, clinic role, logout and isolation assertions retained.
+- Original integrated workflow [50866903828](https://github.com/Veganfarmhealth/health/actions/runs/50866903828) was running when inspected and is not evidence for subsequent commits. Complete exact-head CI, hosted Realtime, multiple client/physical device tests and clinical data retention review remain open. No production activity.
