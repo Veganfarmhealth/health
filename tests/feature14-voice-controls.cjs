@@ -19,10 +19,12 @@ let n=0;const pass=(s,v)=>{assert.ok(v,s);n++;console.log('PASS Feature14 voice 
  pass('speech transcript is inserted for review',(await p.locator('#symptoms').inputValue()).includes('Dog ko khansi hai'));
  await p.locator('#answer').evaluate(e=>e.textContent='Please contact a veterinarian for an examination.');
  await p.locator('#voiceSpeed').selectOption('1.25');await p.locator('#voiceRead').click();
- const spoken=await p.evaluate(()=>window.__voice.spoken[0]);
- pass('speech synthesis receives answer text',spoken?.text.includes('contact a veterinarian'));
- pass('adjustable 1.25x rate is applied',spoken?.rate===1.25);
- pass('Hinglish response uses English India speech locale',spoken?.lang==='en-IN');
+ await p.waitForFunction(()=>window.__voice.spoken.length>0,{timeout:3000}).catch(()=>{});
+ const spoken=await p.evaluate(()=>({last:window.__voice.spoken[0]||null,status:document.querySelector('#voiceStatus')?.textContent,disabled:document.querySelector('#voiceRead')?.disabled}));
+ pass('speech synthesis receives answer text '+JSON.stringify({status:spoken.status,disabled:spoken.disabled}),spoken.last?.text.includes('contact a veterinarian'));
+ const utterance=spoken.last;
+ pass('adjustable 1.25x rate is applied',utterance?.rate===1.25);
+ pass('Hinglish response uses English India speech locale',utterance?.lang==='en-IN');
  await p.locator('#voicePause').click();pass('pause playback calls device API',await p.evaluate(()=>window.__voice.paused));
  await p.locator('#voicePause').click();pass('resume playback calls device API',await p.evaluate(()=>window.__voice.resumed));
  await p.locator('#voiceSilence').click();pass('stop playback cancels utterance',await p.evaluate(()=>window.__voice.cancelled>0));
