@@ -92,3 +92,4 @@ jobs:
           node tests/feature19-photo.cjs
           node tests/feature14-conversation.cjs
           node tests/feature14-voice-controls.cjs
+          node tests/feature14-adapter-contract.cjs
