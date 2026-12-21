@@ -69,9 +69,20 @@ async function main(){
   }finally{await own.context.close();}
   const rec=await sessionPage(browser,reception,'/professional-reception.html?clinic='+c.id);
   try{
+   await rec.context.addInitScript(payload=>{
+    window.__cameraStopped=false;
+    window.BarcodeDetector=class{async detect(){return [{rawValue:payload}]}};
+    const track={stop(){window.__cameraStopped=true}};
+    Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:{getUserMedia:async()=>({getTracks:()=>[track]})}});
+   },code);
+   await rec.page.reload({waitUntil:'domcontentloaded'});
    await rec.page.locator('#panel').waitFor({state:'visible',timeout:25000});
    pass('receptionist QR form is visible',await rec.page.locator('#qrForm').isVisible());
-   await rec.page.locator('#qrCode').fill(code);await rec.page.locator('#qrRedeem').click();
+   await rec.page.locator('#startCamera').click();
+   await rec.page.waitForFunction(()=>document.querySelector('#qrCode')?.value.startsWith('vfh-reception:v1:'),{timeout:8000});
+   pass('camera QR scanner detects and validates token format',await rec.page.locator('#qrCode').inputValue()===code);
+   pass('scanner stops camera stream after detection',await rec.page.evaluate(()=>window.__cameraStopped===true));
+   await rec.page.locator('#qrRedeem').click();
    await rec.page.getByText('QR arrival recorded securely.').waitFor({timeout:25000});
    pass('genuine scanned-code manual fallback records arrival',true);
    const record=await db('reception_checkins','GET',undefined,reception.token,'?select=appointment_id&appointment_id=eq.'+id);
