@@ -26,6 +26,7 @@ async function browserContext(browser,who,viewport){
  await context.route('https://fkktmbffvwyhgcbppwtv.supabase.co/**',route=>{productionCalls++;return route.abort()});
  await context.route('**/*',async route=>{
   const u=new URL(route.request().url());
+  if(u.origin==='https://fkktmbffvwyhgcbppwtv.supabase.co'){productionCalls++;return route.abort();}
   if(u.origin!==app||!(/\.(html|js)$/.test(u.pathname)))return route.continue();
   const response=await route.fetch();
   const body=(await response.text()).replaceAll('https://fkktmbffvwyhgcbppwtv.supabase.co',api)
