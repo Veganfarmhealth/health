@@ -64,3 +64,12 @@ html[data-appearance="dark"] #login,html[data-appearance="dark"] .premium-settin
 .care-toggle button:not(.active){color:#364d3c}
 .services .overline{color:#475b3b}
 .brandbar b{color:#79541f}
+
+/* Follow-up axe-core findings on the homepage service directory.
+ * Muted labels must remain legible on ivory, white and pastel cards. */
+.services .section-header h2 em{color:#416a4f}
+.services .section-header>p{color:#455d4e}
+.services .tile-tag{color:#425a4b}
+.services .service-tile>span:nth-last-of-type(1){color:#4d6153}
+.services .service-tile b{color:#355b40}
+.services .services-note{color:#455c4d}
