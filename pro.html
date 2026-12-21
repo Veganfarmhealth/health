@@ -66,7 +66,7 @@ async function loadDashboard(){
 e('refreshDashboard').onclick=loadDashboard;
 
 e('clinic').onchange=()=>{updateLinks();loadDashboard();};
-const redirect=new URL('pro.html',location.href).href;
+const redirect=new URL('auth-callback.html',location.href).href;
 e('google').onclick=async()=>{e('google').disabled=true;try{const {error}=await db.auth.signInWithOAuth({provider:'google',options:{redirectTo:redirect}});if(error)throw error;}catch{msg('Google sign-in failed. Try again.');e('google').disabled=false;}};
 e('emailForm').onsubmit=async ev=>{ev.preventDefault();const b=ev.target.querySelector('button');b.disabled=true;try{const{error}=await db.auth.signInWithOtp({email:e('email').value.trim(),options:{emailRedirectTo:redirect,shouldCreateUser:false}});msg(error?'Sign-in link could not be requested. Contact support if your account is not registered.':'Check your email for the sign-in link.');}catch{msg('Unable to request sign-in link. Try again.');}finally{b.disabled=false;}};
 async function logout(){++generation;hide();msg('Signing out…');try{const{error}=await db.auth.signOut();if(error)throw error;location.replace('pro.html');}catch{deny('Sign-out could not be completed. Retry sign-out before leaving this device.');}}

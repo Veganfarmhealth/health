@@ -26,11 +26,11 @@ async function api(path, body, token=key, method='POST', apikey=key) {
  await api('/auth/v1/otp',{email,create_user:true});
  let link;
  for(let i=0;i<30&&!link;i++){
-  const r=await fetch('http://127.0.0.1:54324/api/v1/messages');
+  const r=await fetch('http://127.0.0.1:55424/api/v1/messages');
   const data=await r.json();
   const msg=data.messages.find(m=>m.To.some(t=>t.Address===email));
   if(msg){
-   const detail=await (await fetch('http://127.0.0.1:54324/api/v1/message/'+msg.ID)).json();
+   const detail=await (await fetch('http://127.0.0.1:55424/api/v1/message/'+msg.ID)).json();
    link=(detail.Text||'').match(/https?:\/\/[^\s<>]+\/auth\/v1\/verify\?[^\s<>]+/)?.[0];
   }
   if(!link)await new Promise(r=>setTimeout(r,1000));

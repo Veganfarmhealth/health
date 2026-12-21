@@ -2,13 +2,27 @@ name: Local Supabase Auth QA
 on:
   push:
     paths:
+      - 'pro.html'
       - 'supabase/config.toml'
       - 'tests/local-qa/**'
       - '.github/workflows/local-auth-qa.yml'
   workflow_dispatch:
+concurrency:
+  group: local-auth-qa-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
+  hosted-oauth-entrypoint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Hosted Google OAuth start (no credentials, no actual login)
+        run: node tests/local-qa/hosted-google-entrypoint.cjs
   local-auth:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
