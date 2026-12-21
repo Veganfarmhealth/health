@@ -1,0 +1,64 @@
+name: Feature 11 Digital Reception QA
+on:
+  push:
+    paths:
+      - 'professional-reception.html'
+      - 'appointment-qr.html'
+      - 'appointment.html'
+      - 'pro.html'
+      - 'supabase/migrations/20261220130000_reception_checkin_stage1.sql'
+      - 'supabase/migrations/20261220143000_reception_qr_stage1b.sql'
+      - 'tests/local-qa/reception-qr.cjs'
+      - 'tests/local-qa/reception-qr-browser.cjs'
+      - 'tests/local-qa/reception-checkin.cjs'
+      - '.github/workflows/feature11-reception-qa.yml'
+  workflow_dispatch:
+concurrency:
+  group: reception-qa-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  local-reception:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.79.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Start throwaway local Supabase
+        run: |
+          mkdir -p /tmp/legacy-migrations
+          mv supabase/migrations/*.sql /tmp/legacy-migrations/
+          if ! supabase start >/tmp/feature11-start.log 2>&1; then
+            echo 'Isolated Supabase startup failed (sanitized diagnostic tail)'
+            sed -E 's/(eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)/[REDACTED_JWT]/g; s/(sb_secret_[A-Za-z0-9_-]+)/[REDACTED_SECRET]/g; s/(sb_publishable_[A-Za-z0-9_-]+)/[REDACTED_KEY]/g' /tmp/feature11-start.log | tail -n 60
+            exit 1
+          fi
+      - name: Reproduce existing schema and Feature 11 migration locally
+        run: |
+          PGPASSWORD=postgres psql -h 127.0.0.1 -p 54322 -U postgres -d postgres -v ON_ERROR_STOP=1 -f tests/local-qa/application-schema.sql >/tmp/feature11-schema.log
+          PGPASSWORD=postgres psql -h 127.0.0.1 -p 54322 -U postgres -d postgres -v ON_ERROR_STOP=1 -f /tmp/legacy-migrations/20261220130000_reception_checkin_stage1.sql
+          PGPASSWORD=postgres psql -h 127.0.0.1 -p 54322 -U postgres -d postgres -v ON_ERROR_STOP=1 -f /tmp/legacy-migrations/20261220143000_reception_qr_stage1b.sql
+      - name: Install isolated Playwright Chromium
+        run: |
+          npm install --no-save --package-lock=false playwright@1.51.1
+          npx playwright install --with-deps chromium
+      - name: Run genuine local staff, clinic isolation and browser checks
+        run: |
+          set +x
+          eval "$(supabase status -o env)"
+          echo "::add-mask::$ANON_KEY"
+          echo "::add-mask::$SERVICE_ROLE_KEY"
+          export QA_ANON_KEY="$ANON_KEY" QA_SERVICE_KEY="$SERVICE_ROLE_KEY"
+          python3 -m http.server 4173 --bind 127.0.0.1 >/tmp/feature11-web.log 2>&1 &
+          node tests/local-qa/reception-checkin.cjs
+          node tests/local-qa/reception-qr.cjs
+          node tests/local-qa/reception-qr-browser.cjs
+      - name: Stop throwaway local services
+        if: always()
+        run: supabase stop --no-backup >/tmp/feature11-stop.log 2>&1
