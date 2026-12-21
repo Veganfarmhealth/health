@@ -63,6 +63,7 @@ async function pageFor(browser,who,viewport){
    await page.locator('#invitationPanel').waitFor({state:'visible',timeout:30000});
    invite=await page.locator('#inviteOutput').inputValue();
    pass('owner browser creates a one-use invitation',/^[0-9a-f-]{36}$/i.test(invite));
+   await page.getByText('Awaiting acceptance',{exact:false}).waitFor({timeout:30000});
    pass('owner sees pending permission, but not a public medical URL',(await page.locator('#ownerGrants').innerText()).includes('Awaiting acceptance')&&!page.url().includes('storage'));
    pass('owner private UI fits mobile viewport',await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
    const a11y=await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa','wcag21a','wcag21aa']).analyze();
@@ -73,6 +74,8 @@ async function pageFor(browser,who,viewport){
   try{
    const page=care.page;
    await page.locator('#workspace').waitFor({state:'visible',timeout:30000});
+   await page.waitForFunction(()=>document.querySelector('#ownerDocument')?.options.length===1);
+   await page.getByText('No currently authorized caregiver attachments.',{exact:false}).waitFor({timeout:30000});
    pass('caregiver cannot see owner-only document choices',await page.locator('#ownerDocument option').count()===1);
    pass('caregiver has no attachments before accepting',(await page.locator('#caregiverGrants').innerText()).includes('No currently authorized'));
    await page.locator('#inviteToken').fill(invite);
