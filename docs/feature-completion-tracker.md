@@ -75,3 +75,8 @@ Production `main` and production Supabase remain outside this QA change scope. P
 - [`2e66716`](https://github.com/Veganfarmhealth/health/commit/2e6671674af382e70d3a440676a6eb9e514009dd): existing two-viewport anonymous Supabase Chromium regression now simulates a failed transport request, checks stale cards disappear and checks truthful error messaging. No prior assertions removed.
 - Previous exact-head run [50865576781](https://github.com/Veganfarmhealth/health/actions/runs/50865576781) was still running when inspected; it does not validate the two subsequent commits. Latest exact-head integrated workflow must pass before Feature 15 QA status is promoted.
 - Feature 15 still requires hosted QA, physical Android/iPhone acceptance, real independently vetted provider onboarding and safe live-service fallback review. No production deployment or real-time availability guarantees.
+
+## Commander Feature 16 additional clinic permission regression — 21 December 2026
+
+- [`c2a1f63`](https://github.com/Veganfarmhealth/health/commit/c2a1f6341628908ecc3c36ec5209a73626517402) extends genuine isolated-Supabase browser tests with deliberate receptionist access re-grant, repeated revocation while the clinic queue is selected, absence of leaked entries after revocation, and continued visibility of the separately authorized clinic. Existing assertions remain. No production records or external subscriptions used.
+- These additional tests are **committed, not yet certified passing at the exact resulting branch SHA**. Real hosted Realtime reconnection, concurrent clients, actual physical devices, cancellation/expiry and independent security acceptance remain outstanding.
