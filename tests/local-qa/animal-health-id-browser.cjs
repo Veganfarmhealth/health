@@ -20,7 +20,8 @@ async function sessionPage(browser,who){
  await context.route('https://fkktmbffvwyhgcbppwtv.supabase.co/**',route=>route.abort());
  await context.route('**/*',async route=>{
   const u=new URL(route.request().url());
-  if(u.origin!==app||!(u.pathname.endsWith('.html')||u.pathname.endsWith('/assets/auth-guard.js')))return route.continue();
+  if(u.origin==='https://fkktmbffvwyhgcbppwtv.supabase.co')return route.abort();
+  if(u.origin!==app||!(u.pathname.endsWith('.html')||u.pathname.endsWith('.js')))return route.continue();
   const response=await route.fetch();
   const data=(await response.text()).replaceAll('https://fkktmbffvwyhgcbppwtv.supabase.co',base).replace(/sb_publishable_[A-Za-z0-9_-]+/g,anon);
   await route.fulfill({response,body:data,contentType:u.pathname.endsWith('.html')?'text/html':'application/javascript'});
@@ -45,8 +46,8 @@ async function main(){
   const own=await sessionPage(browser,owner);
   let stableId;
   try{
-   await own.page.locator('.card').waitFor({state:'visible',timeout:30000});
-   pass('genuine owner sees private animal page',await own.page.locator('.card h2').innerText()==='Local Browser Animal · Dog');
+   await own.page.locator('#animals .card').waitFor({state:'visible',timeout:30000});
+   pass('genuine owner sees private animal page',await own.page.locator('#animals .card h2').innerText()==='Local Browser Animal · Dog');
    await own.page.getByText('Create permanent ID').click();
    await own.page.locator('.id').getByText(/^VFH-[A-F0-9]{32}$/).waitFor({timeout:30000});
    stableId=await own.page.locator('.id').innerText();
