@@ -179,3 +179,15 @@ begin
  case when p_active then 'Provider reactivated' else 'Provider suspended' end);
  return true;
 end $$;
+
+-- PostgreSQL POSIX regular expressions reject counted repetitions above 255.
+-- The initial directory schema used {4,500} for the website field, which
+-- raised SQLSTATE 2201B on provider INSERT even for valid HTTPS addresses.
+-- Preserve the original 500-character limit using length() instead.
+alter table public.healthcare_network_providers
+ drop constraint if exists healthcare_network_providers_website_check;
+alter table public.healthcare_network_providers
+ add constraint healthcare_network_providers_website_check
+ check (website is null or (
+   length(website) <= 508 and website ~ '^https://[^[:space:]]{4,}$'
+ ));
