@@ -88,13 +88,18 @@ async function scan(page,role,path,locator){
       await scan(page,role,'/animal-health-id.html','#rescueWorkspace');
       await scan(page,role,'/health-guide.html','#guidedStart');
       await scan(page,role,'/appointment-qr.html','#panel');
+      await scan(page,role,'/medical-timeline.html','#panel');
+      await scan(page,role,'/queue-status.html','#panel');
       await scan(page,role,'/pro.html','#denied');
      }else if(role==='owner'||role==='vet'){
       await scan(page,role,'/pro.html','#portal');
       await scan(page,role,'/professional-reception.html?clinic='+clinic.id,'#panel');
+      if(role==='vet')await scan(page,role,'/professional-medical-shares.html','#panel');
+      if(role==='owner'||role==='vet')await scan(page,role,'/professional-queue.html','#panel');
      }else if(role==='reception'){
       await scan(page,role,'/professional-reception.html?clinic='+clinic.id,'#panel');
       await scan(page,role,'/pro.html','#portal');
+      await scan(page,role,'/professional-queue.html','#panel');
      }else{
       await scan(page,role,'/admin.html','#panel');
       await scan(page,role,'/pro.html','#portal');
