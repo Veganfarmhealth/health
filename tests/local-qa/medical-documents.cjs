@@ -26,6 +26,27 @@ async function storage(path,method,token,body,mime='application/pdf'){
  const fakePdf=Buffer.from('%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\n%%EOF\n','utf8');
  const uploaded=await storage('object/vfh-medical-private/'+path,'POST',owner.token,fakePdf);
  if(!uploaded.ok){
+  // Only generated local UUIDs are interpolated, and the diagnostic prints booleans.
+  // Do not dump storage contents, access tokens, or real user identifiers.
+  const {execFileSync}=require('node:child_process');
+  const query=[
+    'begin;',
+    'set local role authenticated;',
+    "select set_config('request.jwt.claim.sub','__OWNER__',true);",
+    "select set_config('request.jwt.claims','{\"sub\":\"__OWNER__\",\"role\":\"authenticated\"}',true);",
+    "select (auth.uid()='__OWNER__'::uuid)::text;",
+    "select ((storage.foldername('__PATH__'))[1]='__OWNER__')::text;",
+    "select ((storage.foldername('__PATH__'))[2]='__ANIMAL__')::text;",
+    "select exists(select 1 from public.customer_animals where id='__ANIMAL__'::uuid and user_id=auth.uid())::text;",
+    'rollback;'
+  ].join('\n').replaceAll('__OWNER__',owner.id).replaceAll('__ANIMAL__',a.data[0].id).replaceAll('__PATH__',path);
+  try{
+   const output=execFileSync('psql',['-h','127.0.0.1','-p','54322','-U','postgres','-d','postgres','-At','-c',query],{env:{...process.env,PGPASSWORD:'postgres'},encoding:'utf8'});
+   console.error('LOCAL STORAGE OWNER PREDICATES '+output.split('\n').filter(x=>x==='t'||x==='f').join(','));
+  }catch(error){console.error('LOCAL RLS DIAGNOSTIC ERROR '+String(error.message).slice(0,100));}
+ }
+
+ if(!uploaded.ok){
   const diagnostic=await uploaded.text();
   console.error('LOCAL STORAGE UPLOAD FAILURE '+uploaded.status+' '+diagnostic.slice(0,350).replace(/[A-Za-z0-9_-]{45,}/g,'[REDACTED]'));
  }
