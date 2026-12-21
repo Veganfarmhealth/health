@@ -32,6 +32,10 @@ button#whatsapp,button#whatsapp:hover,button#whatsapp:focus-visible{background:#
 <p id="status" class="status" role="status" aria-live="polite"></p>
 <div id="results" aria-live="polite"></div>
 </section>
+<section class="card" id="transportSection"><h2>Verified animal ambulance and transport contacts</h2>
+<p class="muted">These are administrator-reviewed directory profiles, not a dispatch service. A listed provider is <strong>not confirmed available now</strong>. Call to confirm animal species, transport service, charges and response area. Transport results require a city or PIN; approximate GPS alone cannot match transport providers reliably.</p>
+<p id="transportStatus" role="status" aria-live="polite" class="status">Enter a city or PIN above to search verified transport contacts.</p>
+<div id="transportResults" aria-live="polite"></div></section>
 <section class="card"><h2>Share an emergency message manually</h2>
 <p class="muted">WhatsApp opens only when you choose. Do not include private addresses, exact coordinates or medical details unless you intend to share them. No rescuer is automatically contacted.</p>
 <button type="button" id="whatsapp" class="secondary">Open WhatsApp to share a short message</button>
@@ -46,6 +50,35 @@ const clean=v=>v.trim().replace(/[^\p{L}\p{N} .-]/gu,'').slice(0,80);
 const phone=v=>{const digits=String(v||'').replace(/\D/g,'');return digits.length===10&&/^[6-9]/.test(digits)?'+91'+digits:digits.length===12&&digits.startsWith('91')?('+'+digits):null};
 const distance=(lat1,lon1,lat2,lon2)=>{const rad=Math.PI/180,dx=(lat2-lat1)*rad,dy=(lon2-lon1)*rad;
  const z=Math.sin(dx/2)**2+Math.cos(lat1*rad)*Math.cos(lat2*rad)*Math.sin(dy/2)**2;return 6371*2*Math.asin(Math.min(1,Math.sqrt(z)))};
+const distanceIfKnown=c=>c.latitude==null||c.longitude==null?Infinity:distance(privateCoords.lat,privateCoords.lon,Number(c.latitude),Number(c.longitude));
+async function findVerifiedTransport(request,city,pin,species){
+ const status=e('transportStatus'),results=e('transportResults');
+ if(!city&&!pin){if(request===controller)status.textContent='Enter a city or PIN to search verified animal ambulance and transport contacts. Approximate GPS cannot reliably locate transport profiles.';return;}
+ if(request===controller)status.textContent='Searching administrator-reviewed ambulance and transport profiles…';
+ try{
+  let q=(await getPublicDirectory()).from('healthcare_network_providers')
+   .select('id,category,name,address,city,state,pin_code,phone,species')
+   .in('category',['animal_ambulance','animal_transport'])
+   .eq('approved',true).eq('published',true).eq('active',true)
+   .contains('species',[species]).order('name').limit(100);
+  if(pin)q=q.eq('pin_code',pin);else q=q.ilike('city',city);
+  const {data,error}=await q;
+  if(request!==controller)return;
+  if(error)throw Error('Transport directory unavailable. Call an emergency veterinary hospital directly.');
+  if(!data?.length){results.append(node('p','No verified matching ambulance or transport listings found for this area and species. This does not mean transport is unavailable. Ask a local veterinary hospital for assistance.'));status.textContent='No matching verified transport contacts.';return;}
+  for(const provider of data){
+   const card=node('article','');card.className='facility';
+   card.append(node('h3',provider.name));
+   card.append(node('p',(provider.category==='animal_ambulance'?'Animal ambulance':'Animal transport')+' · Administrator-reviewed directory profile · Availability NOT confirmed'));
+   card.append(node('p',[provider.address,provider.city,provider.state,provider.pin_code].filter(Boolean).join(', ')));
+   const number=phone(provider.phone);
+   if(number){const call=node('a','Call provider');call.href='tel:'+number;card.append(call);}
+   const directions=node('a','Get directions');directions.href='https://www.google.com/maps/search/?api=1&query='+encodeURIComponent([provider.name,provider.address,provider.city,provider.state,'India'].join(', '));directions.target='_blank';directions.rel='noopener noreferrer';card.append(directions);
+   results.append(card);
+  }
+  status.textContent='Showing '+data.length+' verified transport directory contact'+(data.length===1?'':'s')+'. Call to confirm availability, species and charges; no dispatch was initiated.';
+ }catch(err){if(request===controller)status.textContent=err.message;}
+}
 function node(tag,value){const x=document.createElement(tag);x.textContent=value;return x}
 e('locate').onclick=()=>{
  if(!navigator.geolocation){e('locationStatus').textContent='Location unavailable. Enter a city or PIN instead.';return;}
@@ -57,12 +90,14 @@ e('locate').onclick=()=>{
  {enableHighAccuracy:false,timeout:7500,maximumAge:0});
 };
 e('sosForm').onsubmit=async ev=>{
- ev.preventDefault();const request=++controller,button=e('search');button.disabled=true;e('results').replaceChildren();
+ ev.preventDefault();const request=++controller,button=e('search');button.disabled=true;e('results').replaceChildren();e('transportResults').replaceChildren();e('transportStatus').textContent='';let transportTask=Promise.resolve();
  const city=clean(e('city').value),pin=e('pin').value.trim(),species=e('species').value,care=e('care').value;
  try{
   if(pin&&!/^[0-9]{6}$/.test(pin))throw Error('Enter a valid six-digit PIN or leave it empty.');
   if(!city&&!pin&&!privateCoords)throw Error('Enter your city or PIN, or grant optional location permission.');
   e('status').textContent='Searching only verified profiles that declare emergency service…';
+  // Independent search: transport may still appear even if the clinics endpoint fails.
+  transportTask=findVerifiedTransport(request,city,pin,species);
   // No user GPS coordinates are stored or sent by default. If permitted, a coarse
   // 0.1-degree bounding box is sent to limit results; accurate sorting stays in memory.
   let q=(await getPublicDirectory()).from('clinics')
@@ -78,14 +113,14 @@ e('sosForm').onsubmit=async ev=>{
   const {data,error}=await q;if(error)throw Error('Directory unavailable. Call a local veterinary hospital directly.');
   if(request!==controller)return;
   const allowed=(data||[]).filter(c=>c.species?.includes(species));
-  if(privateCoords)allowed.sort((a,b)=>distance(privateCoords.lat,privateCoords.lon,a.latitude,a.longitude)-distance(privateCoords.lat,privateCoords.lon,b.latitude,b.longitude));
-  if(!allowed.length){e('results').append(node('p','No matching verified emergency-service listings were found. This does not mean that no hospital is available. Contact local veterinary services immediately.'));return;}
+  if(privateCoords)allowed.sort((a,b)=>distanceIfKnown(a)-distanceIfKnown(b));
+  if(!allowed.length){e('results').append(node('p','No matching verified emergency-service listings were found. This does not mean that no hospital is available. Contact local veterinary services immediately.'));e('status').textContent='No matching verified emergency clinic entries.';return;}
   for(const c of allowed){
    const card=node('article','');card.className='facility';
    card.append(node('h3',c.name));
    card.append(node('p',c.address+', '+c.city+', '+c.state+' '+c.pin_code));
    card.append(node('p','Verified clinic profile · Emergency service listed · Availability NOT confirmed'));
-   if(privateCoords)card.append(node('p','Approx. '+Math.round(distance(privateCoords.lat,privateCoords.lon,c.latitude,c.longitude))+' km straight-line distance (not travel time).'));
+   if(privateCoords&&Number.isFinite(distanceIfKnown(c)))card.append(node('p','Approx. '+Math.round(distanceIfKnown(c))+' km straight-line distance (not travel time).'));
    const p=phone(c.phone);if(p){const a=node('a','Call clinic');a.href='tel:'+p;card.append(a);}
    const directions=node('a','Get directions');directions.href='https://www.google.com/maps/search/?api=1&query='+encodeURIComponent([c.name,c.address,c.city,c.state,'India'].join(', '));directions.target='_blank';directions.rel='noopener noreferrer';card.append(directions);
    if(c.services.includes('ambulance')||c.services.includes('transport'))card.append(node('p','Transport is listed in this clinic profile. Call to verify availability and charges.'));
@@ -93,7 +128,7 @@ e('sosForm').onsubmit=async ev=>{
   }
   e('status').textContent='Showing '+allowed.length+' verified directory entries. Call immediately to confirm emergency capability and opening hours.';
  }catch(err){if(request===controller)e('status').textContent=err.message;}
- finally{if(request===controller)button.disabled=false;}
+ finally{await transportTask;if(request===controller)button.disabled=false;}
 };
 e('whatsapp').onclick=()=>{
  const care=e('care').value==='rescue'?'ownerless street animal rescue':'pet',species=e('species').value;
