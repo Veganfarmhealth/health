@@ -55,6 +55,7 @@ jobs:
           node tests/local-qa/auth-smoke.cjs
           node tests/local-qa/authorization.cjs
           node tests/local-qa/portal-browser.cjs
+          node tests/local-qa/cross-feature-journey.cjs
           node tests/feature19-authenticated.cjs
           node tests/feature19-booking-authenticated.cjs
           node tests/feature14-real-auth.cjs
