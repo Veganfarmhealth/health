@@ -43,7 +43,8 @@ const clinic=name=>({name,doctor_details:'Synthetic',address:'123 Synthetic test
  pass('assigned destination vet receives requested referral',inbox.ok&&inbox.data.length===1&&inbox.data[0].referral_id===one.data);
  pass('inbox includes owner-authorized reason and safe coordination names',inbox.data[0].animal_name==='Synthetic animal Phase 11'&&inbox.data[0].reason===args.p_reason&&inbox.data[0].source_clinic_name==='QA Source');
  pass('inbox deliberately excludes clinical files, owner identity, and storage paths',!['owner_id','user_id','storage_path','document_id','medical_records'].some(k=>k in inbox.data[0]));
- pass('source veterinarian still cannot see destination list',!(await list(source.id,sourceVet.token)).ok || (await list(source.id,sourceVet.token)).data.length===0);
+ const sourceOnly=await list(source.id,sourceVet.token);
+ pass('source veterinarian sees no destination requests in own clinic inbox',sourceOnly.ok&&sourceOnly.data.length===0);
  const accept=await rpc('network_decide_referral',{p_referral:one.data,p_accept:true},destVet.token);
  pass('assigned vet can accept requested referral',accept.ok&&accept.data===true);
  const accepted=await list(dest.id,destVet.token);
