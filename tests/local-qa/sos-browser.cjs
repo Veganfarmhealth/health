@@ -1,7 +1,7 @@
 /* Public animal SOS: genuine anonymous Supabase RLS + desktop/mobile DOM and axe.
  * Synthetic providers only; never claim real-time availability or dispatch.
  */
-const assert=require('node:assert/strict'),{chromium}=require('playwright'),AxeBuilder=require('@axe-core/playwright').default;
+const assert=require('node:assert/strict'),{randomUUID}=require('node:crypto'),{chromium}=require('playwright'),AxeBuilder=require('@axe-core/playwright').default;
 const base='http://127.0.0.1:54321',app='http://127.0.0.1:4173',anon=process.env.QA_ANON_KEY,service=process.env.QA_SERVICE_KEY;
 assert.ok(anon&&service);
 let n=0;function pass(label,ok){assert.ok(ok,label);n++;console.log('PASS SOS '+label)}
@@ -18,12 +18,29 @@ async function api(path,method,body){
  clinic('QA Cat Emergency Clinic',['emergency'],['Cat'],true,true),
  clinic('QA Unpublished Emergency',['emergency'],['Dog'],true,false)]);
  assert.ok(seeded.ok&&seeded.data.length===4,'synthetic directory fixtures');
+ // Genuine anonymous directory query, with synthetic reviewers and reviewed/not-reviewed
+ // transport providers in a dedicated QA PIN; never put these into production.
+ const reviewer=await api('/auth/v1/admin/users','POST',{email:'qa-sos-'+randomUUID()+'@example.invalid',password:randomUUID()+randomUUID(),email_confirm:true});
+ assert.ok(reviewer.ok&&reviewer.data.id,'synthetic reviewer identity');
+ const provider=(name,category,pin,species,approved)=>({
+  category,name,description:'Synthetic local SOS transport fixture, never real emergency availability',
+  address:'987 QA Transport Street',city:'Mumbai',state:'Maharashtra',pin_code:pin,
+  phone:'9876543210',species,capabilities:['transport'],approved,published:approved,active:approved,
+  reviewed_by:approved?reviewer.data.id:null,verified_at:approved?now:null
+ });
+ const network=await api('/rest/v1/healthcare_network_providers?select=*','POST',[
+  provider('QA Ambulance Dog','animal_ambulance','400099',['Dog'],true),
+  provider('QA Transport Dog','animal_transport','400099',['Dog'],true),
+  provider('QA Pending Ambulance','animal_ambulance','400099',['Dog'],false),
+  provider('QA Ambulance Cat','animal_ambulance','400099',['Cat'],true),
+  provider('QA Other Area Transport','animal_transport','400098',['Dog'],true)]);
+ assert.ok(network.ok&&network.data.length===5,'synthetic healthcare transport fixtures');
  const browser=await chromium.launch({headless:true});
  try{
   for(const viewport of [{width:390,height:844},{width:1440,height:900}]){
    const context=await browser.newContext({viewport,reducedMotion:'reduce'});
-   await context.addInitScript(()=>{window.__geoCount=0;const old=window.navigator.geolocation;
-    Object.defineProperty(navigator,'geolocation',{configurable:true,value:{getCurrentPosition(){window.__geoCount++;throw Error('Never request geo without user action')}}});
+   await context.addInitScript(()=>{window.__geoCount=0;
+    Object.defineProperty(navigator,'geolocation',{configurable:true,value:{getCurrentPosition(success,error){window.__geoCount++;error({code:1,message:'Permission denied by synthetic browser'});}}});
     window.open=(...args)=>{window.__manualShare=args;return null;};
    });
    await context.route('https://fkktmbffvwyhgcbppwtv.supabase.co/**',route=>route.abort());
@@ -46,6 +63,22 @@ async function api(path,method,body){
    pass('grounded directions link appears '+viewport.width,(await page.locator('#results a[href^="https://www.google.com/maps/search/"]').count())===1);
    await page.locator('#whatsapp').click();
    pass('WhatsApp manual action requires click '+viewport.width,(await page.evaluate(()=>window.__manualShare?.[0]||'')).startsWith('https://wa.me/?text='));
+   // An approved directory profile is a contact, never live ambulance dispatch.
+   await page.locator('#pin').fill('400099');await page.locator('#search').click();
+   await page.getByRole('heading',{name:'QA Ambulance Dog'}).waitFor({timeout:30000});
+   const transport=await page.locator('#transportResults').innerText();
+   pass('verified ambulance and transport categories shown '+viewport.width,transport.includes('QA Ambulance Dog')&&transport.includes('QA Transport Dog'));
+   pass('unreviewed and other-species transport excluded '+viewport.width,!transport.includes('QA Pending Ambulance')&&!transport.includes('QA Ambulance Cat'));
+   pass('other PIN transport excluded '+viewport.width,!transport.includes('QA Other Area Transport'));
+   pass('transport contacts have clickable phone links '+viewport.width,(await page.locator('#transportResults a[href^="tel:"]').count())===2);
+   pass('transport contacts have grounded direction links '+viewport.width,(await page.locator('#transportResults a[href^="https://www.google.com/maps/search/"]').count())===2);
+   pass('no ambulance dispatch or live response time claimed '+viewport.width,transport.includes('Availability NOT confirmed')&&!transport.includes('minutes away')&&(await page.locator('#transportStatus').innerText()).includes('no dispatch was initiated'));
+   await page.locator('#species').selectOption('Cat');await page.locator('#search').click();
+   await page.getByRole('heading',{name:'QA Ambulance Cat'}).waitFor({timeout:30000});
+   const cats=await page.locator('#transportResults').innerText();
+   pass('transport contacts respect selected species '+viewport.width,cats.includes('QA Ambulance Cat')&&!cats.includes('QA Ambulance Dog')&&!cats.includes('QA Transport Dog'));
+   await page.locator('#locate').click();
+   pass('GPS denial handled with manual city and PIN fallback '+viewport.width,(await page.locator('#locationStatus').innerText()).includes('denied')&&(await page.evaluate(()=>window.__geoCount))===1);
    const axe=await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa','wcag21a','wcag21aa']).analyze();
    const blocking=axe.violations.filter(x=>x.impact==='critical'||x.impact==='serious');
    console.log('SOS AXE '+viewport.width+' '+JSON.stringify(axe.violations.map(x=>({id:x.id,impact:x.impact,targets:x.nodes.slice(0,5).map(n=>n.target.join(' '))}))));
