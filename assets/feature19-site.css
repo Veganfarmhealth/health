@@ -1,0 +1,57 @@
+/* Veganfarm Health Feature 19 — cross-page editorial design system.
+   Progressive CSS only; does not change authorization, business rules or data. */
+:root{
+ --vf-forest:#103a2e;--vf-evergreen:#174e3b;--vf-moss:#47755c;--vf-ivory:#fffdf6;
+ --vf-cream:#f7f4eb;--vf-gold:#b69b61;--vf-ink:#17382d;--vf-line:#dcded2;
+ --vf-shadow:0 14px 44px rgba(18,57,43,.09),0 2px 8px rgba(18,57,43,.04);
+ --vf-radius:20px;
+}
+html{scroll-padding-top:74px}
+body{font-family:"DM Sans",Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;letter-spacing:-.007em;line-height:1.55}
+/* Emergency and legacy pages previously set inline font shorthand. Keep type consistent. */
+body[style*="font:"]{font-family:"DM Sans",Inter,system-ui,sans-serif!important}
+h1,h2,h3{font-family:Manrope,"DM Sans",system-ui,sans-serif;letter-spacing:-.038em;line-height:1.19;text-wrap:balance}
+h1{font-weight:760}h2{font-weight:740}
+main{min-width:0}p{overflow-wrap:break-word}
+section:not(.hero):not(.search-section):not(.service-section):not(.how-section):not(.professionals-section):not(.floating-section):not(.features-section):not(.story-section):not(.premium-float){
+ border-color:var(--vf-line);box-shadow:var(--vf-shadow)
+}
+button,input,select,textarea{font-family:inherit;max-width:100%}
+button:not(:disabled),a.btn,.nav-button{transition:box-shadow .2s ease,filter .2s ease,transform .2s ease}
+button:not(:disabled):hover,a.btn:hover,.nav-button:hover{filter:brightness(1.06)}
+button:not(:disabled):active,a.btn:active{transform:translateY(1px)}
+a:focus-visible,button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{
+ outline:3px solid var(--vf-gold)!important;outline-offset:3px
+}
+input:not([type="checkbox"]):not([type="radio"]),select,textarea{min-height:44px}
+input:not([type="checkbox"]):not([type="radio"]):focus,select:focus,textarea:focus{border-color:#587c63;box-shadow:0 0 0 3px #8ba99422}
+input:not([type="checkbox"]):not([type="radio"]),select,textarea{transition:border-color .18s,box-shadow .18s}
+button{min-height:42px}
+[aria-busy="true"] .vf-skeleton{background:linear-gradient(100deg,#e2e8df 15%,#f8f8f1 38%,#e2e8df 62%);background-size:200% 100%;animation:vf-shimmer 1.6s ease-in-out infinite}
+@keyframes vf-shimmer{to{background-position:-200% 0}}
+.brandbar{border-bottom:1px solid #b69b6150;box-shadow:0 8px 30px #113a2f0a}
+#login{border:1px solid #d5cfbe;border-top:4px solid var(--vf-gold);box-shadow:0 25px 60px #153b2f18;border-radius:24px}
+#login h2{font-size:clamp(1.5rem,3.6vw,2.1rem)}
+#google{min-height:48px;font-weight:700}
+#gate,.gate{border-top:3px solid var(--vf-gold)}
+#portal .panel{box-shadow:var(--vf-shadow)}
+#ticket{background:linear-gradient(155deg,#fffdf8,#fff 55%,#f6f6ec);border-color:var(--vf-gold)}
+.booking-review{border-left-color:#4d8461!important}
+#panel>.card,#panel section,.premium-settings{border-radius:var(--vf-radius)}
+@media(hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference){
+ html{scroll-behavior:smooth}
+ .tile:hover,.service-tile:hover{transform:translateY(-3px)}
+}
+@media(max-width:650px){
+ h1{letter-spacing:-.03em}
+ #login{border-radius:18px}
+ .brandbar{gap:12px;flex-wrap:wrap}
+ section{max-width:100%}
+}
+@media(prefers-reduced-motion:reduce){
+ html{scroll-behavior:auto!important}
+ *,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important}
+}
+@media(prefers-reduced-data:reduce){.vf-skeleton{animation:none!important}}
+/* Respect the existing user-selected dark theme on account pages. */
+html[data-appearance="dark"] #login,html[data-appearance="dark"] .premium-settings{color:inherit}
