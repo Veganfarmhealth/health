@@ -1,7 +1,7 @@
 /* Feature 19 site-wide visual acceptance: no hosted sessions, no persistent data. */
 const assert=require('node:assert/strict');const {chromium}=require('playwright');
 const url='http://127.0.0.1:4173';
-const pages=['index.html','account.html','doctor.html','appointment.html','booking.html','health-guide.html','emergency.html','pro.html','vetnow.html','admin.html','pricing.html','professional-settings.html','professional-notifications.html','professional-team.html','professional-rescue.html','professional-profile.html','capabilities.html','verification.html','profile-review.html','pricing-admin.html','rescue-review.html','rescue-admin.html','404.html'];
+const pages=['index.html','account.html','doctor.html','appointment.html','booking.html','health-guide.html','emergency.html','pro.html','vetnow.html','admin.html','pricing.html','professional-settings.html','professional-notifications.html','professional-team.html','professional-rescue.html','professional-profile.html','capabilities.html','verification.html','profile-review.html','pricing-admin.html','rescue-review.html','rescue-admin.html','404.html','auth-callback.html','professional-reception.html','appointment-qr.html','animal-health-id.html'];
 const viewports=[{width:1440,height:900},{width:768,height:1024},{width:390,height:844}];
 (async()=>{let n=0;const browser=await chromium.launch({headless:true});try{
  for(const viewport of viewports){
