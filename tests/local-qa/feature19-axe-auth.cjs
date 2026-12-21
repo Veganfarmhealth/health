@@ -85,7 +85,7 @@ async function scan(page,role,path,locator){
     try{
      if(role==='customer'){
       await scan(page,role,'/account.html','#account');
-      await scan(page,role,'/animal-health-id.html','#animals');
+      await scan(page,role,'/animal-health-id.html','#rescueWorkspace');
       await scan(page,role,'/health-guide.html','#guidedStart');
       await scan(page,role,'/appointment-qr.html','#panel');
       await scan(page,role,'/pro.html','#denied');
