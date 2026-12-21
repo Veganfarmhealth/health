@@ -73,7 +73,10 @@ async function main(){
     window.__cameraStopped=false;
     window.BarcodeDetector=class{async detect(){return [{rawValue:payload}]}};
     const track={stop(){window.__cameraStopped=true}};
-    Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:{getUserMedia:async()=>({getTracks:()=>[track]})}});
+    const stream=new MediaStream();stream.getTracks=()=>[track];
+    Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:{getUserMedia:async()=>stream}});
+    HTMLMediaElement.prototype.play=()=>Promise.resolve();
+    HTMLMediaElement.prototype.pause=()=>{};
    },code);
    await rec.page.reload({waitUntil:'domcontentloaded'});
    await rec.page.locator('#panel').waitFor({state:'visible',timeout:25000});
