@@ -30,7 +30,7 @@ const paths=['index.html','account.html','doctor.html','appointment.html','booki
     const outcome=await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa','wcag21a','wcag21aa']).analyze();
     const blocking=outcome.violations.filter(v=>v.impact==='critical'||v.impact==='serious');
     serious+=blocking.length;scans++;
-    const found=outcome.violations.map(v=>({rule:v.id,impact:v.impact,targets:v.nodes.slice(0,4).map(n=>n.target.join(' '))}));
+    const found=outcome.violations.map(v=>({rule:v.id,impact:v.impact,targets:v.nodes.slice(0,50).map(n=>n.target.join(' '))}));
     console.log('AXE PAGE '+path+' '+viewport.width+' '+JSON.stringify(found));
    }
    await context.close();
