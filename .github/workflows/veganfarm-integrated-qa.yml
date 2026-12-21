@@ -83,6 +83,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 -m http.server 4173 --bind 127.0.0.1 >/tmp/veganfarm-integration-visual.log 2>&1 &
+          node tests/integration-navigation.cjs
           node tests/feature19-visual.cjs
           node tests/feature19-site.cjs
           node tests/feature19-accessibility.cjs
