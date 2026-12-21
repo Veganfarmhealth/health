@@ -67,7 +67,71 @@ async function listDocuments(){
      say('Private document deleted.');await listDocuments();
     }catch(err){say(err.message);remove.disabled=false;}
    };
-   card.append(download,remove);e('medicalList').append(card);
+   // Explicit per-document, per-verified-clinic sharing. No public URLs or automatic sharing.
+   const shareWrap=document.createElement('section');shareWrap.className='medical-sharing';
+   const shareHeading=docElement('h5','Time-limited clinic sharing');shareWrap.append(shareHeading);
+   const hint=docElement('p','Only an authorized veterinarian at the selected verified clinic may access this document. Sharing does not transfer ownership.');
+   shareWrap.append(hint);
+   const selectLabel=docElement('label','Verified clinic');
+   const select=document.createElement('select');select.setAttribute('aria-label','Verified clinic for '+file.display_name);
+   const placeholder=document.createElement('option');placeholder.value='';placeholder.textContent='Select a verified clinic';select.append(placeholder);
+   selectLabel.append(select);
+   const expiryLabel=docElement('label','Consent duration');
+   const duration=document.createElement('select');duration.setAttribute('aria-label','Sharing duration for '+file.display_name);
+   for(const hours of [1,2,6,24,48]){const option=document.createElement('option');option.value=String(hours);option.textContent=hours+' hour'+(hours===1?'':'s');duration.append(option);}
+   expiryLabel.append(duration);shareWrap.append(selectLabel,expiryLabel);
+   const shareButton=docElement('button','Authorize selected clinic');
+   shareButton.type='button';
+   const shareStatus=docElement('p','');shareStatus.setAttribute('role','status');shareStatus.setAttribute('aria-live','polite');
+   const currentGrants=document.createElement('div');currentGrants.setAttribute('aria-label','Existing sharing authorizations');
+   let clinicsLoaded=false;
+   const loadVerifiedClinics=async()=>{
+    if(clinicsLoaded)return;await authCheck();
+    const {data,error}=await db.from('clinics').select('id,name,city').eq('published',true).eq('active',true).eq('verification_status','approved').order('name').limit(100);
+    if(error)throw Error('Unable to verify clinic directory.');select.replaceChildren(placeholder);
+    for(const clinic of data||[]){const option=document.createElement('option');option.value=clinic.id;option.textContent=clinic.name+' · '+clinic.city;select.append(option);}
+    clinicsLoaded=true;
+   };
+   const loadGrants=async()=>{
+    const {data,error}=await db.from('medical_document_grants').select('id,clinic_id,expires_at,revoked_at').eq('document_id',file.id).order('granted_at',{ascending:false});
+    if(error)throw Error('Could not verify active sharing permissions.');
+    currentGrants.replaceChildren();
+    for(const grant of data||[]){
+     const active=!grant.revoked_at&&Date.parse(grant.expires_at)>Date.now();
+     const line=document.createElement('p');
+     line.append(docElement('span',active?'Active until '+new Date(grant.expires_at).toLocaleString('en-IN'):'Expired or revoked'));
+     if(active){
+      const reference=docElement('code',grant.id);
+      line.append(docElement('span',' · Clinic grant reference: '),reference);
+      const revoke=docElement('button','Revoke future access');revoke.type='button';
+      revoke.onclick=async()=>{
+       revoke.disabled=true;
+       try{await authCheck();const {data,error}=await db.rpc('revoke_medical_document_grant',{p_grant_id:grant.id});
+        if(error||data!==true)throw Error('Unable to revoke grant.');shareStatus.textContent='Future access revoked. Previously downloaded copies cannot be recalled.';await loadGrants();
+       }catch(err){shareStatus.textContent=err.message;revoke.disabled=false;}
+      };
+      line.append(revoke);
+     }
+     currentGrants.append(line);
+    }
+   };
+   select.onfocus=()=>loadVerifiedClinics().catch(err=>{shareStatus.textContent=err.message;});
+   shareButton.onclick=async()=>{
+    shareButton.disabled=true;
+    try{
+     await authCheck();await loadVerifiedClinics();
+     if(!select.value)throw Error('Select a verified clinic to authorize.');
+     if(!confirm('Share only this document with authorized veterinarians at the selected clinic for '+duration.value+' hours?'))return;
+     const {data,error}=await db.rpc('grant_medical_document',{p_document_id:file.id,p_clinic_id:select.value,p_hours:Number(duration.value)});
+     if(error||!data)throw Error('Sharing was rejected. Confirm animal ownership and clinic verification.');
+     shareStatus.textContent='Selected clinic authorized until expiry. Sharing reference: '+data+' . Share this reference only with your chosen veterinarian.';
+     await loadGrants();
+    }catch(err){shareStatus.textContent=err.message;}
+    finally{shareButton.disabled=false;}
+   };
+   shareWrap.append(shareButton,shareStatus,currentGrants);
+   card.append(download,remove,shareWrap);e('medicalList').append(card);
+   await loadGrants();
   }
   say('Private records loaded. Only your signed-in account can access these documents.');
  }catch(err){say(err.message);}
