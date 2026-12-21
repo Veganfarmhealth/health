@@ -1,0 +1,126 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="strict-origin"><title>Live clinic queue | Veganfarm Health Pro</title>
+<link rel="stylesheet" href="assets/brand.css"><link rel="stylesheet" href="assets/feature19-site.css">
+<style>*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;background:#f4f6f1;color:#183b2e;font:16px system-ui,sans-serif}
+main{max-width:1000px;margin:auto;padding:clamp(14px,4vw,34px)}.card{background:#fff;padding:clamp(14px,3vw,25px);border:1px solid #dce6da;border-radius:17px;margin:20px 0}
+form,label{display:grid;gap:8px}form{gap:12px}input,select,button{font:inherit;border:1px solid #a6b9aa;border-radius:9px;padding:11px;max-width:100%;width:100%}
+button{background:#174d38;color:white;cursor:pointer}button:disabled{opacity:.55;cursor:not-allowed}
+a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #a5863d;outline-offset:3px}
+.queue-row{border-top:1px solid #dce6da;padding:16px 0;display:grid;gap:9px}.queue-actions{display:flex;flex-wrap:wrap;gap:8px}.queue-actions button{width:auto;flex:1 1 160px}
+.muted{color:#4d6352;line-height:1.55}.status{overflow-wrap:anywhere}
+@media(max-width:600px){.queue-actions button{flex:1 1 100%}}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
+</style></head><body><main>
+<a href="professional-reception.html">← Digital reception</a><h1>Clinic live digital queue</h1>
+<p class="muted">Only authorized clinic staff may register actual checked-in appointments and walk-ins, manage queue stages, or mark emergency priority. Token numbers are unique per clinic and India calendar day. No estimated waiting times are shown without real operational evidence.</p>
+<p id="status" role="status" aria-live="polite">Verifying clinic permissions…</p>
+<div id="panel" hidden>
+<section class="card"><h2>Authorized clinic</h2><label>Clinic<select id="clinic"></select></label>
+<p class="muted">Changing clinics immediately refreshes the visible queue; records from another clinic are never displayed.</p></section>
+<section class="card"><h2>Issue a queue token</h2>
+<form id="register">
+<label>Arrival source<select id="source"><option value="appointment">Already checked-in appointment</option><option value="walkin">Registered walk-in</option></select></label>
+<label id="sourceLabel">Existing arrival reference<input id="reference" required maxlength="36" autocomplete="off" spellcheck="false" placeholder="UUID from reception"></label>
+<button id="issue" type="submit">Issue secure clinic queue token</button></form>
+<p id="issued" class="status" role="status" aria-live="polite"></p>
+<p class="muted">For a walk-in, the first issue includes an opaque receipt that staff may share privately with the visitor. Retried issuance does not reveal the receipt again. Receipt access shows status only, never animal or owner details.</p></section>
+<section class="card"><h2>Current clinic queue</h2><button type="button" id="refresh">Refresh safely</button>
+<p class="muted">Realtime may be unavailable; the page also refreshes while visible. Priority changes must be an explicit staff decision and are recorded in the audit.</p>
+<div id="items" aria-live="polite"></div>
+</section>
+<p class="muted">No advance, booking or platform fee. Treatment payments are made directly to clinics. Never use the queue as an emergency dispatch service.</p>
+</div></main>
+<script type="module">
+import{createClient}from'https://esm.sh/@supabase/supabase-js@2.49.4';
+const db=createClient('https://fkktmbffvwyhgcbppwtv.supabase.co','sb_publishable_26iFCMK3wBuxR1kguUBNdw_lrIx9Ed4');
+const e=id=>document.getElementById(id);let uid=null,epoch=0,subscription=null;
+const say=s=>e('status').textContent=s;
+const validUuid=s=>/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(s);
+function element(tag,txt){const x=document.createElement(tag);x.textContent=txt;return x}
+async function check(clinic){
+ const u=await db.auth.getUser();if(u.error||!u.data.user||u.data.user.id!==uid)throw Error('Session ended. Sign in again.');
+ const a=await db.rpc('check_health_admin');if(a.error)throw Error('Unable to verify permissions.');
+ if(a.data===true)return;
+ const s=await db.from('vetnow_staff').select('clinic_id').eq('user_id',uid).eq('clinic_id',clinic).maybeSingle();
+ if(s.error||!s.data)throw Error('Clinic queue permission revoked.');
+}
+async function load(){
+ const requested=++epoch,clinic=e('clinic').value;
+ e('items').replaceChildren();
+ try{
+  await check(clinic);
+  const {data,error}=await db.from('clinic_queue_entries')
+   .select('id,token_number,queue_date,status,status_version,emergency_priority,created_at')
+   .eq('clinic_id',clinic).order('created_at',{ascending:false}).limit(50);
+  if(error)throw Error('Unable to load clinic queue.');
+  if(epoch!==requested||e('clinic').value!==clinic)return;
+  if(!data.length)e('items').append(element('p','No recent queue entries.'));
+  for(const q of data){
+   const row=element('article','');row.className='queue-row';
+   row.append(element('h3','Token '+q.token_number+' · '+q.status.replaceAll('_',' ')+(q.emergency_priority?' · Emergency priority':'')));
+   row.append(element('p','Clinic date: '+q.queue_date+' · Version '+q.status_version));
+   const actions=element('div','');actions.className='queue-actions';
+   const choices=q.status==='waiting'?['called','cancelled']:q.status==='called'?['in_consultation','waiting','cancelled']:q.status==='in_consultation'?['completed','cancelled']:[];
+   for(const next of choices){
+    const button=element('button',next.replaceAll('_',' '));button.type='button';
+    button.setAttribute('aria-label','Move queue token '+q.token_number+' to '+next.replaceAll('_',' '));
+    button.onclick=async()=>{
+     button.disabled=true;
+     try{await check(clinic);if(e('clinic').value!==clinic)throw Error('Clinic changed.');
+      const {error}=await db.rpc('transition_clinic_queue',{p_queue_id:q.id,p_next_status:next,p_version:q.status_version});
+      if(error)throw Error('Queue changed or authorization was revoked. Refresh first.');await load();
+     }catch(err){say(err.message);button.disabled=false;}
+    };actions.append(button);
+   }
+   if(q.status==='waiting'||q.status==='called'){
+    const flag=element('button',q.emergency_priority?'Remove emergency priority':'Set emergency priority');flag.type='button';
+    flag.onclick=async()=>{flag.disabled=true;
+     try{await check(clinic);if(e('clinic').value!==clinic)throw Error('Clinic changed.');
+      if(!confirm('Record '+(q.emergency_priority?'removal of':'an explicit')+' emergency priority for token '+q.token_number+'?'))return;
+      const {error}=await db.rpc('set_clinic_queue_priority',{p_queue_id:q.id,p_emergency:!q.emergency_priority,p_version:q.status_version});
+      if(error)throw Error('Priority update rejected or version stale.');await load();
+     }catch(err){say(err.message);}finally{flag.disabled=false;}
+    };actions.append(flag);
+   }
+   row.append(actions);e('items').append(row);
+  }
+  say('Clinic queue loaded. No live wait estimate is available.');
+ }catch(err){if(epoch===requested)say(err.message);}
+}
+function watch(){
+ if(subscription){db.removeChannel(subscription);subscription=null;}
+ const clinic=e('clinic').value;if(!clinic)return;
+ subscription=db.channel('queue-staff-'+clinic).on('postgres_changes',{event:'*',schema:'public',table:'clinic_queue_entries',filter:'clinic_id=eq.'+clinic},()=>{if(!document.hidden)load();}).subscribe();
+}
+e('register').onsubmit=async ev=>{
+ ev.preventDefault();const clinic=e('clinic').value,ref=e('reference').value.trim(),kind=e('source').value,button=e('issue');
+ if(!validUuid(ref)){e('issued').textContent='Enter a valid reception UUID.';return;}
+ button.disabled=true;e('issued').textContent='Verifying arrival and issuing token…';
+ try{
+  await check(clinic);if(clinic!==e('clinic').value)throw Error('Clinic changed.');
+  const {data,error}=await db.rpc('register_clinic_queue',{p_clinic_id:clinic,p_appointment_id:kind==='appointment'?ref:null,p_walkin_id:kind==='walkin'?ref:null});
+  if(error||!data)throw Error('Cannot issue token. Ensure the arrival belongs to this clinic and is checked in.');
+  e('issued').textContent='Token '+data.token_number+' · '+data.status+(data.receipt?' · Private visitor receipt: '+data.receipt:' · Previously registered.');
+  e('reference').value='';await load();
+ }catch(err){e('issued').textContent=err.message;}finally{button.disabled=false;}
+};
+e('clinic').onchange=()=>{epoch++;e('issued').textContent='';e('reference').value='';watch();load();};
+e('refresh').onclick=load;
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&uid)load()});
+setInterval(()=>{if(!document.hidden&&uid)load()},15000);
+db.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT'){uid=null;e('panel').hidden=true;e('items').replaceChildren();say('Signed out.');if(subscription)db.removeChannel(subscription);}});
+async function init(){
+ try{
+  const u=await db.auth.getUser();if(u.error||!u.data.user)throw Error('Sign in through the professional portal.');
+  uid=u.data.user.id;
+  const [admin,staff]=await Promise.all([db.rpc('check_health_admin'),db.from('vetnow_staff').select('clinic_id').eq('user_id',uid)]);
+  if(admin.error||staff.error)throw Error('Clinic access unavailable.');
+  const ids=staff.data.map(x=>x.clinic_id);if(admin.data!==true&&!ids.length)throw Error('No clinic queue access assigned.');
+  let clinics=db.from('clinics').select('id,name').order('name');if(admin.data!==true)clinics=clinics.in('id',ids);
+  const c=await clinics;if(c.error||!c.data?.length)throw Error('No authorized clinic.');
+  for(const x of c.data){const option=element('option',x.name);option.value=x.id;e('clinic').append(option);}
+  await check(e('clinic').value);e('panel').hidden=false;watch();await load();
+ }catch(err){e('panel').hidden=true;say(err.message);}
+}
+init();
+</script></body></html>
