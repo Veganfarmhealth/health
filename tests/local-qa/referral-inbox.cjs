@@ -59,7 +59,8 @@ const clinic=name=>({name,doctor_details:'Synthetic',address:'123 Synthetic test
  pass('vet cannot decide withdrawn consent',!(await rpc('network_decide_referral',{p_referral:revokeMe.data,p_accept:true},destVet.token)).ok);
  const expire=await make();assert.ok(expire.ok);
  const expiredAt=new Date(Date.now()-120000).toISOString();
- assert.ok((await api('/rest/v1/healthcare_network_referrals?id=eq.'+expire.data,'PATCH',{expires_at:expiredAt},service)).ok);
+ const previousCreated=new Date(Date.now()-3*3600000).toISOString();
+ assert.ok((await api('/rest/v1/healthcare_network_referrals?id=eq.'+expire.data,'PATCH',{created_at:previousCreated,expires_at:expiredAt},service)).ok);
  pass('expired referral is excluded from inbox',!(await list(dest.id,destVet.token)).data.some(x=>x.referral_id===expire.data));
  pass('expired referral cannot be accepted',!(await rpc('network_decide_referral',{p_referral:expire.data,p_accept:true},destVet.token)).ok);
  const current=await list(dest.id,destVet.token);
@@ -70,12 +71,8 @@ const clinic=name=>({name,doctor_details:'Synthetic',address:'123 Synthetic test
  pass('revoked destination staff cannot decide pending',(await rpc('network_decide_referral',{p_referral:loseRole.data,p_accept:true},destVet.token)).ok===false);
  assert.ok((await api('/rest/v1/vetnow_staff','POST',{clinic_id:dest.id,user_id:destVet.id,professional_role:'veterinarian'},service)).ok);
  const careRevoked=await make();assert.ok(careRevoked.ok);
- const consentOff=await rpc('revoke_animal_clinical_care',{p_animal:animalId,p_clinic:source.id},owner.token);
- if(!consentOff.ok){
-   const previous=await api('/rest/v1/animal_clinical_consents?select=id&animal_id=eq.'+animalId,'GET',undefined,owner.token);
-   assert.ok(previous.ok&&previous.data.length);
-   assert.ok((await api('/rest/v1/animal_clinical_consents?id=eq.'+previous.data[0].id,'PATCH',{revoked_at:new Date().toISOString()},service)).ok);
- }
+ const consentOff=await rpc('revoke_animal_clinical_care',{p_consent:consent.data},owner.token);
+ assert.ok(consentOff.ok,JSON.stringify(consentOff));
  pass('source clinical-care consent withdrawal hides all active destination referrals',(await list(dest.id,destVet.token)).data.length===0);
  pass('source clinical-care consent withdrawal denies decision',!(await rpc('network_decide_referral',{p_referral:careRevoked.data,p_accept:true},destVet.token)).ok);
  const restored=await grant();assert.ok(restored.ok);
