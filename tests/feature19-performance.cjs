@@ -5,7 +5,7 @@
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const {chromium}=require('playwright');
-const app='http://127.0.0.1:4173',pages=['index.html','account.html','doctor.html','appointment.html','health-guide.html','emergency.html','pro.html'];
+const app='http://127.0.0.1:4173',pages=['index.html','account.html','doctor.html','appointment.html','health-guide.html','emergency.html','pro.html','auth-callback.html','professional-reception.html','appointment-qr.html','animal-health-id.html'];
 let count=0;const pass=(label,ok)=>{assert.ok(ok,label);count++;console.log('PASS Feature19 lab performance '+label)};
 (async()=>{
  const css=fs.statSync('assets/feature19-site.css').size;
