@@ -77,6 +77,13 @@ async function api(path,method,body){
    await page.getByRole('heading',{name:'QA Ambulance Cat'}).waitFor({timeout:30000});
    const cats=await page.locator('#transportResults').innerText();
    pass('transport contacts respect selected species '+viewport.width,cats.includes('QA Ambulance Cat')&&!cats.includes('QA Ambulance Dog')&&!cats.includes('QA Transport Dog'));
+   // A transport service failure must not leave an older provider card visible.
+   await page.route('**/rest/v1/healthcare_network_providers**',route=>route.abort('failed'));
+   await page.locator('#search').click();
+   await page.getByText('Transport directory unavailable. Call an emergency veterinary hospital directly.',{exact:true}).waitFor({timeout:30000});
+   pass('failed transport request hides stale contacts '+viewport.width,(await page.locator('#transportResults article').count())===0);
+   pass('transport failure does not falsely report live availability '+viewport.width,(await page.locator('#transportStatus').innerText()).includes('directory unavailable'));
+   await page.unroute('**/rest/v1/healthcare_network_providers**');
    await page.locator('#locate').click();
    pass('GPS denial handled with manual city and PIN fallback '+viewport.width,(await page.locator('#locationStatus').innerText()).includes('denied')&&(await page.evaluate(()=>window.__geoCount))===1);
    const axe=await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa','wcag21a','wcag21aa']).analyze();
