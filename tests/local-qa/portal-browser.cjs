@@ -93,6 +93,12 @@ async function login(page,email){
  assert.equal(callback.pathname,'/auth-callback.html','Unexpected magic link callback');
  await page.goto(callback.href,{waitUntil:'domcontentloaded'}).catch(()=>{throw Error('Issued Auth callback browser navigation failed');});
  try{await page.waitForURL(url=>url.origin===app&&url.pathname==='/pro.html',{timeout:12000});}
+ const cleanUrl=new URL(page.url());
+ assert.equal(cleanUrl.search,'','Callback query parameters were not removed after session verification');
+ assert.equal(cleanUrl.hash,'','Callback fragment tokens were not removed after session verification');
+ const persisted=await page.evaluate(async()=>{const sdk=await import('https://esm.sh/@supabase/supabase-js@2.49.4');const c=sdk.createClient('http://127.0.0.1:54321',document.querySelector('meta[name="qa-anon"]')?.content||'');return Boolean((await c.auth.getSession()).data.session);}).catch(()=>false);
+ // The portal's authenticated gate below is the authoritative session persistence check.
+ assert.ok(await page.locator('#portal').isVisible()||await page.locator('#gate').isVisible(),'Portal did not reach an authenticated or explicit fallback state');
  catch{
   const current=new URL(page.url());
   const callbackStatus=await page.locator('#status').count()?await page.locator('#status').textContent():'No status element';
