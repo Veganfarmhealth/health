@@ -22,19 +22,25 @@ async function request(path,method="GET",body,token=anon){
    const context=await b.newContext({viewport});
    const page=await context.newPage();
    // Avoid production calls: point every actual hosted Supabase endpoint to isolated local Auth.
-   await page.route("https://fkktmbffvwyhgcbppwtv.supabase.co/**",route=>{
-     const url=route.request().url().replace("https://fkktmbffvwyhgcbppwtv.supabase.co",api);
-     return route.continue({url});
+   let productionCalls=0;
+   await context.route("https://fkktmbffvwyhgcbppwtv.supabase.co/**",route=>{productionCalls++;return route.abort()});
+   await context.route("**/*",async route=>{
+     const url=new URL(route.request().url());
+     if(url.origin!==origin||!(/\\.html$/.test(url.pathname)||/\\.js$/.test(url.pathname)))return route.continue();
+     const response=await route.fetch();
+     const body=(await response.text()).replaceAll("https://fkktmbffvwyhgcbppwtv.supabase.co",api)
+       .replace(/sb_publishable_[A-Za-z0-9_-]+/g,anon);
+     return route.fulfill({response,body,contentType:url.pathname.endsWith(".js")?"application/javascript":"text/html"});
    });
    await page.goto(origin+"/emergency.html",{waitUntil:"domcontentloaded"});
    assert.ok((await page.locator("body").innerText()).length>100,"Emergency guidance is public");
    await page.goto(origin+"/account.html",{waitUntil:"domcontentloaded"});
    // Session injected through Supabase SDK persisted storage semantics, not HTTP redirect mocks.
-   await page.evaluate(async({token,refresh})=>{
+   await page.evaluate(async({token,refresh,anon})=>{
       const {createClient}=await import("https://esm.sh/@supabase/supabase-js@2.49.4");
-      const c=createClient("https://fkktmbffvwyhgcbppwtv.supabase.co","sb_publishable_26iFCMK3wBuxR1kguUBNdw_lrIx9Ed4");
+      const c=createClient("http://127.0.0.1:54321",anon);
       const r=await c.auth.setSession({access_token:token,refresh_token:refresh});if(r.error)throw r.error;
-   },{token,refresh:s.data.refresh_token});
+   },{token,refresh:s.data.refresh_token,anon});
    await page.reload({waitUntil:"domcontentloaded"});
    await page.waitForTimeout(1500);
    const accountText=await page.locator("body").innerText();
@@ -48,6 +54,7 @@ async function request(path,method="GET",body,token=anon){
    assert.ok(await page.locator("#voiceStart").count(),"Voice input control remains available");
    const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+2);
    assert.equal(overflow,false,"No horizontal overflow in health assistant viewport");
+   assert.equal(productionCalls,0,"No production Supabase calls");
    console.log("PASS crossfeature viewport "+viewport.width+": public emergency + authenticated account + professional denial + intake");
    await context.close();
   }
