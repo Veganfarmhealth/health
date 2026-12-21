@@ -10,7 +10,7 @@ pass("species allowlist",adapter.includes("const SUPPORTED = new Set("));
 pass("languages allowlist",adapter.includes('new Set(["en","hi","hinglish"])'));
 pass("turn and message resource limits",adapter.includes("v.turns.length>8")&&adapter.includes("v.message.length>1800"));
 pass("verified Auth user from server",entry.includes('"/auth/v1/user"')&&entry.includes("authenticated=false"));
-pass("browser origin deny by default",entry.includes("!allowed.includes(origin)"));
+pass("browser origin deny by default",entry.includes("allowed.includes(origin)")&&entry.includes("if(origin&&!validOrigin)"));
 pass("no configured provider",entry.includes("await respond(intake)")&&!entry.includes("new OpenAI("));
 pass("no clinical prescriptions by default",adapter.includes("vetSafeResponse")&&adapter.includes("PROHIBITED"));
 console.log("AI ADAPTER STATIC CONTRACT TOTAL 10 PASSED; not inference or clinical certification");
