@@ -77,6 +77,25 @@ async function pageFor(browser,who,filename,viewport){
    await page.getByText('Clinic queue permission revoked.',{exact:false}).waitFor({timeout:30000});
    pass('revoked clinic access empties queue records immediately',await page.locator('#items article').count()===0);
    pass('revoked clinic access clears stale receipt/input',await page.locator('#issued').innerText()===''&&(await page.locator('#reference').inputValue())==='');
+   // Restore permission, then revoke a different clinic while its queue is visible.
+   // This guards against stale Realtime/polling callbacks after permission changes.
+   const reinstated=await api('/rest/v1/vetnow_staff','POST',
+    {clinic_id:b.id,user_id:staff.id,professional_role:'receptionist'},service);
+   assert.ok(reinstated.ok);
+   await page.locator('#clinic').selectOption(a.id);
+   await page.waitForFunction(()=>document.querySelectorAll('#items article').length===2);
+   const again=await page.locator('#clinic').selectOption(b.id);
+   await page.waitForFunction(()=>document.querySelectorAll('#items article').length===1);
+   pass('reinstated staff assignment can select clinic B',await page.locator('#items article').count()===1);
+   const revokedAgain=await api('/rest/v1/vetnow_staff?clinic_id=eq.'+b.id+'&user_id=eq.'+staff.id,
+    'DELETE',undefined,service);
+   assert.ok(revokedAgain.ok);
+   await page.locator('#refresh').click();
+   await page.getByText('Clinic queue permission revoked.',{exact:false}).waitFor({timeout:30000});
+   pass('repeat revocation blocks access without leaked clinic entries',await page.locator('#items article').count()===0);
+   await page.locator('#clinic').selectOption(a.id);
+   await page.waitForFunction(()=>document.querySelectorAll('#items article').length===2);
+   pass('remaining authorized clinic continues after other clinic revocation',await page.locator('#items article').count()===2);
   }finally{await pro.context.close()}
   const own=await pageFor(browser,customer,'queue-status.html',{width:390,height:844});
   try{
