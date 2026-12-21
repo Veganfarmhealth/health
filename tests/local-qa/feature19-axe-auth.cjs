@@ -95,7 +95,7 @@ async function scan(page,role,path,locator){
       await scan(page,role,'/professional-reception.html?clinic='+clinic.id,'#panel');
       await scan(page,role,'/pro.html','#portal');
      }else{
-      await scan(page,role,'/admin.html','#app');
+      await scan(page,role,'/admin.html','#panel');
       await scan(page,role,'/pro.html','#portal');
      }
      verify('no mobile/desktop horizontal overflow '+role,await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
