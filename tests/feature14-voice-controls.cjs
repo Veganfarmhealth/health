@@ -17,6 +17,15 @@ let n=0;const pass=(s,v)=>{assert.ok(v,s);n++;console.log('PASS Feature14 voice 
  pass('Hinglish microphone uses Indian English recognition locale',rec==='en-IN');
  await p.evaluate(()=>{const r=window.__voice.recognition;r.onresult({resultIndex:0,results:[Object.assign([{transcript:'Dog ko khansi hai'}],{isFinal:true})]});r.onend()});
  pass('speech transcript is inserted for review',(await p.locator('#symptoms').inputValue()).includes('Dog ko khansi hai'));
+ await p.locator('#voiceStart').click();
+ await p.evaluate(()=>{
+  const r=window.__voice.recognition;
+  const evt={resultIndex:0,results:[Object.assign([{transcript:'Cat is limping'}],{isFinal:true})]};
+  r.onresult(evt);r.onresult(evt);r.onend();
+ });
+ const normalized=await p.locator('#symptoms').inputValue();
+ pass('replayed final browser results are inserted only once',normalized.split('Cat is limping').length===2);
+
  await p.locator('#answer').evaluate(e=>e.textContent='Please contact a veterinarian for an examination.');
  await p.locator('#voiceSpeed').selectOption('1.25');await p.locator('#voiceRead').click();
  await p.waitForFunction(()=>window.__voice.spoken.length>0,{timeout:3000}).catch(()=>{});
