@@ -22,7 +22,7 @@ const pages=['index.html','account.html','doctor.html','appointment.html','booki
      if(e.closest('label'))return false;
      return true;
     });
-    const h1=document.querySelectorAll('h1').length;
+    const h1=[...document.querySelectorAll('h1')].filter(visible).length;
     const focusTargets=[...document.querySelectorAll('a[href],button,input,select,textarea')].filter(visible);
     return {images:images.length,unnamed:unnamed.map(e=>e.outerHTML.slice(0,140)),h1,focusTargets:focusTargets.length};
    });
