@@ -1,0 +1,15 @@
+/* Premium experience: progressive enhancement, no authentication or booking changes. */
+:root{--green:#103d30;--cream:#f8f5ed;--ink:#183c30;--light:#fffdf7}
+.hero{background:radial-gradient(ellipse at 80% 30%,#dce8d8 0,transparent 52%),linear-gradient(125deg,#fffdf7,#eee9da)}
+.hero-visual{perspective:1100px;isolation:isolate}
+.hero-visual .clinical-visual{transform:rotateY(-5deg) rotateX(3deg);transform-style:preserve-3d;box-shadow:0 35px 70px #103d3033,0 4px 12px #103d301a;border:1px solid #ffffff80;transition:transform .5s ease,box-shadow .5s ease}
+.hero-visual .orb{background:radial-gradient(circle at 35% 25%,#f8f5e9,#c0d3bd 65%,#a3b9a1);box-shadow:0 0 0 25px #dce8d844,inset -12px -18px 45px #103d3014}
+.hero h1 em{color:#537b5d}.hero-description{color:#455e50;font-size:16px}
+.header{background:#fffdf7f5;box-shadow:0 4px 24px #103d3008}
+.search-card,.service-tile{border-radius:22px;border-color:#dedfd4;box-shadow:0 14px 38px #103d300a}
+.search-card{background:linear-gradient(150deg,#fff,#fffdf7)}
+.btn-green,.nav-button{background:linear-gradient(135deg,#174d3b,#103d30);box-shadow:0 8px 20px #103d3020}
+.service-tile{transition:transform .25s ease,box-shadow .25s ease}
+@media(hover:hover) and (pointer:fine){.hero-visual:hover .clinical-visual{transform:rotateY(0) rotateX(0) translateY(-6px);box-shadow:0 42px 80px #103d3038}.service-tile:hover{transform:translateY(-5px);box-shadow:0 20px 45px #103d301c}}
+@media(max-width:760px){.hero-visual .clinical-visual{transform:none}.hero-description{font-size:15px}.search-card,.service-tile{border-radius:16px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto!important}.hero-visual .clinical-visual,.service-tile,.btn{animation:none!important;transition:none!important;transform:none!important}}
