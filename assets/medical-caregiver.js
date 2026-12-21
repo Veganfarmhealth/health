@@ -49,7 +49,10 @@ async function loadOwner(){
  if(!grants.data?.length)e('ownerGrants').append(n('p','No caregiver invitations have been created for your documents.'));
 }
 async function loadCaregiver(){
- const gen=epoch;await session();const r=await db.rpc('medical_caregiver_inbox');
+ const gen=epoch;
+ // Never retain a previous permission list while verifying the current session and grants.
+ e('caregiverGrants').replaceChildren();
+ await session();const r=await db.rpc('medical_caregiver_inbox');
  if(gen!==epoch)return;if(r.error)throw Error('Private caregiver attachments unavailable.');
  e('caregiverGrants').replaceChildren();
  for(const g of r.data||[]){
@@ -60,11 +63,15 @@ async function loadCaregiver(){
   const get=n('button','Download authorized attachment');get.type='button';
   get.onclick=async()=>{
    get.disabled=true;
+   const gen=epoch;
    try{
     await session();
     const permit=await db.rpc('medical_request_caregiver_attachment',{p_grant:g.grant_id});
+    if(gen!==epoch||!userId)throw Error('Your authenticated session has changed. Please sign in again.');
     if(permit.error||!permit.data)throw Error('Owner authorization is no longer active.');
     const file=await db.storage.from('vfh-medical-private').download(permit.data);
+    // In-flight downloads cannot be allowed to surface after an account switch.
+    if(gen!==epoch||!userId)throw Error('Your authenticated session has changed. Please sign in again.');
     if(file.error||!file.data)throw Error('The authorized attachment is no longer accessible.');
     if(file.data.size>5242880)throw Error('File is larger than the supported download limit.');
     const url=URL.createObjectURL(file.data),link=document.createElement('a');
