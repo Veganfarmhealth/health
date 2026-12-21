@@ -16,7 +16,7 @@ returns boolean language plpgsql security definer set search_path='' as $$
 declare
  uid uuid := (select auth.uid());
  ten_start timestamptz := pg_catalog.to_timestamp(
-   pg_catalog.floor(pg_catalog.extract(epoch from now()) / 600) * 600);
+   pg_catalog.floor(extract(epoch from now()) / 600) * 600);
  day_start timestamptz := (pg_catalog.date_trunc('day',now() at time zone 'UTC') at time zone 'UTC');
  counter integer;
 begin
