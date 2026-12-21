@@ -44,6 +44,14 @@ Updated in Phase 13 from the integrated QA branch. This tracker **does not** cer
 - `7a0aee382089735f44836b1c2d93f7ae3087f0ea`: genuine authenticated admin Chromium, mobile and axe test.
 - The integrated QA workflow now replays the new migration and both test suites. **Do not mark them passing until the matching final SHA workflow succeeds.**
 
+## Commander QA and SEO batch — 21 December 2026
+
+- Integrated workflow [50863974097](https://github.com/Veganfarmhealth/health/actions/runs/50863974097) completed **failed** at `6b470c5`: premium and multilingual job succeeded; combined Supabase job failed on the first Feature 17 protected administrator browser assertion after its 59/59 local provider editing/privacy database checks passed. The test checked rendered provider rows immediately after the protected panel became visible, without waiting for the asynchronous review RPC to finish.
+- [`bc9527c`](https://github.com/Veganfarmhealth/health/commit/bc9527cbcaf647ebcce41b821330e64464e351d5) makes the genuine signed-in provider browser test wait for the review row to render before retaining the exact-one-row assertion. No security assertions removed.
+- [`acfbf0d`](https://github.com/Veganfarmhealth/health/commit/acfbf0dee0f2b36fd3cf948f179035ccb8d48c80) adds the existing favicon asset to Organization JSON-LD and Open Graph/Twitter metadata; this is a QA metadata change, not independently validated social preview imagery. Dedicated PNG/JPEG share artwork remains to be produced from approved official assets.
+- Google ownership meta tag appears once in the inspected QA homepage; **public verification and indexing unconfirmed**. Repository About homepage URL is not yet set (admin operation outside available connector mutation surface).
+- Runs on the exact latest commit remain **unverified/pending** as of this update. Do not upgrade the feature completion tally on this evidence. Browser emulation is not physical phone testing. No production changes were made.
+
 ## Specific open risks
 
 1. Confirm schema-level and column-level PostgREST grants deny `verification_note`, `reviewed_by`, link `evidence_note` and `verified_by` to anonymous/customer/professional clients.
