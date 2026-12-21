@@ -112,6 +112,10 @@ async function pageFor(browser,who,filename,viewport){
    await page.getByText('No checked-in appointments in a clinic queue yet.',{exact:false}).waitFor({timeout:30000});
    pass('signed-in customer cannot see other users walk-in queue tokens',await page.locator('#items .row').count()===0);
    pass('customer queue status mobile page fits 390px',await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+   await page.locator('#receiptStatus').evaluate(node=>node.textContent='STALE PRIVATE RECEIPT STATUS');
+   await page.locator('#refresh').click();
+   await page.getByText('No checked-in appointments in a clinic queue yet.',{exact:false}).waitFor({timeout:30000});
+   pass('customer refresh clears previously displayed private receipt status',(await page.locator('#receiptStatus').innerText())==='');
    await own.context.setOffline(true);
    await page.locator('#refresh').click();
    await page.getByText('Unable to verify login while offline.',{exact:false}).waitFor({timeout:30000});
