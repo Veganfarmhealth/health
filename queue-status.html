@@ -24,12 +24,16 @@ p{line-height:1.55}.muted{color:#4d6355}.row{padding:12px;border-top:1px solid #
 import{createClient}from'https://esm.sh/@supabase/supabase-js@2.49.4';
 const db=createClient('https://fkktmbffvwyhgcbppwtv.supabase.co','sb_publishable_26iFCMK3wBuxR1kguUBNdw_lrIx9Ed4');
 const e=id=>document.getElementById(id),text=(tag,s)=>{const el=document.createElement(tag);el.textContent=s;return el;};
-let uid=null,subscription=null;
+let uid=null,subscription=null,epoch=0,request=0;
+function clearSession(){epoch++;uid=null;const old=subscription;subscription=null;if(old)void db.removeChannel(old);e('panel').hidden=true;e('items').replaceChildren();e('receipt').value='';e('receiptStatus').textContent='';}
+window.addEventListener('pagehide',clearSession);
 async function refresh(){
+ const generation=epoch,sequence=++request,owner=uid;if(!owner)return;
  try{
-  const u=await db.auth.getUser();if(u.error||u.data.user?.id!==uid)throw Error('Session ended. Sign in again.');
+  const u=await db.auth.getUser();if(generation!==epoch)return;if(u.error||u.data.user?.id!==owner){clearSession();throw Error('Session ended. Sign in again.');}
   const {data,error}=await db.from('clinic_queue_entries').select('id,token_number,queue_date,status,emergency_priority,created_at').order('created_at',{ascending:false}).limit(40);
-  if(error)throw Error('Unable to load private queue status.');
+  if(generation!==epoch||sequence!==request)return;
+  if(error){e('items').replaceChildren();throw Error('Unable to load private queue status.');}
   e('items').replaceChildren();
   if(!data.length)e('items').append(text('p','No checked-in appointments in a clinic queue yet.'));
   for(const q of data){const row=text('div','');row.className='row';
@@ -37,27 +41,28 @@ async function refresh(){
    row.append(text('p','Clinic date '+q.queue_date+(q.emergency_priority?' · Clinic-assigned emergency priority':'')));
    e('items').append(row);
   }e('status').textContent='Private queue status refreshed.';
- }catch(err){e('status').textContent=err.message;}
+ }catch(err){if(generation===epoch||!uid)e('status').textContent=err.message;}
 }
 e('refresh').onclick=refresh;
 e('receiptForm').onsubmit=async ev=>{
- ev.preventDefault();const btn=e('lookup');btn.disabled=true;
+ ev.preventDefault();const generation=epoch,owner=uid,btn=e('lookup');btn.disabled=true;
  try{
   const code=e('receipt').value.trim();
   if(!/^vfh-queue:v1:[0-9a-f]{48}$/.test(code))throw Error('Enter the complete private receipt.');
-  const u=await db.auth.getUser();if(u.error||u.data.user?.id!==uid)throw Error('Sign in again.');
+  const u=await db.auth.getUser();if(generation!==epoch)return;if(u.error||u.data.user?.id!==owner){clearSession();throw Error('Sign in again.');}
   const {data,error}=await db.rpc('lookup_clinic_queue_receipt',{p_receipt:code});
+  if(generation!==epoch)return;
   if(error||!data)throw Error('Receipt expired or could not be validated.');
   e('receiptStatus').textContent='Token '+data.token_number+' · '+data.status.replaceAll('_',' ')+(data.emergency_priority?' · Emergency priority':'');
- }catch(err){e('receiptStatus').textContent=err.message;}finally{btn.disabled=false;}
+ }catch(err){if(generation===epoch)e('receiptStatus').textContent=err.message;}finally{btn.disabled=false;}
 };
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&uid)refresh()});
 setInterval(()=>{if(!document.hidden&&uid)refresh()},20000);
-db.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT'){uid=null;e('panel').hidden=true;e('items').replaceChildren();e('receipt').value='';e('receiptStatus').textContent='';}});
+db.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT'){clearSession();e('status').textContent='Signed out.';}});
 async function init(){
  try{const u=await db.auth.getUser();if(u.error||!u.data.user){e('status').textContent='Sign in to see your queue. Redirecting to account login.';location.replace('account.html?next=queue-status.html');return;}
- uid=u.data.user.id;e('panel').hidden=false;
- subscription=db.channel('my-clinic-queue').on('postgres_changes',{event:'*',schema:'public',table:'clinic_queue_entries'},()=>{if(!document.hidden)refresh()}).subscribe();
+ if(subscription)return;uid=u.data.user.id;e('panel').hidden=false;
+ subscription=db.channel('my-clinic-queue').on('postgres_changes',{event:'*',schema:'public',table:'clinic_queue_entries'},()=>{if(!document.hidden)refresh()}).subscribe(status=>{if(status==='SUBSCRIBED'&&uid)void refresh();});
  await refresh();
  }catch(err){e('status').textContent=err.message;}
 }
