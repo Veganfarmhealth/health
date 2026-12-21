@@ -33,16 +33,18 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{ou
 <script type="module">
 import{createClient}from'https://esm.sh/@supabase/supabase-js@2.49.4';
 const db=createClient('https://fkktmbffvwyhgcbppwtv.supabase.co','sb_publishable_26iFCMK3wBuxR1kguUBNdw_lrIx9Ed4');
-const e=id=>document.getElementById(id);let uid=null,epoch=0,subscription=null;
+const e=id=>document.getElementById(id);let uid=null,epoch=0,subscription=null,contextVersion=0;
+function clearAccess(){contextVersion++;epoch++;uid=null;const old=subscription;subscription=null;if(old)void db.removeChannel(old);e('panel').hidden=true;e('items').replaceChildren();e('issued').textContent='';e('reference').value='';}
+window.addEventListener('pagehide',clearAccess);
 const say=s=>e('status').textContent=s;
 const validUuid=s=>/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(s);
 function element(tag,txt){const x=document.createElement(tag);x.textContent=txt;return x}
 async function check(clinic){
- const u=await db.auth.getUser();if(u.error||!u.data.user||u.data.user.id!==uid)throw Error('Session ended. Sign in again.');
+ const u=await db.auth.getUser();if(u.error||!u.data.user||u.data.user.id!==uid){clearAccess();throw Error('Session ended. Sign in again.');}
  const a=await db.rpc('check_health_admin');if(a.error)throw Error('Unable to verify permissions.');
  if(a.data===true)return;
  const s=await db.from('vetnow_staff').select('clinic_id').eq('user_id',uid).eq('clinic_id',clinic).maybeSingle();
- if(s.error||!s.data)throw Error('Clinic queue permission revoked.');
+ if(s.error||!s.data){if(e('clinic').value===clinic){e('items').replaceChildren();e('issued').textContent='';e('reference').value='';}throw Error('Clinic queue permission revoked.');}
 }
 async function load(){
  const requested=++epoch,clinic=e('clinic').value;
@@ -87,28 +89,30 @@ async function load(){
   say('Clinic queue loaded. No live wait estimate is available.');
  }catch(err){if(epoch===requested)say(err.message);}
 }
-function watch(){
- if(subscription){db.removeChannel(subscription);subscription=null;}
- const clinic=e('clinic').value;if(!clinic)return;
- subscription=db.channel('queue-staff-'+clinic).on('postgres_changes',{event:'*',schema:'public',table:'clinic_queue_entries',filter:'clinic_id=eq.'+clinic},()=>{if(!document.hidden)load();}).subscribe();
+async function watch(){
+ const version=contextVersion,clinic=e('clinic').value,old=subscription;subscription=null;
+ if(old)await db.removeChannel(old);
+ if(!uid||!clinic||version!==contextVersion)return;
+ subscription=db.channel('queue-staff-'+clinic).on('postgres_changes',{event:'*',schema:'public',table:'clinic_queue_entries',filter:'clinic_id=eq.'+clinic},()=>{if(version===contextVersion&&uid&&!document.hidden)load();}).subscribe(status=>{if(status==='SUBSCRIBED'&&version===contextVersion&&uid)void load();});
 }
 e('register').onsubmit=async ev=>{
- ev.preventDefault();const clinic=e('clinic').value,ref=e('reference').value.trim(),kind=e('source').value,button=e('issue');
+ ev.preventDefault();const version=contextVersion,clinic=e('clinic').value,ref=e('reference').value.trim(),kind=e('source').value,button=e('issue');
  if(!validUuid(ref)){e('issued').textContent='Enter a valid reception UUID.';return;}
  button.disabled=true;e('issued').textContent='Verifying arrival and issuing token…';
  try{
   await check(clinic);if(clinic!==e('clinic').value)throw Error('Clinic changed.');
   const {data,error}=await db.rpc('register_clinic_queue',{p_clinic_id:clinic,p_appointment_id:kind==='appointment'?ref:null,p_walkin_id:kind==='walkin'?ref:null});
+  if(version!==contextVersion||!uid)return;
   if(error||!data)throw Error('Cannot issue token. Ensure the arrival belongs to this clinic and is checked in.');
   e('issued').textContent='Token '+data.token_number+' · '+data.status+(data.receipt?' · Private visitor receipt: '+data.receipt:' · Previously registered.');
   e('reference').value='';await load();
- }catch(err){e('issued').textContent=err.message;}finally{button.disabled=false;}
+ }catch(err){if(version===contextVersion)e('issued').textContent=err.message;}finally{button.disabled=false;}
 };
-e('clinic').onchange=()=>{epoch++;e('issued').textContent='';e('reference').value='';watch();load();};
+e('clinic').onchange=()=>{contextVersion++;epoch++;e('issued').textContent='';e('reference').value='';watch();load();};
 e('refresh').onclick=load;
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&uid)load()});
 setInterval(()=>{if(!document.hidden&&uid)load()},15000);
-db.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT'){uid=null;e('panel').hidden=true;e('items').replaceChildren();say('Signed out.');if(subscription)db.removeChannel(subscription);}});
+db.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT'){clearAccess();say('Signed out.');}});
 async function init(){
  try{
   const u=await db.auth.getUser();if(u.error||!u.data.user)throw Error('Sign in through the professional portal.');
