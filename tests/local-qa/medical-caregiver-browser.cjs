@@ -92,6 +92,21 @@ async function pageFor(browser,who,viewport){
    console.log('CAREGIVER ACCEPTED AXE '+JSON.stringify(axe.violations.map(v=>({id:v.id,impact:v.impact}))));
    pass('accepted caregiver screen has no serious or critical axe violations',!axe.violations.some(v=>['serious','critical'].includes(v.impact)));
    pass('caregiver screen fits 390px mobile viewport',await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+   // Owner revokes access while this independent caregiver browser remains open.
+   const ownerRevocation=await api('/rest/v1/rpc/medical_revoke_caregiver','POST',{p_grant:(await api('/rest/v1/medical_caregiver_grants?select=id&document_id=eq.'+d.data[0].id,'GET',undefined,owner.token)).data?.[0]?.id},owner.token);
+   assert.ok(ownerRevocation.ok&&ownerRevocation.data===true,'synthetic owner revocation succeeded');
+   await page.locator('#refreshCaregiver').click();
+   await page.getByText('No currently authorized caregiver attachments.',{exact:false}).waitFor({timeout:30000});
+   pass('owner revocation removes private caregiver card on active browser',await page.locator('#caregiverGrants article').count()===0);
+   const revokedDownload=await fetch(base+'/storage/v1/object/authenticated/vfh-medical-private/'+path,{headers:{apikey:anon,Authorization:'Bearer '+caregiver.token}});
+   pass('owner revocation blocks caregiver Storage access on active browser',!revokedDownload.ok);
+   const newInvitation=await api('/rest/v1/rpc/medical_invite_caregiver','POST',{p_document:d.data[0].id,p_hours:12,p_confirm:true},owner.token);
+   assert.ok(newInvitation.ok,'separate new owner grant fixture');
+   await page.locator('#inviteToken').fill(newInvitation.data);
+   await page.locator('#acceptConsent').check();
+   await page.locator('#acceptButton').click();
+   await page.getByText('Read-only caregiver access accepted for one owner-selected attachment.',{exact:false}).waitFor({timeout:30000});
+   pass('revoked caregiver needs entirely new explicit invitation to regain access',await page.locator('#caregiverGrants article').count()===1);
    page.once('dialog',d=>d.accept());
    await page.getByRole('button',{name:'Stop my access'}).click();
    await page.getByText('You no longer have caregiver access to that attachment.').waitFor({timeout:30000});
