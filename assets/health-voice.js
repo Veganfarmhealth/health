@@ -14,29 +14,43 @@ function playbackDone(){utterance=null;paused=false;pause.disabled=true;pause.te
 mic.onclick=()=>{
  if(!Recognition||recognition)return;
  try{
+  // A new microphone session interrupts current playback but does not delete text.
+  window.speechSynthesis?.cancel();playbackDone();
   const r=new Recognition();recognition=r;
   r.lang=lang.value==='hi-IN'?'hi-IN':'en-IN';
   r.continuous=false;r.interimResults=true;r.maxAlternatives=1;
-  let finalText='';
+  let finalText='',cancelled=false;
   r.onresult=event=>{
-   let interim='';
-   for(let i=event.resultIndex;i<event.results.length;i++){
-    const transcript=event.results[i][0].transcript;
-    if(event.results[i].isFinal)finalText+=' '+transcript;else interim+=' '+transcript;
+   // Browser recognition engines may replay previously-finalized results.
+   // Reconstruct the transcript from the full result list, then insert once on end.
+   const finalParts=[],interimParts=[];
+   for(let i=0;i<event.results.length;i++){
+    const transcript=(event.results[i][0]?.transcript||'').trim();
+    if(!transcript)continue;
+    (event.results[i].isFinal?finalParts:interimParts).push(transcript);
    }
-   status.textContent=interim.trim()?'Listening: '+interim.trim():'Review the transcript before submitting.';
-   if(finalText.trim())symptoms.value=(symptoms.value+' '+finalText.trim()).trim().slice(0,2000);
+   finalText=finalParts.join(' ');
+   status.textContent=interimParts.length?'Listening: '+interimParts.join(' '):
+     'Review the transcript before submitting.';
   };
   r.onerror=event=>{
+   cancelled=true;
    status.textContent=event.error==='not-allowed'?'Microphone permission denied. Type symptoms instead.':
     'Speech input unavailable. Type symptoms instead.';
    end();
   };
-  r.onend=()=>{if(finalText.trim())status.textContent='Transcript added. Review every word before submitting.';end()};
+  r.onend=()=>{
+   if(!cancelled&&finalText.trim()){
+    symptoms.value=(symptoms.value+' '+finalText.trim()).trim().slice(0,2000);
+    symptoms.dispatchEvent(new Event('input',{bubbles:true}));
+    status.textContent='Transcript added once. Review every word before submitting.';
+   }
+   end();
+  };
   r.start();mic.disabled=true;stop.disabled=false;status.textContent='Listening…';
  }catch{end();status.textContent='Unable to start microphone. Type instead.'}
 };
-stop.onclick=()=>{recognition?.abort();end();status.textContent='Microphone stopped.'};
+stop.onclick=()=>{if(recognition){recognition.onerror=null;recognition.onresult=null;recognition.onend=null;recognition.abort();}end();status.textContent='Microphone stopped without saving a partial transcript.'};
 read.disabled=!('speechSynthesis'in window)||!('SpeechSynthesisUtterance'in window);
 read.onclick=()=>{
  const answer=document.getElementById('answer').textContent.trim();
