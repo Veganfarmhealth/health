@@ -62,7 +62,14 @@ db.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT'){clearSession();e('sta
 async function init(){
  try{const u=await db.auth.getUser();if(u.error||!u.data.user){e('status').textContent='Sign in to see your queue. Redirecting to account login.';location.replace('account.html?next=queue-status.html');return;}
  if(subscription)return;uid=u.data.user.id;e('panel').hidden=false;
- subscription=db.channel('my-clinic-queue').on('postgres_changes',{event:'*',schema:'public',table:'clinic_queue_entries'},()=>{if(!document.hidden)refresh()}).subscribe(status=>{if(status==='SUBSCRIBED'&&uid)void refresh();});
+ subscription=db.channel('my-clinic-queue').on('postgres_changes',{event:'*',schema:'public',table:'clinic_queue_entries'},()=>{if(!document.hidden&&uid)refresh()}).subscribe(status=>{
+  if(!uid)return;
+  if(status==='SUBSCRIBED'){if(!document.hidden)void refresh();}
+  else if(status==='CHANNEL_ERROR'||status==='TIMED_OUT'||status==='CLOSED'){
+   e('status').textContent='Live updates interrupted. Your private queue can still be refreshed securely.';
+   if(!document.hidden)void refresh();
+  }
+ });
  await refresh();
  }catch(err){e('status').textContent=err.message;}
 }
