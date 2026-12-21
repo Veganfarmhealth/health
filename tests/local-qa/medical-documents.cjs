@@ -25,6 +25,7 @@ async function storage(path,method,token,body,mime='application/pdf'){
  const path=owner.id+'/'+a.data[0].id+'/'+randomUUID()+'.pdf';
  const fakePdf=Buffer.from('%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\n%%EOF\n','utf8');
  const uploaded=await storage('object/vfh-medical-private/'+path,'POST',owner.token,fakePdf);
+ if(!uploaded.ok){const errorText=(await uploaded.text()).slice(0,850);console.error('LOCAL STORAGE UPLOAD FAILURE',uploaded.status,errorText.replace(/[A-Za-z0-9_-]{45,}/g,'[REDACTED]'));}
  pass('signed-in animal owner uploads synthetic private PDF',uploaded.ok);
  const self=await storage('object/authenticated/vfh-medical-private/'+path,'GET',owner.token);
  pass('owner can download exact synthetic bytes',self.ok&&Buffer.from(await self.arrayBuffer()).equals(fakePdf));
