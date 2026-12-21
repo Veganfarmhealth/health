@@ -6,11 +6,11 @@ const db=createClient('https://fkktmbffvwyhgcbppwtv.supabase.co','sb_publishable
 const e=id=>document.getElementById(id);
 const n=(tag,value)=>{const el=document.createElement(tag);el.textContent=value;return el};
 const say=value=>e('status').textContent=value;
-let userId=null,epoch=0,ownerDocumentIds=new Set();
+let userId=null,epoch=0,caregiverRequest=0,ownerDocumentIds=new Set();
 const uuid=value=>/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value||'');
 const time=t=>new Date(t).toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short'});
 function clearToken(){e('inviteOutput').value='';e('invitationPanel').hidden=true}
-function hide(){++epoch;userId=null;ownerDocumentIds.clear();e('workspace').hidden=true;e('ownerGrants').replaceChildren();e('caregiverGrants').replaceChildren();e('ownerDocument').replaceChildren();e('inviteToken').value='';clearToken()}
+function hide(){++epoch;++caregiverRequest;userId=null;ownerDocumentIds.clear();e('workspace').hidden=true;e('ownerGrants').replaceChildren();e('caregiverGrants').replaceChildren();e('ownerDocument').replaceChildren();e('inviteToken').value='';clearToken()}
 async function session(){const r=await db.auth.getUser();if(r.error||!r.data.user||r.data.user.id!==userId)throw Error('Your authenticated session has changed. Please sign in again.');return r.data.user}
 function option(id,text){const opt=n('option',text);opt.value=id;return opt}
 async function loadOwner(){
@@ -49,11 +49,11 @@ async function loadOwner(){
  if(!grants.data?.length)e('ownerGrants').append(n('p','No caregiver invitations have been created for your documents.'));
 }
 async function loadCaregiver(){
- const gen=epoch;
+ const gen=epoch,sequence=++caregiverRequest;
  // Never retain a previous permission list while verifying the current session and grants.
  e('caregiverGrants').replaceChildren();
  await session();const r=await db.rpc('medical_caregiver_inbox');
- if(gen!==epoch)return;if(r.error)throw Error('Private caregiver attachments unavailable.');
+ if(gen!==epoch||sequence!==caregiverRequest)return;if(r.error)throw Error('Private caregiver attachments unavailable.');
  e('caregiverGrants').replaceChildren();
  for(const g of r.data||[]){
   const entry=n('article','');entry.className='record';
@@ -63,23 +63,35 @@ async function loadCaregiver(){
   const get=n('button','Download authorized attachment');get.type='button';
   get.onclick=async()=>{
    get.disabled=true;
-   const gen=epoch;
+   const gen=epoch,viewer=userId;
    try{
+    if(Date.parse(g.expires_at)<=Date.now())throw Error('Caregiver permission expired. Refresh to check access.');
     await session();
+    if(gen!==epoch||viewer!==userId)throw Error('Your authenticated session has changed. Please sign in again.');
     const permit=await db.rpc('medical_request_caregiver_attachment',{p_grant:g.grant_id});
-    if(gen!==epoch||!userId)throw Error('Your authenticated session has changed. Please sign in again.');
+    if(gen!==epoch||viewer!==userId)throw Error('Your authenticated session has changed. Please sign in again.');
     if(permit.error||!permit.data)throw Error('Owner authorization is no longer active.');
     const file=await db.storage.from('vfh-medical-private').download(permit.data);
     // In-flight downloads cannot be allowed to surface after an account switch.
-    if(gen!==epoch||!userId)throw Error('Your authenticated session has changed. Please sign in again.');
+    if(gen!==epoch||viewer!==userId)throw Error('Your authenticated session has changed. Please sign in again.');
     if(file.error||!file.data)throw Error('The authorized attachment is no longer accessible.');
     if(file.data.size>5242880)throw Error('File is larger than the supported download limit.');
+    // Data may have arrived after owner revocation, expiry or ownership transfer.
+    // Revalidate authorization against the server after receiving the bytes,
+    // before creating a browser-visible download. Server Storage RLS remains authoritative.
+    await session();
+    if(gen!==epoch||viewer!==userId||Date.parse(g.expires_at)<=Date.now())
+      throw Error('Your caregiver permission or authenticated session is no longer active.');
+    const stillAuthorized=await db.rpc('medical_request_caregiver_attachment',{p_grant:g.grant_id});
+    if(gen!==epoch||viewer!==userId)throw Error('Your authenticated session has changed. Please sign in again.');
+    if(stillAuthorized.error||stillAuthorized.data!==permit.data||Date.parse(g.expires_at)<=Date.now())
+      throw Error('Owner authorization is no longer active.');
     const url=URL.createObjectURL(file.data),link=document.createElement('a');
     link.href=url;link.download=(g.document_label||'medical-attachment').replace(/[^\p{L}\p{N} _.-]/gu,'').slice(0,70)||'medical-attachment';
     document.body.append(link);link.click();link.remove();
     setTimeout(()=>URL.revokeObjectURL(url),1000);
     say('Authorized attachment downloaded to your device. Keep it confidential.')
-   }catch(err){say(err.message)}finally{get.disabled=false}
+   }catch(err){if(gen===epoch&&viewer===userId)say(err.message)}finally{get.disabled=false}
   };
   const leave=n('button','Stop my access');leave.type='button';leave.className='secondary';
   leave.onclick=async()=>{

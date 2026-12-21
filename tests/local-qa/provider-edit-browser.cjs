@@ -47,13 +47,16 @@ async function pageFor(browser,who,viewport){
   const adminUI=await pageFor(browser,admin,{width:390,height:844});
   try{
    const page=adminUI.page;
+   // Other integrated suites intentionally seed additional providers in the same
+   // disposable database; select this exact fixture by its real server UUID.
+   const reviewRow=page.locator('#items article[data-provider-id="'+created.data+'"]');
    await page.locator('#panel').waitFor({state:'visible',timeout:30000});
-   await page.locator('#items article').first().waitFor({state:'visible',timeout:30000});
-   check('real admin session loads protected review workspace',await page.locator('#items article').count()===1);
-   check('provider name visible to authorized admin',(await page.locator('#items article').innerText()).includes(provider.p_name));
-   check('private reviewer notes available only inside admin workspace',(await page.locator('#items article textarea').inputValue()).includes('Synthetic independent local identity'));
+   await reviewRow.waitFor({state:'visible',timeout:30000});
+   check('real admin session loads protected review workspace',await reviewRow.count()===1);
+   check('provider name visible to authorized admin',(await reviewRow.innerText()).includes(provider.p_name));
+   check('private reviewer notes available only inside admin workspace',(await reviewRow.locator('textarea').inputValue()).includes('Synthetic independent local identity'));
    check('mobile layout fits 390px',await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
-   await page.getByRole('button',{name:'Edit profile'}).click();
+   await reviewRow.getByRole('button',{name:'Edit profile'}).click();
    check('existing profile fields prefilled in edit form',(await page.locator('#name').inputValue())===provider.p_name);
    await page.locator('#name').fill('Synthetic Rechecked Provider');
    check('save action prominently states re-verification',(await page.locator('#createSubmit').innerText()).includes('re-verification'));
@@ -62,16 +65,17 @@ async function pageFor(browser,who,viewport){
    await page.getByText('Profile updated and submitted for fresh independent verification.',{exact:false}).waitFor({timeout:30000});
    const hidden=await api('/rest/v1/healthcare_network_providers?select=id&id=eq.'+created.data,'GET',undefined,anon);
    check('real admin edit immediately removes public directory profile',hidden.ok&&hidden.data.length===0);
-   check('admin UI displays new profile awaiting independent approval',(await page.locator('#items article').innerText()).includes('Synthetic Rechecked Provider')&&(await page.locator('#items article').innerText()).includes('Not approved'));
-   await page.locator('#items article textarea').fill('Synthetic second independently reviewed identity and affiliation');
+   await reviewRow.getByText('Synthetic Rechecked Provider',{exact:false}).first().waitFor({timeout:30000});
+   check('admin UI displays new profile awaiting independent approval',(await reviewRow.innerText()).includes('Synthetic Rechecked Provider')&&(await reviewRow.innerText()).includes('Not approved'));
+   await reviewRow.locator('textarea').fill('Synthetic second independently reviewed identity and affiliation');
    page.once('dialog',dialog=>dialog.accept());
-   await page.getByRole('button',{name:'Approve after independent verification'}).click();
+   await reviewRow.getByRole('button',{name:'Approve after independent verification'}).click();
    await page.getByText('Review decision recorded.').waitFor({timeout:30000});
    const reverified=await api('/rest/v1/healthcare_network_providers?select=id,name&id=eq.'+created.data,'GET',undefined,anon);
    check('fresh independent reapproval restores updated public listing',reverified.ok&&reverified.data[0].name==='Synthetic Rechecked Provider');
-   await page.getByRole('button',{name:'Verification history'}).click();
-   await page.getByText('profile updated',{exact:false}).first().waitFor({timeout:30000});
-   check('real admin browser can inspect historical verification events',(await page.locator('#items article').innerText()).includes('review approved')&&(await page.locator('#items article').innerText()).includes('profile updated'));
+   await reviewRow.getByRole('button',{name:'Verification history'}).click();
+   await reviewRow.getByText('profile updated',{exact:false}).first().waitFor({timeout:30000});
+   check('real admin browser can inspect historical verification events',(await reviewRow.innerText()).includes('review approved')&&(await reviewRow.innerText()).includes('profile updated'));
    const axe=await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa','wcag21a','wcag21aa']).analyze();
    console.log('PROVIDER ADMIN AXE '+JSON.stringify(axe.violations.map(v=>({id:v.id,impact:v.impact}))));
    check('provider editing has no serious or critical accessibility violations',!axe.violations.some(v=>v.impact==='serious'||v.impact==='critical'));

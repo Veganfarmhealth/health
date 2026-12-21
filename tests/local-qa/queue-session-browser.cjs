@@ -51,7 +51,7 @@ async function pageFor(browser,who,filename,viewport){
   assert.ok(r.ok,JSON.stringify(r));const q=await rpc('register_clinic_queue',{p_clinic_id:id,p_walkin_id:r.data,p_appointment_id:null},staff.token);
   assert.ok(q.ok,JSON.stringify(q));return q.data;
  }
- const firstWalkin=await walkin(a.id,'Synthetic A 1');await walkin(a.id,'Synthetic A 2');await walkin(b.id,'Synthetic B 1');
+ const firstWalkin=await walkin(a.id,'Synthetic A 1');await walkin(a.id,'Synthetic A 2');const bWalkin=await walkin(b.id,'Synthetic B 1');
  assert.ok(/^vfh-queue:v1:[0-9a-f]{48}$/.test(firstWalkin.receipt),'genuine private receipt fixture');
  const browser=await chromium.launch();
  try{
@@ -81,12 +81,31 @@ async function pageFor(browser,who,filename,viewport){
    await page.locator('#refresh').click();
    await page.waitForFunction(()=>document.querySelectorAll('#items article').length===1);
    pass('staff reconnect recovers only currently selected clinic',await page.locator('#items article').count()===1&&await page.locator('#clinic').inputValue()===b.id);
-   const revoked=await api('/rest/v1/vetnow_staff?clinic_id=eq.'+b.id+'&user_id=eq.'+staff.id,'DELETE',undefined,service);
-   assert.ok(revoked.ok);
-   await page.locator('#refresh').click();
-   await page.getByText('Clinic queue permission revoked.',{exact:false}).waitFor({timeout:30000});
-   pass('revoked clinic access empties queue records immediately',await page.locator('#items article').count()===0);
-   pass('revoked clinic access clears stale receipt/input',await page.locator('#issued').innerText()===''&&(await page.locator('#reference').inputValue())==='');
+   // Two independent authenticated browser contexts must agree on one
+   // authorized clinic queue; revocation is enforced across both clients.
+   const peer=await pageFor(browser,staff,'professional-queue.html',{width:1280,height:800});
+   try{
+    await peer.page.locator('#panel').waitFor({state:'visible',timeout:30000});
+    await peer.page.locator('#clinic').selectOption(b.id);
+    await peer.page.waitForFunction(()=>document.querySelectorAll('#items article').length===1);
+    pass('two concurrent signed-in staff browser contexts are clinic isolated',await peer.page.locator('#items article').count()===1);
+    const transition=await rpc('transition_clinic_queue',{p_queue_id:bWalkin.queue_id,p_next_status:'called',p_version:0},staff.token);
+    assert.ok(transition.ok&&transition.data===1,'authorized shared queue transition');
+    await page.locator('#refresh').click();
+    await peer.page.locator('#refresh').click();
+    await page.getByText('Token 1 · called',{exact:false}).waitFor({timeout:30000});
+    await peer.page.getByText('Token 1 · called',{exact:false}).waitFor({timeout:30000});
+    pass('concurrent clients observe same server-audited queue stage',(await page.locator('#items article').count())===1&&(await peer.page.locator('#items article').count())===1);
+    const revoked=await api('/rest/v1/vetnow_staff?clinic_id=eq.'+b.id+'&user_id=eq.'+staff.id,'DELETE',undefined,service);
+    assert.ok(revoked.ok);
+    await page.locator('#refresh').click();
+    await page.getByText('Clinic queue permission revoked.',{exact:false}).waitFor({timeout:30000});
+    pass('revoked clinic access empties queue records immediately',await page.locator('#items article').count()===0);
+    pass('revoked clinic access clears stale receipt/input',await page.locator('#issued').innerText()===''&&(await page.locator('#reference').inputValue())==='');
+    await peer.page.locator('#refresh').click();
+    await peer.page.getByText('Clinic queue permission revoked.',{exact:false}).waitFor({timeout:30000});
+    pass('revoked clinic assignment blocks other concurrent browser too',await peer.page.locator('#items article').count()===0);
+   }finally{await peer.context.close()}
    // Restore permission, then revoke a different clinic while its queue is visible.
    // This guards against stale Realtime/polling callbacks after permission changes.
    const reinstated=await api('/rest/v1/vetnow_staff','POST',

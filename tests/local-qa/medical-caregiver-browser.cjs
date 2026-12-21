@@ -92,9 +92,28 @@ async function pageFor(browser,who,viewport){
    console.log('CAREGIVER ACCEPTED AXE '+JSON.stringify(axe.violations.map(v=>({id:v.id,impact:v.impact}))));
    pass('accepted caregiver screen has no serious or critical axe violations',!axe.violations.some(v=>['serious','critical'].includes(v.impact)));
    pass('caregiver screen fits 390px mobile viewport',await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
-   // Owner revokes access while this independent caregiver browser remains open.
-   const ownerRevocation=await api('/rest/v1/rpc/medical_revoke_caregiver','POST',{p_grant:(await api('/rest/v1/medical_caregiver_grants?select=id&document_id=eq.'+d.data[0].id,'GET',undefined,owner.token)).data?.[0]?.id},owner.token);
+   // A previously authorized Storage HTTP response is deliberately held until
+   // the real owner has revoked consent. Browser must not surface the old bytes.
+   let downloadsAfterConsent=0;
+   page.on('download',()=>{downloadsAfterConsent++});
+   let releaseStorage,signalStorage;
+   const storageGate=new Promise(resolve=>{releaseStorage=resolve});
+   const storageStarted=new Promise(resolve=>{signalStorage=resolve});
+   const storageRoute='**/storage/v1/object/authenticated/vfh-medical-private/**';
+   await page.route(storageRoute,async route=>{
+    const response=await route.fetch();signalStorage();await storageGate;
+    await route.fulfill({response});
+   });
+   await page.getByRole('button',{name:'Download authorized attachment'}).click();
+   await storageStarted;
+   const ownerGrants=await api('/rest/v1/medical_caregiver_grants?select=id&document_id=eq.'+d.data[0].id+'&revoked_at=is.null','GET',undefined,owner.token);
+   assert.ok(ownerGrants.ok&&ownerGrants.data.length===1,'one active synthetic consent');
+   const ownerRevocation=await api('/rest/v1/rpc/medical_revoke_caregiver','POST',{p_grant:ownerGrants.data[0].id},owner.token);
    assert.ok(ownerRevocation.ok&&ownerRevocation.data===true,'synthetic owner revocation succeeded');
+   releaseStorage();
+   await page.getByText('Owner authorization is no longer active.',{exact:false}).waitFor({timeout:30000});
+   pass('delayed successful Storage response cannot trigger download after owner revocation',downloadsAfterConsent===0);
+   await page.unroute(storageRoute);
    await page.locator('#refreshCaregiver').click();
    await page.getByText('No currently authorized caregiver attachments.',{exact:false}).waitFor({timeout:30000});
    pass('owner revocation removes private caregiver card on active browser',await page.locator('#caregiverGrants article').count()===0);
@@ -107,12 +126,71 @@ async function pageFor(browser,who,viewport){
    await page.locator('#acceptButton').click();
    await page.getByText('Read-only caregiver access accepted for one owner-selected attachment.',{exact:false}).waitFor({timeout:30000});
    pass('revoked caregiver needs entirely new explicit invitation to regain access',await page.locator('#caregiverGrants article').count()===1);
+   // Expiry is advanced only in disposable local Supabase, during a previously
+   // permitted download. A finished response must still be denied at release.
+   let releaseExpired,signalExpired;
+   const expiryGate=new Promise(resolve=>{releaseExpired=resolve});
+   const expiryStarted=new Promise(resolve=>{signalExpired=resolve});
+   await page.route(storageRoute,async route=>{
+    const response=await route.fetch();signalExpired();await expiryGate;
+    await route.fulfill({response});
+   });
+   await page.getByRole('button',{name:'Download authorized attachment'}).click();
+   await expiryStarted;
+   const activeGrant=await api('/rest/v1/medical_caregiver_grants?select=id&document_id=eq.'+d.data[0].id+'&revoked_at=is.null','GET',undefined,owner.token);
+   assert.ok(activeGrant.ok&&activeGrant.data.length===1,'active synthetic grant for expiry');
+   const expired=await api('/rest/v1/medical_caregiver_grants?id=eq.'+activeGrant.data[0].id,'PATCH',{
+    created_at:new Date(Date.now()-3*3600000).toISOString(),
+    expires_at:new Date(Date.now()-3600000).toISOString()
+   },service);
+   assert.ok(expired.ok,'disposable service-role consent expiry');
+   releaseExpired();
+   await page.getByText('Owner authorization is no longer active.',{exact:false}).waitFor({timeout:30000});
+   pass('delayed Storage response cannot trigger download after permission expiry',downloadsAfterConsent===0);
+   await page.unroute(storageRoute);
+   await page.locator('#refreshCaregiver').click();
+   await page.getByText('No currently authorized caregiver attachments.',{exact:false}).waitFor({timeout:30000});
+   pass('expired caregiver grant disappears from active browser',await page.locator('#caregiverGrants article').count()===0);
+   // A new, explicitly consented grant is required before voluntary withdrawal.
+   const leaveInvitation=await api('/rest/v1/rpc/medical_invite_caregiver','POST',{p_document:d.data[0].id,p_hours:12,p_confirm:true},owner.token);
+   assert.ok(leaveInvitation.ok,'owner issued fresh consent after expiration');
+   await page.locator('#inviteToken').fill(leaveInvitation.data);
+   await page.locator('#acceptConsent').check();
+   await page.locator('#acceptButton').click();
+   await page.getByText('Read-only caregiver access accepted for one owner-selected attachment.',{exact:false}).waitFor({timeout:30000});
    page.once('dialog',d=>d.accept());
    await page.getByRole('button',{name:'Stop my access'}).click();
    await page.getByText('You no longer have caregiver access to that attachment.').waitFor({timeout:30000});
    pass('caregiver can revoke their own access in browser',await page.locator('#caregiverGrants article').count()===0);
    const forbidden=await fetch(base+'/storage/v1/object/authenticated/vfh-medical-private/'+path,{headers:{apikey:anon,Authorization:'Bearer '+caregiver.token}});
    pass('after caregiver withdrawal direct Storage file read denied',!forbidden.ok);
+   // A genuine auth signout racing with a completed Storage response cannot
+   // emit a browser download from the earlier account.
+   const finalInvite=await api('/rest/v1/rpc/medical_invite_caregiver','POST',{p_document:d.data[0].id,p_hours:12,p_confirm:true},owner.token);
+   assert.ok(finalInvite.ok,'new synthetic invitation for session-change acceptance');
+   await page.locator('#inviteToken').fill(finalInvite.data);
+   await page.locator('#acceptConsent').check();
+   await page.locator('#acceptButton').click();
+   await page.getByText('Read-only caregiver access accepted for one owner-selected attachment.',{exact:false}).waitFor({timeout:30000});
+   let releaseLogout,signalLogout;
+   const logoutGate=new Promise(resolve=>{releaseLogout=resolve});
+   const logoutStarted=new Promise(resolve=>{signalLogout=resolve});
+   await page.route(storageRoute,async route=>{
+    const response=await route.fetch();signalLogout();await logoutGate;
+    await route.fulfill({response});
+   });
+   await page.getByRole('button',{name:'Download authorized attachment'}).click();
+   await logoutStarted;
+   await page.evaluate(async({base,anon})=>{
+    const {createClient}=await import('https://esm.sh/@supabase/supabase-js@2.49.4');
+    const client=createClient(base,anon);
+    const result=await client.auth.signOut();if(result.error)throw result.error;
+   },{base,anon});
+   await page.locator('#workspace').waitFor({state:'hidden',timeout:30000});
+   releaseLogout();
+   await page.waitForTimeout(350);
+   pass('signed-out caregiver cannot surface an in-flight medical download',downloadsAfterConsent===0&&await page.locator('#workspace').isHidden());
+   await page.unroute(storageRoute);
   }finally{await care.context.close()}
   const stranger=await pageFor(browser,other,{width:1440,height:900});
   try{
