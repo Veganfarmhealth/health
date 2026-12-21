@@ -37,7 +37,7 @@ mic.onclick=()=>{
  }catch{end();status.textContent='Unable to start microphone. Type instead.'}
 };
 stop.onclick=()=>{recognition?.abort();end();status.textContent='Microphone stopped.'};
-read.disabled=!('speechSynthesis'in window)&&!('SpeechSynthesisUtterance'in window);
+read.disabled=!('speechSynthesis'in window)||!('SpeechSynthesisUtterance'in window);
 read.onclick=()=>{
  const answer=document.getElementById('answer').textContent.trim();
  const bubbles=document.querySelectorAll('#guidedLog .guided-bubble.assistant');
