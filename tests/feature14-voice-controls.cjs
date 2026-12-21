@@ -7,8 +7,8 @@ let n=0;const pass=(s,v)=>{assert.ok(v,s);n++;console.log('PASS Feature14 voice 
  await p.addInitScript(()=>{window.__voice={spoken:[],paused:false,resumed:false,cancelled:0,recognition:null};
  class Utterance{constructor(text){this.text=text;this.rate=1;this.lang='';window.__voice.last=this}}
  class Recognition{start(){window.__voice.recognition=this}abort(){window.__voice.aborted=true}}
- window.SpeechSynthesisUtterance=Utterance;window.SpeechRecognition=Recognition;
- window.speechSynthesis={speaking:false,paused:false,speak(u){window.__voice.spoken.push({text:u.text,rate:u.rate,lang:u.lang});this.speaking=true;this.paused=false},pause(){this.paused=true;window.__voice.paused=true},resume(){this.paused=false;window.__voice.resumed=true},cancel(){this.speaking=false;this.paused=false;window.__voice.cancelled++}};
+ Object.defineProperty(window,'SpeechSynthesisUtterance',{configurable:true,value:Utterance});window.SpeechRecognition=Recognition;
+ Object.defineProperty(window,'speechSynthesis',{configurable:true,value:{speaking:false,paused:false,speak(u){window.__voice.spoken.push({text:u.text,rate:u.rate,lang:u.lang});this.speaking=true;this.paused=false},pause(){this.paused=true;window.__voice.paused=true},resume(){this.paused=false;window.__voice.resumed=true},cancel(){this.speaking=false;this.paused=false;window.__voice.cancelled++}}});
  });
  await p.route('**/health-guide.html',async route=>{const response=await route.fetch();const html=(await response.text()).replace(/<script\b[^>]*type="module"[^>]*>[\s\S]*?<\/script>/gi,'').replace(/<html\b([^>]*)>/i,'<html$1 class="customer-ready">');await route.fulfill({response,body:html,contentType:'text/html'})});
  await p.goto('http://127.0.0.1:4173/health-guide.html');await p.locator('#voiceStart').waitFor();
