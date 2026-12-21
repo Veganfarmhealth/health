@@ -42,6 +42,10 @@ async function api(path,body,serviceRole=false){
     await page.waitForFunction(()=>document.documentElement.classList.contains('customer-ready')&&document.getElementById('submit')?.disabled===false,null,{timeout:35000});
     pass('authenticated intake available '+viewport.width,await page.locator('#guidedStart').isVisible());
     pass('voice controls present '+viewport.width,await page.locator('#voiceStart').isVisible()&&await page.locator('#voiceLanguage').isVisible());
+    pass('adjustable voice speed controls '+viewport.width,await page.locator('#voiceSpeed option').count()===6&&await page.locator('#voiceSpeed').inputValue()==='1');
+    pass('pause and stop playback controls '+viewport.width,await page.locator('#voicePause').isVisible()&&await page.locator('#voiceSilence').isVisible());
+    await page.locator('#voiceLanguage').selectOption('hinglish');
+    pass('Hinglish speech input selection '+viewport.width,await page.locator('#voiceLanguage').inputValue()==='hinglish');
     await page.locator('#symptoms').fill('Cat vomiting and diarrhea');
     await page.locator('#guidedLanguage').selectOption('en');
     await page.locator('#guidedStart').click();
