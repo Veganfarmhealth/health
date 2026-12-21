@@ -69,7 +69,7 @@ const rpc=(name,payload,token)=>api('/rest/v1/rpc/'+name,'POST',payload,token);
  const again=await rpc('grant_medical_document',args,owner.token);
  pass('explicit renewal permitted without new public exposure',again.ok&&again.data===grantId);
  pass('renewed veterinarian access works',(await download(vet)).ok);
- const expiry=await api('/rest/v1/medical_document_grants?id=eq.'+grantId,'PATCH',{expires_at:new Date(Date.now()-60000).toISOString()},service);
+ const expiry=await api('/rest/v1/medical_document_grants?id=eq.'+grantId,'PATCH',{granted_at:new Date(Date.now()-3*3600000).toISOString(),expires_at:new Date(Date.now()-2*3600000).toISOString()},service);
  assert.ok(expiry.ok);
  pass('expired access automatically denied by live policy',!(await download(vet)).ok);
  pass('expired mediated request denied',!(await rpc('request_shared_medical_document',{p_grant_id:grantId},vet.token)).ok);
