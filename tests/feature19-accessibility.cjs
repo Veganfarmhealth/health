@@ -12,7 +12,7 @@ const pages=['index.html','account.html','doctor.html','appointment.html','booki
    const response=await page.goto(base+'/'+path,{waitUntil:'domcontentloaded'});assert.ok(response?.ok(),path+' loads');
    const findings=await page.evaluate(()=>{
     const visible=e=>!!(e.getClientRects().length)&&getComputedStyle(e).visibility!=='hidden';
-    const name=e=>((e.getAttribute('aria-label')||e.getAttribute('title')||e.innerText||e.value||'').trim());
+    const name=e=>((e.getAttribute('aria-label')||e.getAttribute('title')||e.textContent||e.value||'').trim());
     const images=[...document.images].filter(e=>!e.hasAttribute('alt'));
     const controls=[...document.querySelectorAll('button,a[href],input:not([type=hidden]),select,textarea,[role=button]')].filter(visible);
     const unnamed=controls.filter(e=>{
