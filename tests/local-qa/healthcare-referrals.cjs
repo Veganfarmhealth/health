@@ -36,6 +36,12 @@ const verifiedClinic=(name)=>({name,doctor_details:'Synthetic',address:'Lab lane
  const consent=await rpc('authorize_animal_clinical_care',{p_animal:animalId,p_clinic:source.id,p_hours:2},owner.token);
  assert.ok(consent.ok,JSON.stringify(consent));
  check('unapproved duration rejected',!(await rpc('network_request_referral',{...args,p_hours:120},owner.token)).ok);
+ check('unlinked network provider cannot create referral',!(await rpc('network_request_referral',args,owner.token)).ok);
+ check('unrelated customer cannot approve provider-clinic link',!(await rpc('network_review_clinic_link',{p_provider:provider.data,p_clinic:dest.id,p_approve:true,p_evidence:'Independent synthetic review only'},outsider.token)).ok);
+ check('admin cannot link without evidence',!(await rpc('network_review_clinic_link',{p_provider:provider.data,p_clinic:dest.id,p_approve:true,p_evidence:'short'},admin.token)).ok);
+ const link=await rpc('network_review_clinic_link',{p_provider:provider.data,p_clinic:dest.id,p_approve:true,p_evidence:'Independent synthetic QA relationship reviewed'},admin.token);
+ check('administrator can independently verify clinic relationship',link.ok&&link.data===true);
+ check('foreign destination clinic does not inherit provider affiliation',!(await rpc('network_request_referral',{...args,p_destination_clinic:foreign.id},owner.token)).ok);
  const requested=await rpc('network_request_referral',args,owner.token);
  check('explicit owner can request limited referral',requested.ok&&typeof requested.data==='string');
  const id=requested.data;
@@ -55,5 +61,14 @@ const verifiedClinic=(name)=>({name,doctor_details:'Synthetic',address:'Lab lane
  check('revocation hides referral from source',(await visible(sourceVet.token)).data.length===0);
  check('revocation blocks further clinical decision',!(await rpc('network_decide_referral',{p_referral:id,p_accept:false},destVet.token)).ok);
  check('owner retains visible cancellation record',(await visible(owner.token)).data[0].status==='cancelled');
+ const second=await rpc('network_request_referral',args,owner.token);
+ check('owner can create fresh consent-bound referral',second.ok&&!!second.data);
+ check('destination can initially see second referral',(await api('/rest/v1/healthcare_network_referrals?select=id&id=eq.'+second.data,'GET',undefined,destVet.token)).data.length===1);
+ const unlink=await rpc('network_review_clinic_link',{p_provider:provider.data,p_clinic:dest.id,p_approve:false,p_evidence:'Independent synthetic QA relationship revoked'},admin.token);
+ check('administrator can revoke affiliation',unlink.ok&&unlink.data===true);
+ check('linked destination immediately loses referral access',(await api('/rest/v1/healthcare_network_referrals?select=id&id=eq.'+second.data,'GET',undefined,destVet.token)).data.length===0);
+ check('link revocation blocks acceptance',!(await rpc('network_decide_referral',{p_referral:second.data,p_accept:true},destVet.token)).ok);
+ check('link revocation blocks new requests',!(await rpc('network_request_referral',args,owner.token)).ok);
+ check('owner retains private record after affiliation revoked',(await api('/rest/v1/healthcare_network_referrals?select=id&id=eq.'+second.data,'GET',undefined,owner.token)).data.length===1);
  console.log('FEATURE17 REFERRAL AUTH TOTAL '+checks+' PASSED; local synthetic fixtures only; no clinical payload exposed');
 })().catch(e=>{console.error('FAIL referral '+String(e.stack||e));process.exitCode=1});
