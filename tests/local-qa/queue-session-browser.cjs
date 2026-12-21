@@ -51,7 +51,8 @@ async function pageFor(browser,who,filename,viewport){
   assert.ok(r.ok,JSON.stringify(r));const q=await rpc('register_clinic_queue',{p_clinic_id:id,p_walkin_id:r.data,p_appointment_id:null},staff.token);
   assert.ok(q.ok,JSON.stringify(q));return q.data;
  }
- await walkin(a.id,'Synthetic A 1');await walkin(a.id,'Synthetic A 2');await walkin(b.id,'Synthetic B 1');
+ const firstWalkin=await walkin(a.id,'Synthetic A 1');await walkin(a.id,'Synthetic A 2');await walkin(b.id,'Synthetic B 1');
+ assert.ok(/^vfh-queue:v1:[0-9a-f]{48}$/.test(firstWalkin.receipt),'genuine private receipt fixture');
  const browser=await chromium.launch();
  try{
   const pro=await pageFor(browser,staff,'professional-queue.html',{width:390,height:844});
@@ -116,6 +117,26 @@ async function pageFor(browser,who,filename,viewport){
    await page.locator('#refresh').click();
    await page.getByText('No checked-in appointments in a clinic queue yet.',{exact:false}).waitFor({timeout:30000});
    pass('customer refresh clears previously displayed private receipt status',(await page.locator('#receiptStatus').innerText())==='');
+   // Hold a genuine successful backend lookup until AFTER a subsequent authorized
+   // refresh. The late reply must never restore an outdated private receipt status.
+   let releaseLookup,lookupStarted;
+   const lookupGate=new Promise(resolve=>{releaseLookup=resolve});
+   const started=new Promise(resolve=>{lookupStarted=resolve});
+   await page.route('**/rest/v1/rpc/lookup_clinic_queue_receipt',async route=>{
+    const response=await route.fetch();
+    lookupStarted();
+    await lookupGate;
+    await route.fulfill({response});
+   });
+   await page.locator('#receipt').fill(firstWalkin.receipt);
+   await page.locator('#lookup').click();
+   await started;
+   await page.locator('#refresh').click();
+   await page.getByText('Private queue status refreshed.',{exact:false}).waitFor({timeout:30000});
+   releaseLookup();
+   await page.waitForFunction(()=>document.querySelector('#lookup').disabled===false,{timeout:30000});
+   pass('delayed genuine receipt response cannot reappear after newer refresh',(await page.locator('#receiptStatus').innerText())==='');
+   await page.unroute('**/rest/v1/rpc/lookup_clinic_queue_receipt');
    await own.context.setOffline(true);
    await page.locator('#refresh').click();
    await page.getByText('Unable to verify login while offline.',{exact:false}).waitFor({timeout:30000});
