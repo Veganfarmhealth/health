@@ -97,3 +97,4 @@ jobs:
           node tests/feature14-voice-controls.cjs
           node tests/feature14-adapter-contract.cjs
           node --experimental-strip-types tests/feature14-adapter-behavior.cjs
+          node --experimental-strip-types tests/feature14-cloudflare-adapter.cjs
