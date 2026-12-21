@@ -16,6 +16,8 @@ async function request(path,method="GET",body,token=anon){
  let s=await request("/auth/v1/token?grant_type=password","POST",{email,password});
  assert.ok(s.ok&&s.data?.access_token,"Real local JWT issued");
  const token=s.data.access_token,customerId=u.data.id;
+ const verification=await request("/auth/v1/user","GET",undefined,token);
+ assert.ok(verification.ok&&verification.data?.id===customerId,"Supabase Auth verified genuine synthetic JWT");
  const b=await chromium.launch({headless:true});
  try{
   for(const viewport of [{width:390,height:844},{width:768,height:1024},{width:1440,height:900}]){
@@ -42,14 +44,14 @@ async function request(path,method="GET",body,token=anon){
       const r=await c.auth.setSession({access_token:token,refresh_token:refresh});if(r.error)throw r.error;
    },{token,refresh:s.data.refresh_token,anon});
    await page.reload({waitUntil:"domcontentloaded"});
-   await page.waitForTimeout(1500);
+   await page.locator("#account").waitFor({state:"visible",timeout:35000});
    const accountText=await page.locator("body").innerText();
    assert.ok(accountText.includes("My appointments")&&accountText.includes("Animal Health IDs"),"Customer account combines privacy, appointments and IDs");
    await page.goto(origin+"/pro.html",{waitUntil:"domcontentloaded"});
-   await page.waitForTimeout(1500);
+   await page.locator("#denied").waitFor({state:"visible",timeout:35000});
    assert.equal(await page.locator("#portal").isVisible(),false,"Customer cannot access professional portal");
    await page.goto(origin+"/health-guide.html",{waitUntil:"domcontentloaded"});
-   await page.waitForTimeout(1000);
+   await page.waitForFunction(()=>document.documentElement.classList.contains("customer-ready")&&document.getElementById("submit")?.disabled===false,null,{timeout:35000});
    assert.ok(await page.locator("#guidedStart").isVisible(),"Authenticated customer has multilingual guided intake");
    assert.ok(await page.locator("#voiceStart").count(),"Voice input control remains available");
    const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+2);
