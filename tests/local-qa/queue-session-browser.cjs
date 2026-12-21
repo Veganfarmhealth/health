@@ -71,6 +71,15 @@ async function pageFor(browser,who,filename,viewport){
    pass('staff mobile page fits 390px',await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
    const axe=await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa','wcag21a','wcag21aa']).analyze();
    pass('staff screen has no serious/critical axe violations',!axe.violations.some(v=>v.impact==='serious'||v.impact==='critical'));
+   // Genuine browser network outage and recovery: no cached cross-clinic queue may survive.
+   await pro.context.setOffline(true);
+   await page.locator('#refresh').click();
+   await page.getByText('Unable to load clinic queue.',{exact:false}).waitFor({timeout:30000});
+   pass('staff network failure clears queue records',await page.locator('#items article').count()===0);
+   await pro.context.setOffline(false);
+   await page.locator('#refresh').click();
+   await page.waitForFunction(()=>document.querySelectorAll('#items article').length===1);
+   pass('staff reconnect recovers only currently selected clinic',await page.locator('#items article').count()===1&&await page.locator('#clinic').inputValue()===b.id);
    const revoked=await api('/rest/v1/vetnow_staff?clinic_id=eq.'+b.id+'&user_id=eq.'+staff.id,'DELETE',undefined,service);
    assert.ok(revoked.ok);
    await page.locator('#refresh').click();
