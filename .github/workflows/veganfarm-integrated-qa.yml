@@ -35,7 +35,7 @@ jobs:
           set -euo pipefail
           export PGPASSWORD=postgres
           psql -h 127.0.0.1 -p 54322 -U postgres -d postgres -v ON_ERROR_STOP=1 -f tests/local-qa/application-schema.sql >/tmp/veganfarm-integration-base.log
-          for file in 20261220130000_reception_checkin_stage1.sql 20261220143000_reception_qr_stage1b.sql 20261220144500_animal_health_id_stage1a.sql 20261221160000_ai_rate_windows.sql 20261221170000_reception_walkins.sql; do
+          for file in 20261220130000_reception_checkin_stage1.sql 20261220143000_reception_qr_stage1b.sql 20261220144500_animal_health_id_stage1a.sql 20261221160000_ai_rate_windows.sql 20261221170000_reception_walkins.sql 20261221180000_ownerless_rescue_identity.sql; do
             psql -h 127.0.0.1 -p 54322 -U postgres -d postgres -v ON_ERROR_STOP=1 -f "/tmp/veganfarm-integration-migrations/$file" >/dev/null
             echo "Applied combined isolated migration: $file"
           done
@@ -67,6 +67,7 @@ jobs:
           node tests/local-qa/reception-qr.cjs
           node tests/local-qa/reception-qr-browser.cjs
           node tests/local-qa/animal-health-id.cjs
+          node tests/local-qa/ownerless-rescue-id.cjs
           node tests/local-qa/animal-health-id-browser.cjs
       - name: Clean up disposable local services
         if: always()
