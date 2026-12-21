@@ -42,7 +42,7 @@ async function storage(path,method,token,body,mime='application/pdf'){
   ].join('\n').replaceAll('__OWNER__',owner.id).replaceAll('__ANIMAL__',a.data[0].id).replaceAll('__PATH__',path);
   try{
    const output=execFileSync('psql',['-h','127.0.0.1','-p','54322','-U','postgres','-d','postgres','-At','-c',query],{env:{...process.env,PGPASSWORD:'postgres'},encoding:'utf8'});
-   console.error('LOCAL STORAGE OWNER PREDICATES '+output.split('\n').filter(x=>x==='t'||x==='f').join(','));
+   console.error('LOCAL STORAGE OWNER PREDICATES '+output.split('\n').filter(x=>x==='true'||x==='false'||x==='t'||x==='f').join(','));
   }catch(error){console.error('LOCAL RLS DIAGNOSTIC ERROR '+String(error.message).slice(0,100));}
  }
 
