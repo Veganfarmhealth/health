@@ -11,7 +11,7 @@ returns boolean language sql stable security definer set search_path='' as $$
      where a.id::text=(storage.foldername(p_path))[2]
        and a.user_id=(select auth.uid())
    )
-   and p_path ~ '^[a-f0-9-]{36}/[a-f0-9-]{36}/[a-f0-9-]{36}\\.(pdf|jpg|png)$'
+   and p_path ~ '^[a-f0-9-]{36}/[a-f0-9-]{36}/[a-f0-9-]{36}\.(pdf|jpg|png)$'
 $$;
 revoke all on function public.vfh_medical_object_owned(text) from public,anon;
 grant execute on function public.vfh_medical_object_owned(text) to authenticated;
