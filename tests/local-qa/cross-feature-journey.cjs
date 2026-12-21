@@ -26,7 +26,7 @@ async function request(path,method="GET",body,token=anon){
    await context.route("https://fkktmbffvwyhgcbppwtv.supabase.co/**",route=>{productionCalls++;return route.abort()});
    await context.route("**/*",async route=>{
      const url=new URL(route.request().url());
-     if(url.origin!==origin||!(/\\.html$/.test(url.pathname)||/\\.js$/.test(url.pathname)))return route.continue();
+     if(url.origin!==origin||!(/\.html$/.test(url.pathname)||/\.js$/.test(url.pathname)))return route.continue();
      const response=await route.fetch();
      const body=(await response.text()).replaceAll("https://fkktmbffvwyhgcbppwtv.supabase.co",api)
        .replace(/sb_publishable_[A-Za-z0-9_-]+/g,anon);
