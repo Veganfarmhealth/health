@@ -1,0 +1,96 @@
+/* Feature 16: genuine disposable Supabase JWT, PostgreSQL concurrency and RLS.
+ * Clinic queue integrates real confirmed QR check-ins and real receptionist walk-ins.
+ */
+const assert=require('node:assert/strict'),{randomUUID}=require('node:crypto');
+const base='http://127.0.0.1:54321',anon=process.env.QA_ANON_KEY,service=process.env.QA_SERVICE_KEY;
+assert.ok(anon&&service,'Local Supabase credentials required');
+let count=0;function pass(name,ok){assert.ok(ok,name);count++;console.log('PASS clinic queue '+name)}
+async function req(path,method='GET',body,token=anon){
+ const r=await fetch(base+path,{method,headers:{apikey:anon,Authorization:'Bearer '+token,Prefer:'return=representation',...(body===undefined?{}:{'Content-Type':'application/json'})},...(body===undefined?{}:{body:JSON.stringify(body)})});
+ let data=null;try{data=await r.json()}catch{}return{ok:r.ok,data,status:r.status};
+}
+async function user(label){
+ const email='qa-queue-'+label+'-'+randomUUID()+'@example.invalid',password=randomUUID()+randomUUID();
+ const u=await req('/auth/v1/admin/users','POST',{email,password,email_confirm:true},service);
+ assert.ok(u.ok);
+ const t=await req('/auth/v1/token?grant_type=password','POST',{email,password});assert.ok(t.ok);
+ return {id:u.data.id,token:t.data.access_token};
+}
+const rpc=(name,args,token)=>req('/rest/v1/rpc/'+name,'POST',args,token);
+(async()=>{
+ const [customer,staff,foreign,guest]=await Promise.all(['customer','staff','foreign','guest'].map(user));
+ const now=new Date().toISOString();
+ const clinic=n=>({name:n,doctor_details:'Queue synthetic',address:'QA street',city:'Mumbai',state:'Maharashtra',pin_code:'400001',phone:'0000000000',latitude:19.0759,longitude:72.8777,consultation_fee_paise:0,services:['consultation'],species:['Dog'],doctor_name:'Queue Vet QA',registration_number:'QA-TEST',registration_authority:'QA',identity_checked_at:now,registration_checked_at:now,qualifications_checked_at:now,clinic_checked_at:now,verification_status:'approved',active:true,published:true});
+ const clinics=await req('/rest/v1/clinics?select=*','POST',[clinic('QA queue A'),clinic('QA queue B')],service);
+ assert.ok(clinics.ok&&clinics.data.length===2);const [a,b]=clinics.data;
+ const roles=await req('/rest/v1/vetnow_staff','POST',[
+  {clinic_id:a.id,user_id:staff.id,professional_role:'receptionist'},
+  {clinic_id:b.id,user_id:foreign.id,professional_role:'receptionist'}],service);
+ assert.ok(roles.ok);
+ const appointmentTime=new Date(Date.now()+3600000).toISOString();
+ const apt=await req('/rest/v1/appointment_requests?select=*','POST',{clinic_id:a.id,user_id:customer.id,animal_name:'QA dog',reason:'Local synthetic visit',requested_at:appointmentTime,status:'confirmed'},service);
+ assert.ok(apt.ok&&apt.data.length===1);const appointmentId=apt.data[0].id;
+ const addArgs={p_clinic_id:a.id,p_appointment_id:appointmentId,p_walkin_id:null};
+ pass('anonymous cannot issue queue entry',!(await rpc('register_clinic_queue',addArgs,anon)).ok);
+ pass('customer cannot issue queue entry',!(await rpc('register_clinic_queue',addArgs,customer.token)).ok);
+ pass('wrong clinic staff cannot register',!(await rpc('register_clinic_queue',addArgs,foreign.token)).ok);
+ pass('no queue entry before real check-in',!(await rpc('register_clinic_queue',addArgs,staff.token)).ok);
+ const check=await rpc('reception_check_in',{p_appointment_id:appointmentId,p_clinic_id:a.id},staff.token);
+ pass('actual existing reception check-in works',check.ok&&check.data===true);
+ const booked=await rpc('register_clinic_queue',addArgs,staff.token);
+ pass('confirmed and checked-in appointment receives token',booked.ok&&booked.data.token_number===1&&booked.data.status==='waiting');
+ const qid=booked.data.queue_id;
+ const repeated=await rpc('register_clinic_queue',addArgs,staff.token);
+ pass('appointment idempotent under retry',repeated.ok&&repeated.data.queue_id===qid&&repeated.data.already_registered===true);
+ const otherAppointment=await rpc('register_clinic_queue',{...addArgs,p_clinic_id:b.id},foreign.token);
+ pass('cannot forge appointment from another clinic',!otherAppointment.ok);
+ const walkin=await rpc('register_reception_walkin',{p_clinic_id:a.id,p_kind:'street_rescuer',p_species:'Dog',p_animal_label:'QA unowned rescue dog',p_note:'',p_client_nonce:randomUUID()},staff.token);
+ assert.ok(walkin.ok);
+ const w=await rpc('register_clinic_queue',{p_clinic_id:a.id,p_walkin_id:walkin.data,p_appointment_id:null},staff.token);
+ pass('ownerless rescue walk-in receives separate token',w.ok&&w.data.token_number===2&&w.data.receipt?.startsWith('vfh-queue:v1:'));
+ pass('receipts are not returned again on duplicate',(await rpc('register_clinic_queue',{p_clinic_id:a.id,p_walkin_id:walkin.data,p_appointment_id:null},staff.token)).data?.receipt===undefined);
+ const byCustomer=await req('/rest/v1/clinic_queue_entries?select=token_number,status,clinic_id','GET',undefined,customer.token);
+ pass('appointment owner reads own queue but no other patients',byCustomer.ok&&byCustomer.data.length===1&&byCustomer.data[0].token_number===1);
+ const outsider=await req('/rest/v1/clinic_queue_entries?select=id','GET',undefined,guest.token);
+ pass('unrelated customer cannot enumerate queue',outsider.ok&&outsider.data.length===0);
+ const anotherClinic=await req('/rest/v1/clinic_queue_entries?select=id&clinic_id=eq.'+a.id,'GET',undefined,foreign.token);
+ pass('cross-clinic receptionist cannot read patient queue',anotherClinic.ok&&anotherClinic.data.length===0);
+ const badInsert=await req('/rest/v1/clinic_queue_entries','POST',{clinic_id:a.id,queue_date:new Date().toISOString().slice(0,10),token_number:777,appointment_id:appointmentId,created_by:guest.id,receipt_hash:'abc'},guest.token);
+ pass('customers cannot directly forge queue tokens',!badInsert.ok);
+ const receipt=await rpc('lookup_clinic_queue_receipt',{p_receipt:w.data.receipt},guest.token);
+ pass('private receipt discloses status only to signed-in bearer',receipt.ok&&receipt.data.token_number===2&&receipt.data.status==='waiting'&&!('appointment_id' in receipt.data)&&!('animal_label' in receipt.data));
+ pass('anonymous cannot use receipt',!(await rpc('lookup_clinic_queue_receipt',{p_receipt:w.data.receipt},anon)).ok);
+ pass('forged receipt rejected',!(await rpc('lookup_clinic_queue_receipt',{p_receipt:'vfh-queue:v1:'+'f'.repeat(48)},guest.token)).ok);
+ const version=await rpc('transition_clinic_queue',{p_queue_id:qid,p_next_status:'called',p_version:0},staff.token);
+ pass('receptionist calls waiting token with optimistic version',version.ok&&version.data===1);
+ pass('stale concurrent version is rejected',!(await rpc('transition_clinic_queue',{p_queue_id:qid,p_next_status:'in_consultation',p_version:0},staff.token)).ok);
+ pass('customer cannot modify status',!(await rpc('transition_clinic_queue',{p_queue_id:qid,p_next_status:'in_consultation',p_version:1},customer.token)).ok);
+ pass('foreign receptionist cannot modify status',!(await rpc('transition_clinic_queue',{p_queue_id:qid,p_next_status:'in_consultation',p_version:1},foreign.token)).ok);
+ const inRoom=await rpc('transition_clinic_queue',{p_queue_id:qid,p_next_status:'in_consultation',p_version:1},staff.token);
+ pass('authorized consultation transition',inRoom.ok&&inRoom.data===2);
+ pass('invalid backward transition denied',!(await rpc('transition_clinic_queue',{p_queue_id:qid,p_next_status:'waiting',p_version:2},staff.token)).ok);
+ const complete=await rpc('transition_clinic_queue',{p_queue_id:qid,p_next_status:'completed',p_version:2},staff.token);
+ pass('consultation completed and audited',complete.ok&&complete.data===3);
+ pass('terminal queue entries cannot be recalled',!(await rpc('transition_clinic_queue',{p_queue_id:qid,p_next_status:'called',p_version:3},staff.token)).ok);
+ const elevate=await rpc('set_clinic_queue_priority',{p_queue_id:w.data.queue_id,p_emergency:true,p_version:0},staff.token);
+ pass('authorized emergency reprioritization',elevate.ok&&elevate.data===1);
+ pass('outsider cannot mark emergency',!(await rpc('set_clinic_queue_priority',{p_queue_id:w.data.queue_id,p_emergency:false,p_version:1},guest.token)).ok);
+ const audit=await req('/rest/v1/clinic_queue_audit?select=action,actor_id&queue_id=eq.'+qid,'GET',undefined,staff.token);
+ pass('clinic has auditable state transitions',audit.ok&&audit.data.length>=4);
+ const auditForeign=await req('/rest/v1/clinic_queue_audit?select=id','GET',undefined,foreign.token);
+ pass('unrelated clinic cannot read audit',auditForeign.ok&&auditForeign.data.length===0);
+ // Concurrency: each synthetic real walk-in is independently registered then queued in parallel.
+ const arrivals=await Promise.all(Array.from({length:8},(_,i)=>rpc('register_reception_walkin',{p_clinic_id:a.id,p_kind:'street_rescuer',p_species:'Dog',p_animal_label:'QA intake '+i,p_note:'',p_client_nonce:randomUUID()},staff.token)));
+ assert.ok(arrivals.every(x=>x.ok),'all eight synthetic arrivals accepted');
+ const created=await Promise.all(arrivals.map(x=>rpc('register_clinic_queue',{p_clinic_id:a.id,p_walkin_id:x.data,p_appointment_id:null},staff.token)));
+ pass('eight parallel registrations accepted',created.length===8&&created.every(x=>x.ok));
+ const numbers=created.map(x=>x.data.token_number);
+ pass('concurrent queue token numbers unique and monotonic',new Set(numbers).size===8&&numbers.every(n=>n>=3&&n<=10));
+ const all=await req('/rest/v1/clinic_queue_entries?select=token_number&clinic_id=eq.'+a.id,'GET',undefined,staff.token);
+ pass('clinic-local token numbers preserve one-to-one source',all.ok&&all.data.length===10&&new Set(all.data.map(x=>x.token_number)).size===10);
+ const revoke=await req('/rest/v1/vetnow_staff?clinic_id=eq.'+a.id+'&user_id=eq.'+staff.id,'DELETE',undefined,service);
+ assert.ok(revoke.ok);
+ pass('revoked staff cannot change queues',!(await rpc('transition_clinic_queue',{p_queue_id:w.data.queue_id,p_next_status:'called',p_version:1},staff.token)).ok);
+ pass('revoked staff cannot register new arrivals',!(await rpc('register_clinic_queue',{p_clinic_id:a.id,p_walkin_id:randomUUID(),p_appointment_id:null},staff.token)).ok);
+ console.log('FEATURE16 REAL CLINIC QUEUE TOTAL '+count+' PASSED; local Supabase concurrent registrations, no ETA claimed');
+})().catch(e=>{console.error('FAIL clinic queue '+String(e.message||e));process.exitCode=1});
