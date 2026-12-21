@@ -71,7 +71,7 @@ async function sessionPage(browser,who,viewport){
    console.log('REFERRAL AXE '+JSON.stringify(axe.violations.map(v=>({id:v.id,impact:v.impact,targets:v.nodes.slice(0,3).map(n=>n.target.join(' '))}))));
    pass('private referral form has no serious or critical axe violations',blocking.length===0);
    pass('private referral form fits 390px viewport',await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
-   await page.getByRole('button',{name:'Revoke referral'}).click();
+   page.once('dialog',dialog=>dialog.accept());await page.getByRole('button',{name:'Revoke referral'}).click();
    await page.getByText('Referral revoked. Clinical access to this referral is disabled.').waitFor({timeout:30000});
    pass('owner can revoke from genuine browser',await page.locator('#referralList').innerText().then(x=>x.includes('cancelled')));
    pass('revoked referral unavailable to destination veterinarian',(await api('/rest/v1/healthcare_network_referrals?select=id','GET',undefined,vet.token)).data.length===0);
