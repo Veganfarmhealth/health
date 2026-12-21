@@ -38,8 +38,8 @@ button.secondary{background:#fff;color:#174934}.cols{display:grid;grid-template-
 </section><p class="muted">Clinics may offer transport or ambulance support only when listed in their verified directory entry. Contact the clinic directly to confirm the service, hours and charges. No ambulance status or ETA is guaranteed.</p>
 </main>
 <script type="module">
-import{createClient}from'https://esm.sh/@supabase/supabase-js@2.49.4';
-const db=createClient('https://fkktmbffvwyhgcbppwtv.supabase.co','sb_publishable_26iFCMK3wBuxR1kguUBNdw_lrIx9Ed4');
+let db=null;
+async function getPublicDirectory(){if(db)return db;const {createClient}=await import('https://esm.sh/@supabase/supabase-js@2.49.4');db=createClient('https://fkktmbffvwyhgcbppwtv.supabase.co','sb_publishable_26iFCMK3wBuxR1kguUBNdw_lrIx9Ed4',{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});return db;}
 const e=id=>document.getElementById(id);let privateCoords=null,controller=0;
 const clean=v=>v.trim().replace(/[^\p{L}\p{N} .-]/gu,'').slice(0,80);
 const phone=v=>{const digits=String(v||'').replace(/\D/g,'');return digits.length===10&&/^[6-9]/.test(digits)?'+91'+digits:digits.length===12&&digits.startsWith('91')?('+'+digits):null};
@@ -64,7 +64,7 @@ e('sosForm').onsubmit=async ev=>{
   e('status').textContent='Searching only verified profiles that declare emergency service…';
   // No user GPS coordinates are stored or sent by default. If permitted, a coarse
   // 0.1-degree bounding box is sent to limit results; accurate sorting stays in memory.
-  let q=db.from('clinics')
+  let q=(await getPublicDirectory()).from('clinics')
    .select('id,name,address,city,state,pin_code,phone,whatsapp,latitude,longitude,services,species')
    .eq('published',true).eq('active',true).eq('verification_status','approved')
    .contains('services',['emergency']).limit(100);
