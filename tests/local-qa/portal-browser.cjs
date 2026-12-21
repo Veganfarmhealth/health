@@ -93,17 +93,17 @@ async function login(page,email){
  assert.equal(callback.pathname,'/auth-callback.html','Unexpected magic link callback');
  await page.goto(callback.href,{waitUntil:'domcontentloaded'}).catch(()=>{throw Error('Issued Auth callback browser navigation failed');});
  try{await page.waitForURL(url=>url.origin===app&&url.pathname==='/pro.html',{timeout:12000});}
- const cleanUrl=new URL(page.url());
- assert.equal(cleanUrl.search,'','Callback query parameters were not removed after session verification');
- assert.equal(cleanUrl.hash,'','Callback fragment tokens were not removed after session verification');
- // The portal's authenticated gate below is the authoritative session persistence check.
- assert.ok(await page.locator('#portal').isVisible()||await page.locator('#gate').isVisible(),'Portal did not reach an authenticated or explicit fallback state');
  catch{
   const current=new URL(page.url());
   const callbackStatus=await page.locator('#status').count()?await page.locator('#status').textContent():'No status element';
   console.log('LOCAL CALLBACK DIAGNOSTIC '+JSON.stringify({path:current.pathname,status:String(callbackStatus).slice(0,140),queryKeys:[...current.searchParams.keys()],hashPresent:!!current.hash,stage:await page.evaluate(()=>document.documentElement.dataset.authStage||'none'),errorClass:await page.evaluate(()=>document.documentElement.dataset.authErrorClass||'none'),failureKind:await page.evaluate(()=>document.documentElement.dataset.authFailureKind||'none'),failureCode:await page.evaluate(()=>document.documentElement.dataset.authFailureCode||'none'),failureClass:await page.evaluate(()=>document.documentElement.dataset.authFailureClass||'none'),failureStatus:await page.evaluate(()=>document.documentElement.dataset.authFailureStatus||'none'),network:await page.evaluate(()=>window.__qaAuthNetwork||[]),sdkOrigin:await page.evaluate(()=>document.documentElement.dataset.qaConfiguredOrigin||'unknown'),scriptEndpointHost:await page.evaluate(()=>{const m=[...document.scripts].map(x=>x.textContent.match(/const endpoint=['\"]([^'\"]+)/)).find(Boolean);return m?new URL(m[1]).host:'unknown';})}));
   throw Error('Genuine magic-link callback failed to reach professional portal');
  }
+ const cleanUrl=new URL(page.url());
+ assert.equal(cleanUrl.search,'','Callback query parameters were not removed after session verification');
+ assert.equal(cleanUrl.hash,'','Callback fragment tokens were not removed after session verification');
+ // The authenticated portal gate is the authoritative session persistence check.
+ assert.ok(await page.locator('#portal').isVisible()||await page.locator('#gate').isVisible(),'Portal did not reach an authenticated or explicit fallback state');
 }
 function mark(label){console.log('PASS genuine local-browser '+label)}
 async function main(){
