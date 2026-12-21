@@ -30,7 +30,16 @@ window.addEventListener('pagehide',clearSession);
 async function refresh(){
  const generation=epoch,sequence=++request,owner=uid;if(!owner)return;
  try{
-  const u=await db.auth.getUser();if(generation!==epoch)return;if(u.error||u.data.user?.id!==owner){clearSession();throw Error('Session ended. Sign in again.');}
+  const u=await db.auth.getUser();if(generation!==epoch)return;if(u.error){
+   // Offline is not proof of sign-out. Retain the session identity for a
+   // recovered refresh, but never keep stale private queue results visible.
+   if(!navigator.onLine||u.error.name==='AuthRetryableFetchError'||u.error.status===0){
+    e('items').replaceChildren();
+    throw Error('Unable to verify login while offline. Reconnect and refresh.');
+   }
+   clearSession();throw Error('Session ended. Sign in again.');
+  }
+  if(u.data.user?.id!==owner){clearSession();throw Error('Session ended. Sign in again.');}
   const {data,error}=await db.from('clinic_queue_entries').select('id,token_number,queue_date,status,emergency_priority,created_at').order('created_at',{ascending:false}).limit(40);
   if(generation!==epoch||sequence!==request)return;
   if(error){e('items').replaceChildren();throw Error('Unable to load private queue status.');}
