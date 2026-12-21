@@ -81,6 +81,7 @@ jobs:
           node tests/local-qa/referral-inbox.cjs
           node tests/local-qa/referral-inbox-browser.cjs
           node tests/local-qa/clinic-queue.cjs
+          node tests/local-qa/queue-session-browser.cjs
           node tests/local-qa/sos-browser.cjs
           node tests/local-qa/animal-health-id-browser.cjs
       - name: Clean up disposable local services
