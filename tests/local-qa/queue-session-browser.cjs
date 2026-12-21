@@ -74,8 +74,8 @@ async function pageFor(browser,who,filename,viewport){
    // Genuine browser network outage and recovery: no cached cross-clinic queue may survive.
    await pro.context.setOffline(true);
    await page.locator('#refresh').click();
-   await page.getByText('Unable to load clinic queue.',{exact:false}).waitFor({timeout:30000});
-   pass('staff network failure clears queue records',await page.locator('#items article').count()===0);
+   await page.getByText('Unable to verify clinic login while offline.',{exact:false}).waitFor({timeout:30000});
+   pass('staff network failure clears queue records without falsely ending sign-in',await page.locator('#items article').count()===0&&await page.locator('#panel').isVisible());
    await pro.context.setOffline(false);
    await page.locator('#refresh').click();
    await page.waitForFunction(()=>document.querySelectorAll('#items article').length===1);
@@ -112,6 +112,14 @@ async function pageFor(browser,who,filename,viewport){
    await page.getByText('No checked-in appointments in a clinic queue yet.',{exact:false}).waitFor({timeout:30000});
    pass('signed-in customer cannot see other users walk-in queue tokens',await page.locator('#items .row').count()===0);
    pass('customer queue status mobile page fits 390px',await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+   await own.context.setOffline(true);
+   await page.locator('#refresh').click();
+   await page.getByText('Unable to verify login while offline.',{exact:false}).waitFor({timeout:30000});
+   pass('customer temporary outage clears private results without signout',await page.locator('#items .row').count()===0&&await page.locator('#panel').isVisible());
+   await own.context.setOffline(false);
+   await page.locator('#refresh').click();
+   await page.getByText('No checked-in appointments in a clinic queue yet.',{exact:false}).waitFor({timeout:30000});
+   pass('customer queue recovers safely after reconnect',await page.locator('#panel').isVisible()&&await page.locator('#items .row').count()===0);
    await page.evaluate(async({base,anon})=>{
     const {createClient}=await import('https://esm.sh/@supabase/supabase-js@2.49.4');
     const db=createClient(base,anon);const r=await db.auth.signOut();if(r.error)throw r.error;
