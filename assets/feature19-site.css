@@ -73,3 +73,14 @@ html[data-appearance="dark"] #login,html[data-appearance="dark"] .premium-settin
 .services .service-tile>span:nth-last-of-type(1){color:#4d6153}
 .services .service-tile b{color:#355b40}
 .services .services-note{color:#455c4d}
+
+/* axe-core corrections: how-it-works, professional information and footer.
+ * Readable dark evergreen text replaces low-contrast pale green metadata on cream. */
+.how .overline,.professionals .overline{color:#465d44}
+.how .section-header h2 em,.professionals h2 em{color:#416a4f}
+.how .section-header>p,.professionals p,.professional-notice{color:#455d4e}
+.how .step>span{color:#3f5b45}
+.how .step p{color:#455d50}
+.footer-brand span{color:#79541f}
+.footer-upper p{color:#4a5e50}
+.footer-lower{color:#4e6052}
