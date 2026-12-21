@@ -1,19 +1,43 @@
-// Optional browser speech controls. No automatic recording, no audio stored by this app.
-const lang=document.getElementById('voiceLanguage'),mic=document.getElementById('voiceStart'),stop=document.getElementById('voiceStop'),read=document.getElementById('voiceRead'),status=document.getElementById('voiceStatus'),symptoms=document.getElementById('symptoms');
+// Feature 14 browser speech fallback. No audio is recorded or stored by Veganfarm Health.
+// Recognition and synthesis are device/browser capabilities, not a hosted AI voice service.
+const lang=document.getElementById('voiceLanguage');
+const mic=document.getElementById('voiceStart'),stop=document.getElementById('voiceStop');
+const read=document.getElementById('voiceRead'),pause=document.getElementById('voicePause');
+const silence=document.getElementById('voiceSilence'),speed=document.getElementById('voiceSpeed');
+const status=document.getElementById('voiceStatus'),symptoms=document.getElementById('symptoms');
 const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
-let recognition=null;
+let recognition=null,utterance=null,paused=false;
 mic.disabled=!Recognition;
-if(!Recognition)status.textContent='Microphone recognition is unavailable in this browser. Type your symptoms instead.';
+if(!Recognition)status.textContent='Speech recognition is unavailable in this browser. Type symptoms instead.';
 function end(){mic.disabled=!Recognition;stop.disabled=true;recognition=null}
+function playbackDone(){utterance=null;paused=false;pause.disabled=true;pause.textContent='Pause playback'}
 mic.onclick=()=>{
  if(!Recognition||recognition)return;
- try{const r=new Recognition();recognition=r;r.lang=lang.value==='hi-IN'?'hi-IN': 'en-IN';r.continuous=false;r.interimResults=false;
- r.onresult=e=>{const words=Array.from(e.results).map(x=>x[0].transcript).join(' ');symptoms.value=(symptoms.value+' '+words).trim().slice(0,2000);status.textContent='Review the transcript before submitting.'};
- r.onerror=()=>{status.textContent='Speech input unavailable or permission denied. Please type instead.';end()};
- r.onend=end;r.start();mic.disabled=true;stop.disabled=false;status.textContent='Listening…';}catch{end();status.textContent='Unable to start microphone. Type instead.'}
+ try{
+  const r=new Recognition();recognition=r;
+  r.lang=lang.value==='hi-IN'?'hi-IN':'en-IN';
+  r.continuous=false;r.interimResults=true;r.maxAlternatives=1;
+  let finalText='';
+  r.onresult=event=>{
+   let interim='';
+   for(let i=event.resultIndex;i<event.results.length;i++){
+    const transcript=event.results[i][0].transcript;
+    if(event.results[i].isFinal)finalText+=' '+transcript;else interim+=' '+transcript;
+   }
+   status.textContent=interim.trim()?'Listening: '+interim.trim():'Review the transcript before submitting.';
+   if(finalText.trim())symptoms.value=(symptoms.value+' '+finalText.trim()).trim().slice(0,2000);
+  };
+  r.onerror=event=>{
+   status.textContent=event.error==='not-allowed'?'Microphone permission denied. Type symptoms instead.':
+    'Speech input unavailable. Type symptoms instead.';
+   end();
+  };
+  r.onend=()=>{if(finalText.trim())status.textContent='Transcript added. Review every word before submitting.';end()};
+  r.start();mic.disabled=true;stop.disabled=false;status.textContent='Listening…';
+ }catch{end();status.textContent='Unable to start microphone. Type instead.'}
 };
-stop.onclick=()=>{recognition?.abort();end();status.textContent='Microphone stopped.';};
-read.disabled=!('speechSynthesis' in window);
+stop.onclick=()=>{recognition?.abort();end();status.textContent='Microphone stopped.'};
+read.disabled=!('speechSynthesis'in window)&&!('SpeechSynthesisUtterance'in window);
 read.onclick=()=>{
  const answer=document.getElementById('answer').textContent.trim();
  const bubbles=document.querySelectorAll('#guidedLog .guided-bubble.assistant');
@@ -21,16 +45,25 @@ read.onclick=()=>{
  const spoken=answer||latest;
  if(!spoken){status.textContent='Add symptoms or begin guided questions before playback.';return}
  const configured=document.getElementById('guidedLanguage')?.value||'auto';
- const fallback=lang.value==='hi-IN'?'hi':'en';
+ const fallback=lang.value==='hi-IN'?'hi':lang.value==='hinglish'?'hinglish':'en';
  const detected=window.VFHealthFollowups?.language(spoken,configured==='auto'?fallback:configured)||fallback;
  const locale=detected==='hi'?'hi-IN':'en-IN';
+ const rate=Number(speed?.value||1);
+ if(!Number.isFinite(rate)||rate<0.75||rate>1.5){status.textContent='Choose a playback speed between 0.75× and 1.5×.';return}
  try{
-  window.speechSynthesis.cancel();
-  const u=new SpeechSynthesisUtterance(spoken);u.lang=locale;u.rate=.95;
-  u.onerror=()=>{status.textContent='Voice playback unavailable in this browser. You can read the text above.'};
+  window.speechSynthesis.cancel();playbackDone();
+  const u=new SpeechSynthesisUtterance(spoken);utterance=u;u.lang=locale;u.rate=rate;
+  u.onend=playbackDone;u.onerror=()=>{playbackDone();status.textContent='Voice playback unavailable. Read the text above.'};
   window.speechSynthesis.speak(u);
-  status.textContent='Voice playback requested in '+(locale==='hi-IN'?'Hindi':'English/Hinglish')+'. Playback depends on installed device voices.';
- }catch{status.textContent='Voice playback unavailable. Read the text above.'}
+  pause.disabled=false;pause.textContent='Pause playback';
+  status.textContent='Device voice playback requested in '+(locale==='hi-IN'?'Hindi':'English / Hinglish')+
+   ' at '+rate+'×. Available voices depend on your device and browser.';
+ }catch{playbackDone();status.textContent='Voice playback unavailable. Read the text above.'}
 };
-document.getElementById('voiceSilence').onclick=()=>window.speechSynthesis?.cancel();
+pause.onclick=()=>{
+ if(!('speechSynthesis'in window))return;
+ if(window.speechSynthesis.paused){window.speechSynthesis.resume();paused=false;pause.textContent='Pause playback';status.textContent='Voice playback resumed.'}
+ else if(window.speechSynthesis.speaking){window.speechSynthesis.pause();paused=true;pause.textContent='Resume playback';status.textContent='Voice playback paused.'}
+};
+silence.onclick=()=>{window.speechSynthesis?.cancel();playbackDone();status.textContent='Voice playback stopped.'};
 window.addEventListener('pagehide',()=>{recognition?.abort();window.speechSynthesis?.cancel()});
