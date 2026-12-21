@@ -8,10 +8,42 @@ h1{font-size:clamp(26px,5vw,39px)}p{line-height:1.6}.card{padding:24px;backgroun
 .card h2{font-size:20px}.id{font-family:monospace;font-size:clamp(12px,2.6vw,17px);word-break:break-all;color:#174c3a}
 button{padding:12px;background:#174c3a;color:white;border:0;border-radius:9px;cursor:pointer;font:inherit}
 button:disabled{opacity:.5}a:focus-visible,button:focus-visible{outline:3px solid #b9904b;outline-offset:3px}
-</style><link rel="stylesheet" href="assets/feature19-site.css"></head><body><main><a href="account.html">← My Account</a><h1>Universal Animal Health ID</h1>
+</style><link rel="stylesheet" href="assets/feature19-site.css"><style>.rescue-form{display:grid;gap:12px;margin:12px 0}.rescue-form label{display:grid;gap:6px}#rescueWorkspace select,#rescueWorkspace input:not([type=checkbox]),#rescueWorkspace textarea{font:inherit;padding:11px;width:100%;min-width:0;border:1px solid #a9b8ad;border-radius:10px}#rescueWorkspace textarea{resize:vertical}#rescueWorkspace h3{margin-top:24px}#rescueWorkspace [role=status]{overflow-wrap:anywhere;line-height:1.5}#rescueWorkspace :focus-visible{outline:3px solid #a8813d;outline-offset:3px}</style></head><body><main><a href="account.html">← My Account</a><h1>Universal Animal Health ID</h1>
 <p>Give each animal in your account a permanent, randomly generated Veganfarm Health ID. Only you can view or issue the ID. It does not reveal your contact details or medical history and does not give a clinic access to records.</p>
 <p id="status" role="status" aria-live="polite">Checking your animal records…</p><div id="animals"></div>
-<p>For a rescued street animal without an owner account, use the separate rescue workflow. Do not invent owner details or use another person's account.</p>
+<section id="rescueWorkspace" class="card" hidden>
+<h2>Ownerless street-animal identity</h2>
+<p>Caregiving does not mean ownership. This private rescue ID creates no appointment or medical record. Ownership verification requires independent administrator review.</p>
+<form id="rescueRegister" class="rescue-form">
+<label>Species<select id="rescueSpecies" required><option>Dog</option><option>Cat</option><option>Cow</option><option>Buffalo</option><option>Goat</option><option>Bird</option><option>Horse</option><option>Other</option></select></label>
+<label>Animal identification label<input id="rescueLabel" minlength="2" maxlength="80" required placeholder="e.g. rescued street dog"></label>
+<button id="rescueCreate" type="submit">Register ownerless animal</button>
+</form>
+<p id="rescueStatus" role="status" aria-live="polite"></p>
+<h3>Your rescue records</h3><div id="rescues" aria-live="polite"></div>
+<h3>Request ownership verification</h3>
+<form id="rescueClaim" class="rescue-form">
+<label>Private rescue ID<input id="claimRescueId" maxlength="38" placeholder="VFH-R-..." required></label>
+<label><input type="checkbox" id="claimConsent" required> I expressly request independent verification of my ownership claim.</label>
+<button id="claimSubmit" type="submit">Submit claim for review</button>
+</form><p id="claimStatus" role="status" aria-live="polite"></p>
+<h3>Transfer verified ownership</h3>
+<form id="rescueTransfer" class="rescue-form">
+<label>Your verified rescue identity<select id="transferRescueId" required></select></label>
+<label><input type="checkbox" id="transferConsent" required> I expressly consent to offer ownership to the recipient.</label>
+<button id="transferIssue" type="submit">Create expiring transfer invitation</button>
+</form>
+<label>Private one-time invitation<textarea id="transferOutput" rows="3" readonly aria-label="Private ownership transfer invitation"></textarea></label>
+<p>Share this invitation privately. It expires in 48 hours and contains no medical history.</p>
+<form id="rescueAccept" class="rescue-form">
+<label>Invitation received<input id="transferInput" maxlength="71" autocomplete="off" required></label>
+<label><input type="checkbox" id="transferAcceptConsent" required> I expressly accept verified ownership.</label>
+<button id="transferAccept" type="submit">Accept transfer</button>
+</form><p id="transferStatus" role="status" aria-live="polite"></p>
+<section id="rescueAdmin" hidden><h3>Independent claim review</h3>
+<p>Verify real ownership evidence outside this application before approving. The applicant cannot self-approve; no clinical information is exposed.</p>
+<div id="rescuePending"></div></section>
+</section>
 </main>
 <script type="module">
 import{createClient}from'https://esm.sh/@supabase/supabase-js@2.49.4';
@@ -51,4 +83,4 @@ async function load(){
 }
 db.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT'){owner=null;e('animals').replaceChildren();say('Signed out.');}});
 load();
-</script></body></html>
+</script><script type="module" src="assets/rescue-animal-id.js"></script></body></html>
