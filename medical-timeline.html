@@ -1,0 +1,83 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Animal medical timeline & recovery | Veganfarm Health</title><link rel="stylesheet" href="assets/brand.css"><link rel="stylesheet" href="assets/feature19-site.css">
+<style>*{box-sizing:border-box}body{margin:0;background:#f3f5ee;color:#183e30;font:16px 'DM Sans',system-ui,sans-serif}main{max-width:850px;margin:auto;padding:clamp(14px,4vw,36px)}
+.card{background:white;padding:22px;border:1px solid #d9e4da;border-radius:16px;margin:16px 0}label,form{display:grid;gap:9px}form{gap:15px}input,select,textarea,button{padding:11px;border:1px solid #91ae99;border-radius:9px;font:inherit;width:100%}button{background:#164d38;color:white;cursor:pointer}button:disabled{opacity:.5}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,a:focus-visible{outline:3px solid #b08d43;outline-offset:3px}
+.note{color:#476052;line-height:1.55}.entry{padding:14px 0;border-top:1px solid #d5e1d7;overflow-wrap:anywhere}
+[hidden]{display:none!important}@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
+</style></head><body><main><a href="account.html">← My Veganfarm Health account</a><h1>Medical timeline and recovery</h1>
+<p class="note">Clinical records are authored by a verified assigned veterinarian. Recovery observations are reported by you; they are not diagnoses. Emergency symptoms require immediate veterinary care. This page does not generate prescriptions.</p>
+<p id="status" role="status" aria-live="polite">Verifying your private animal records…</p>
+<div id="panel" hidden>
+<section class="card"><h2>Select your animal</h2><label>My animal<select id="animal"></select></label></section>
+<section class="card"><h2>Authorize a veterinary clinic</h2><p class="note">Only a verified clinic and its currently assigned veterinarian will be able to review and write clinical records for the selected animal during the period you choose. This is separate from sharing individual file documents.</p>
+<form id="consentForm"><label>Verified clinic<select id="clinic" required></select></label><label>Duration<select id="duration"><option value="1">1 hour</option><option value="24">24 hours</option><option value="72">72 hours</option><option value="168">7 days</option></select></label>
+<button type="submit">Authorize clinical care</button></form><p id="consentStatus" role="status" aria-live="polite"></p><div id="grants"></div></section>
+<section class="card"><h2>My daily recovery report</h2>
+<form id="recoveryForm"><label>Appetite<select id="appetite"><option value="normal">Normal</option><option value="reduced">Reduced</option><option value="none">None</option><option value="unknown">Unknown</option></select></label>
+<label>Activity<select id="activity"><option value="normal">Normal</option><option value="reduced">Reduced</option><option value="immobile">Unable to move</option><option value="unknown">Unknown</option></select></label>
+<label>Symptoms observed<textarea id="symptoms" maxlength="600" rows="3" placeholder="Describe what you saw, without guessing a diagnosis"></textarea></label>
+<label>Care notes<textarea id="note" maxlength="600" rows="3"></textarea></label><button type="submit" id="saveRecovery">Save private observation</button>
+</form><p id="recoveryStatus" role="status" aria-live="polite"></p></section>
+<section class="card"><h2>Veterinarian-authored history</h2><div id="timeline" aria-live="polite"></div></section>
+<section class="card"><h2>Owner-reported recovery updates</h2><div id="reports" aria-live="polite"></div></section>
+</div>
+<p class="note">Do not share medical records in public posts. Clinic consent can be revoked immediately for future access; clinicians may retain copies already lawfully downloaded. For suspected emergencies, use <a href="emergency.html">public SOS guidance</a> without waiting for this page.</p>
+</main><script type="module">
+import{createClient}from'https://esm.sh/@supabase/supabase-js@2.49.4';
+const db=createClient('https://fkktmbffvwyhgcbppwtv.supabase.co','sb_publishable_26iFCMK3wBuxR1kguUBNdw_lrIx9Ed4');
+const e=id=>document.getElementById(id);let uid=null,animals=new Map();
+const text=(tag,value)=>{const el=document.createElement(tag);el.textContent=value;return el};
+async function auth(){const r=await db.auth.getUser();if(r.error||r.data.user?.id!==uid)throw Error('Account session ended. Please sign in again.');}
+async function refresh(){
+ const id=e('animal').value;if(!animals.has(id))return;
+ await auth();
+ const [history,updates,permissions]=await Promise.all([
+ db.from('animal_clinical_timeline').select('id,encounter_kind,clinical_note,author_vet_id,follow_up_at,created_at').eq('animal_id',id).order('created_at',{ascending:false}).limit(75),
+ db.from('animal_recovery_updates').select('id,appetite,activity,symptoms,note,created_at').eq('animal_id',id).order('created_at',{ascending:false}).limit(75),
+ db.from('animal_clinical_consents').select('id,clinic_id,expires_at,revoked_at').eq('animal_id',id)]);
+ if(history.error||updates.error||permissions.error)throw Error('Unable to fetch your private medical history.');
+ e('timeline').replaceChildren();e('reports').replaceChildren();e('grants').replaceChildren();
+ if(!history.data.length)e('timeline').append(text('p','No veterinarian-authored consultations or records yet.'));
+ for(const h of history.data){const box=text('article','');box.className='entry';
+ box.append(text('strong','Veterinarian entry · '+h.encounter_kind.replaceAll('_',' ')),text('p',h.clinical_note),text('small','Recorded '+new Date(h.created_at).toLocaleString('en-IN')+' · Author ID '+h.author_vet_id));
+ if(h.follow_up_at)box.append(text('p','Veterinarian follow-up: '+new Date(h.follow_up_at).toLocaleString('en-IN')));
+ e('timeline').append(box);}
+ if(!updates.data.length)e('reports').append(text('p','No recovery updates recorded.'));
+ for(const p of updates.data){const box=text('article','');box.className='entry';
+ box.append(text('strong','Owner observation · '+new Date(p.created_at).toLocaleString('en-IN')),text('p','Appetite '+(p.appetite||'unknown')+' · Activity '+(p.activity||'unknown')));
+ if(p.symptoms)box.append(text('p','Symptoms observed: '+p.symptoms));
+ if(p.note)box.append(text('p','Notes: '+p.note));
+ e('reports').append(box);}
+ for(const g of permissions.data){const active=!g.revoked_at&&Date.parse(g.expires_at)>Date.now();const div=text('article','');div.className='entry';
+ div.append(text('p','Clinic consent '+g.clinic_id+' · '+(active?'active until '+new Date(g.expires_at).toLocaleString('en-IN'):'expired or revoked')));
+ if(active){const btn=text('button','Revoke clinical access');btn.type='button';
+ btn.onclick=async()=>{btn.disabled=true;try{await auth();const r=await db.rpc('revoke_animal_clinical_care',{p_consent:g.id});if(r.error||r.data!==true)throw Error('Revocation rejected');e('consentStatus').textContent='Future clinical access revoked.';await refresh()}catch(err){e('consentStatus').textContent=err.message;btn.disabled=false}};
+ div.append(btn)}e('grants').append(div)}
+ e('status').textContent='Your private medical history is current.';
+}
+e('animal').onchange=()=>refresh().catch(err=>e('status').textContent=err.message);
+e('consentForm').onsubmit=async ev=>{ev.preventDefault();
+ try{await auth();if(!confirm('Allow assigned veterinarians at this selected verified clinic to access and author clinical records for the chosen time?'))return;
+ const r=await db.rpc('authorize_animal_clinical_care',{p_animal:e('animal').value,p_clinic:e('clinic').value,p_hours:Number(e('duration').value)});
+ if(r.error||!r.data)throw Error('Owner consent could not be saved.');e('consentStatus').textContent='Clinical consent saved; you may revoke it at any time.';await refresh();
+ }catch(err){e('consentStatus').textContent=err.message;}};
+e('recoveryForm').onsubmit=async ev=>{ev.preventDefault();const button=e('saveRecovery');button.disabled=true;
+ try{await auth();const r=await db.rpc('record_animal_recovery',{p_animal:e('animal').value,p_appetite:e('appetite').value,p_activity:e('activity').value,p_symptoms:e('symptoms').value,p_note:e('note').value});
+ if(r.error||!r.data)throw Error('Private recovery observation could not be saved.');
+ e('recoveryStatus').textContent='Observation saved. This is not a diagnosis.';e('symptoms').value='';e('note').value='';await refresh();
+ }catch(err){e('recoveryStatus').textContent=err.message;}finally{button.disabled=false}};
+async function init(){try{const u=await db.auth.getUser();if(u.error||!u.data.user){location.replace('account.html?next=medical-timeline.html');return;}uid=u.data.user.id;
+ const [owned,clinics]=await Promise.all([db.from('customer_animals').select('id,name,species').eq('user_id',uid).limit(100),
+ db.from('clinics').select('id,name,city').eq('active',true).eq('published',true).eq('verification_status','approved').order('name').limit(100)]);
+ if(owned.error||clinics.error)throw Error('Cannot load authorized animals and verified clinics.');
+ animals=new Map((owned.data||[]).map(a=>[a.id,a]));
+ if(!owned.data.length)throw Error('Add an animal to your account before managing recovery.');
+ for(const a of owned.data){const o=text('option',a.name+' · '+a.species);o.value=a.id;e('animal').append(o)}
+ for(const c of clinics.data||[]){const o=text('option',c.name+' · '+c.city);o.value=c.id;e('clinic').append(o)}
+ if(!clinics.data.length)e('consentForm').hidden=true;
+ e('panel').hidden=false;await refresh();
+ }catch(err){e('status').textContent=err.message}}
+db.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT'){uid=null;e('panel').hidden=true;e('status').textContent='Signed out.'}});
+init();
+</script></body></html>
