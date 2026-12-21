@@ -29,6 +29,8 @@ function clearSession(){epoch++;uid=null;const old=subscription;subscription=nul
 window.addEventListener('pagehide',clearSession);
 async function refresh(){
  const generation=epoch,sequence=++request,owner=uid;if(!owner)return;
+ // Previously retrieved receipt data must not survive a new authorization cycle.
+ e('receiptStatus').textContent='';
  try{
   const u=await db.auth.getUser();if(generation!==epoch)return;if(u.error){
    // Offline is not proof of sign-out. Retain the session identity for a
@@ -55,6 +57,7 @@ async function refresh(){
 e('refresh').onclick=refresh;
 e('receiptForm').onsubmit=async ev=>{
  ev.preventDefault();const generation=epoch,owner=uid,btn=e('lookup');btn.disabled=true;
+ e('receiptStatus').textContent='';
  try{
   const code=e('receipt').value.trim();
   if(!/^vfh-queue:v1:[0-9a-f]{48}$/.test(code))throw Error('Enter the complete private receipt.');
