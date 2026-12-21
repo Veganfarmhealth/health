@@ -40,7 +40,15 @@ const say=s=>e('status').textContent=s;
 const validUuid=s=>/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(s);
 function element(tag,txt){const x=document.createElement(tag);x.textContent=txt;return x}
 async function check(clinic){
- const u=await db.auth.getUser();if(u.error||!u.data.user||u.data.user.id!==uid){clearAccess();throw Error('Session ended. Sign in again.');}
+ const u=await db.auth.getUser();if(u.error){
+  // A transport failure cannot prove a session was revoked. Keep the selected
+  // clinic for recovery, but load() has already cleared all visible queue rows.
+  // All writes remain server-authorized and require a fresh successful check.
+  if(!navigator.onLine||u.error.name==='AuthRetryableFetchError'||u.error.status===0)
+   throw Error('Unable to verify clinic login while offline. Reconnect and refresh.');
+  clearAccess();throw Error('Session ended. Sign in again.');
+ }
+ if(!u.data.user||u.data.user.id!==uid){clearAccess();throw Error('Session ended. Sign in again.');}
  const a=await db.rpc('check_health_admin');if(a.error)throw Error('Unable to verify permissions.');
  if(a.data===true)return;
  const s=await db.from('vetnow_staff').select('clinic_id').eq('user_id',uid).eq('clinic_id',clinic).maybeSingle();
