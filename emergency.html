@@ -53,8 +53,8 @@ const distance=(lat1,lon1,lat2,lon2)=>{const rad=Math.PI/180,dx=(lat2-lat1)*rad,
 const distanceIfKnown=c=>c.latitude==null||c.longitude==null?Infinity:distance(privateCoords.lat,privateCoords.lon,Number(c.latitude),Number(c.longitude));
 async function findVerifiedTransport(request,city,pin,species){
  const status=e('transportStatus'),results=e('transportResults');
- if(!city&&!pin){if(request===controller)status.textContent='Enter a city or PIN to search verified animal ambulance and transport contacts. Approximate GPS cannot reliably locate transport profiles.';return;}
- if(request===controller)status.textContent='Searching administrator-reviewed ambulance and transport profiles…';
+ if(!city&&!pin){if(request===controller){results.replaceChildren();status.textContent='Enter a city or PIN to search verified animal ambulance and transport contacts. Approximate GPS cannot reliably locate transport profiles.';}return;}
+ if(request===controller){results.replaceChildren();status.textContent='Searching administrator-reviewed ambulance and transport profiles…';}
  try{
   let q=(await getPublicDirectory()).from('healthcare_network_providers')
    .select('id,category,name,address,city,state,pin_code,phone,species')
@@ -77,7 +77,7 @@ async function findVerifiedTransport(request,city,pin,species){
    results.append(card);
   }
   status.textContent='Showing '+data.length+' verified transport directory contact'+(data.length===1?'':'s')+'. Call to confirm availability, species and charges; no dispatch was initiated.';
- }catch(err){if(request===controller)status.textContent=err.message;}
+ }catch(err){if(request===controller){results.replaceChildren();status.textContent='Transport directory unavailable. Call an emergency veterinary hospital directly.';}}
 }
 function node(tag,value){const x=document.createElement(tag);x.textContent=value;return x}
 e('locate').onclick=()=>{
