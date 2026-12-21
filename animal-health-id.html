@@ -1,0 +1,53 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>My Animal Health IDs | Veganfarm Health</title><meta name="referrer" content="no-referrer">
+<script type="module" src="assets/auth-guard.js"></script><link rel="stylesheet" href="assets/brand.css">
+<style>html:not(.customer-ready) body{visibility:hidden}*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:#f4f6f1;color:#173d30;font:16px system-ui,sans-serif}main{max-width:760px;margin:auto;padding:clamp(18px,4vw,36px)}
+h1{font-size:clamp(26px,5vw,39px)}p{line-height:1.6}.card{padding:24px;background:white;border:1px solid #dce5da;border-radius:18px;margin:16px 0}
+.card h2{font-size:20px}.id{font-family:monospace;font-size:clamp(12px,2.6vw,17px);word-break:break-all;color:#174c3a}
+button{padding:12px;background:#174c3a;color:white;border:0;border-radius:9px;cursor:pointer;font:inherit}
+button:disabled{opacity:.5}a:focus-visible,button:focus-visible{outline:3px solid #b9904b;outline-offset:3px}
+</style></head><body><main><a href="account.html">← My Account</a><h1>Universal Animal Health ID</h1>
+<p>Give each animal in your account a permanent, randomly generated Veganfarm Health ID. Only you can view or issue the ID. It does not reveal your contact details or medical history and does not give a clinic access to records.</p>
+<p id="status" role="status" aria-live="polite">Checking your animal records…</p><div id="animals"></div>
+<p>For a rescued street animal without an owner account, use the separate rescue workflow. Do not invent owner details or use another person's account.</p>
+</main>
+<script type="module">
+import{createClient}from'https://esm.sh/@supabase/supabase-js@2.49.4';
+const db=createClient('https://fkktmbffvwyhgcbppwtv.supabase.co','sb_publishable_26iFCMK3wBuxR1kguUBNdw_lrIx9Ed4');
+const e=id=>document.getElementById(id),say=text=>e('status').textContent=text;
+let owner=null;
+async function load(){
+ try{
+  const auth=await db.auth.getUser();if(auth.error||!auth.data?.user)throw Error('Sign in to view your animal health IDs.');
+  owner=auth.data.user.id;
+  const [animals,ids]=await Promise.all([
+   db.from('customer_animals').select('id,name,species').eq('user_id',owner).order('created_at',{ascending:false}),
+   db.from('animal_health_ids').select('animal_id,health_id')
+  ]);
+  if(animals.error||ids.error)throw Error('Unable to retrieve your animal IDs.');
+  const map=new Map((ids.data||[]).map(x=>[x.animal_id,x.health_id]));
+  e('animals').replaceChildren();
+  for(const a of animals.data||[]){
+   const card=document.createElement('section');card.className='card';
+   const title=document.createElement('h2');title.textContent=a.name+' · '+a.species;card.append(title);
+   const idText=document.createElement('p');idText.className='id';idText.textContent=map.get(a.id)||'Not assigned yet';card.append(idText);
+   if(!map.has(a.id)){
+    const button=document.createElement('button');button.textContent='Create permanent ID';
+    button.onclick=async()=>{button.disabled=true;
+     try{
+      const current=await db.auth.getUser();if(current.error||current.data?.user?.id!==owner)throw Error('Session expired.');
+      const result=await db.rpc('issue_animal_health_id',{p_animal_id:a.id});
+      if(result.error||!/^VFH-[A-F0-9]{32}$/.test(result.data||''))throw Error('ID could not be created.');
+      idText.textContent=result.data;button.remove();say('Animal Health ID created securely.');
+     }catch(err){say(err.message);button.disabled=false;}
+    };card.append(button);
+   }
+   e('animals').append(card);
+  }
+  say(animals.data?.length?'Your animal IDs are private to your account.':'No animal records found. Add an animal from My Account first.');
+ }catch(err){e('animals').replaceChildren();say(err.message);}
+}
+db.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT'){owner=null;e('animals').replaceChildren();say('Signed out.');}});
+load();
+</script></body></html>
