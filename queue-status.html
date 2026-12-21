@@ -24,11 +24,13 @@ p{line-height:1.55}.muted{color:#4d6355}.row{padding:12px;border-top:1px solid #
 import{createClient}from'https://esm.sh/@supabase/supabase-js@2.49.4';
 const db=createClient('https://fkktmbffvwyhgcbppwtv.supabase.co','sb_publishable_26iFCMK3wBuxR1kguUBNdw_lrIx9Ed4');
 const e=id=>document.getElementById(id),text=(tag,s)=>{const el=document.createElement(tag);el.textContent=s;return el;};
-let uid=null,subscription=null,epoch=0,request=0;
-function clearSession(){epoch++;uid=null;const old=subscription;subscription=null;if(old)void db.removeChannel(old);e('panel').hidden=true;e('items').replaceChildren();e('receipt').value='';e('receiptStatus').textContent='';}
+let uid=null,subscription=null,epoch=0,request=0,receiptRequest=0;
+function clearSession(){epoch++;receiptRequest++;uid=null;const old=subscription;subscription=null;if(old)void db.removeChannel(old);e('panel').hidden=true;e('items').replaceChildren();e('receipt').value='';e('receiptStatus').textContent='';}
 window.addEventListener('pagehide',clearSession);
 async function refresh(){
  const generation=epoch,sequence=++request,owner=uid;if(!owner)return;
+ // Invalidate previously started receipt reads as soon as a new auth cycle begins.
+ ++receiptRequest;
  // Previously retrieved receipt data must not survive a new authorization cycle.
  e('receiptStatus').textContent='';
  try{
@@ -56,17 +58,24 @@ async function refresh(){
 }
 e('refresh').onclick=refresh;
 e('receiptForm').onsubmit=async ev=>{
- ev.preventDefault();const generation=epoch,owner=uid,btn=e('lookup');btn.disabled=true;
+ ev.preventDefault();const generation=epoch,owner=uid,sequence=++receiptRequest,btn=e('lookup');btn.disabled=true;
  e('receiptStatus').textContent='';
+ const isCurrent=()=>generation===epoch&&owner===uid&&sequence===receiptRequest;
  try{
   const code=e('receipt').value.trim();
   if(!/^vfh-queue:v1:[0-9a-f]{48}$/.test(code))throw Error('Enter the complete private receipt.');
-  const u=await db.auth.getUser();if(generation!==epoch)return;if(u.error||u.data.user?.id!==owner){clearSession();throw Error('Sign in again.');}
+  const u=await db.auth.getUser();if(!isCurrent())return;
+  if(u.error){
+   if(!navigator.onLine||u.error.name==='AuthRetryableFetchError'||u.error.status===0)
+    throw Error('Unable to verify login while offline. Reconnect before looking up this receipt.');
+   clearSession();throw Error('Sign in again.');
+  }
+  if(u.data.user?.id!==owner){clearSession();throw Error('Sign in again.');}
   const {data,error}=await db.rpc('lookup_clinic_queue_receipt',{p_receipt:code});
-  if(generation!==epoch)return;
+  if(!isCurrent())return;
   if(error||!data)throw Error('Receipt expired or could not be validated.');
   e('receiptStatus').textContent='Token '+data.token_number+' · '+data.status.replaceAll('_',' ')+(data.emergency_priority?' · Emergency priority':'');
- }catch(err){if(generation===epoch)e('receiptStatus').textContent=err.message;}finally{btn.disabled=false;}
+ }catch(err){if(isCurrent())e('receiptStatus').textContent=err.message;}finally{btn.disabled=false;}
 };
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&uid)refresh()});
 setInterval(()=>{if(!document.hidden&&uid)refresh()},20000);
