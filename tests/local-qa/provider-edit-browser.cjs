@@ -48,6 +48,7 @@ async function pageFor(browser,who,viewport){
   try{
    const page=adminUI.page;
    await page.locator('#panel').waitFor({state:'visible',timeout:30000});
+   await page.locator('#items article').first().waitFor({state:'visible',timeout:30000});
    check('real admin session loads protected review workspace',await page.locator('#items article').count()===1);
    check('provider name visible to authorized admin',(await page.locator('#items article').innerText()).includes(provider.p_name));
    check('private reviewer notes available only inside admin workspace',(await page.locator('#items article textarea').inputValue()).includes('Synthetic independent local identity'));
