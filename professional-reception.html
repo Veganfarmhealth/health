@@ -22,7 +22,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:10px;bord
 </style><link rel="stylesheet" href="assets/feature19-site.css"></head><body><main>
 <a href="pro.html" id="back">← Veganfarm Health Pro</a>
 <h1>Digital reception</h1>
-<p class="lead">Stage 1B · Staff-only appointment lookup, private QR scanning and confirmed-appointment check-in. Walk-in registration is not yet available.</p>
+<p class="lead">Staff-only appointment lookup, QR scanning, confirmed-appointment check-in and independently audited walk-in registration.</p>
 <p id="status" class="status" role="status" aria-live="polite">Verifying professional access…</p>
 <div id="panel" hidden>
 <section class="card">
@@ -50,6 +50,19 @@ table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:10px;bord
 <button type="submit" id="qrRedeem">Check in with secure QR code</button></form>
 <p id="qrStatus" role="status" aria-live="polite" class="status"></p>
 <p class="muted">Camera access requires permission and a compatible browser. Manual entry remains available. No QR code is saved in browser storage.</p>
+</section>
+<section class="card" id="walkinPanel">
+<h2>Register a walk-in</h2>
+<p class="muted">For an unexpected clinic arrival only. No appointment slot or animal ownership is created. Pet owners and street-animal rescuers are equally welcome.</p>
+<form id="walkinForm">
+<label>Arrival type<select id="walkinKind" required><option value="pet_owner">Pet owner</option><option value="street_rescuer">Street animal rescuer</option></select></label>
+<label>Animal species<select id="walkinSpecies" required><option>Dog</option><option>Cat</option><option>Cow</option><option>Buffalo</option><option>Goat</option><option>Bird</option><option>Horse</option><option>Other</option></select></label>
+<label>Animal label (not an owner name)<input id="walkinAnimal" minlength="2" maxlength="80" placeholder="For example rescued street dog" required></label>
+<label>Short arrival note (optional, not a diagnosis)<textarea id="walkinNote" maxlength="300" rows="3" style="width:100%;font:inherit;padding:12px;border:1px solid #adbbaf;border-radius:10px" placeholder="Essential reception details only"></textarea></label>
+<button type="submit" id="walkinSubmit">Register clinic arrival</button>
+</form>
+<p id="walkinStatus" class="status" role="status" aria-live="polite"></p>
+<p class="muted">This creates an internal reception record, not an appointment or medical record. It carries no ownership claim and has no online booking fee.</p>
 </section>
 <section class="card"><h2>Recent check-ins</h2><button id="refresh" type="button">Refresh clinic arrivals</button>
 <p class="muted">Staff-only check-in audit. No consultation notes or medical records are shown here.</p>
@@ -144,8 +157,29 @@ e('qrForm').onsubmit=async ev=>{
  }catch(err){e('qrCode').value='';e('qrStatus').textContent=err.message;}
  finally{e('qrRedeem').disabled=false;}
 };
+let walkinNonce=null;
+e('walkinForm').addEventListener('input',()=>{walkinNonce=null;});
+e('walkinForm').onsubmit=async ev=>{
+ ev.preventDefault();
+ const clinic=e('clinic').value,nonce=walkinNonce||crypto.randomUUID();
+ walkinNonce=nonce;e('walkinSubmit').disabled=true;
+ e('walkinStatus').textContent='Verifying staff permissions and registering arrival…';
+ try{
+  await check();
+  if(e('clinic').value!==clinic)throw Error('Clinic changed. Review the intake again.');
+  const {data,error}=await db.rpc('register_reception_walkin',{
+   p_clinic_id:clinic,p_kind:e('walkinKind').value,p_species:e('walkinSpecies').value,
+   p_animal_label:e('walkinAnimal').value.trim(),p_note:e('walkinNote').value.trim(),
+   p_client_nonce:nonce
+  });
+  if(error||!data)throw Error('Walk-in was not accepted. Check your clinic permissions and intake.');
+  e('walkinStatus').textContent='Walk-in recorded. Reference: '+data+'. No appointment or owner identity was created.';
+  walkinNonce=null;e('walkinForm').reset();
+ }catch(err){e('walkinStatus').textContent=err.message+' Retry uses the same intake reference to prevent duplication.';}
+ finally{e('walkinSubmit').disabled=false;}
+};
 window.addEventListener('pagehide',stopCamera);
-e('clinic').onchange=()=>{stopCamera();e('qrCode').value='';e('qrStatus').textContent='';clearAppointment();e('appointmentId').value='';loadRecent();};
+e('clinic').onchange=()=>{walkinNonce=null;e('walkinForm').reset();e('walkinStatus').textContent='';stopCamera();e('qrCode').value='';e('qrStatus').textContent='';clearAppointment();e('appointmentId').value='';loadRecent();};
 e('refresh').onclick=loadRecent;
 e('lookup').onsubmit=async ev=>{
  ev.preventDefault();clearAppointment();const clinic=e('clinic').value,id=e('appointmentId').value.trim();
