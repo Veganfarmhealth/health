@@ -74,7 +74,8 @@ async function storage(path,method,token,body,mime='application/pdf'){
  check('public bucket URL is not available',!(await storage('object/public/vfh-medical-private/'+doc.path,'GET',anon)).ok);
  check('caregiver cannot enumerate owner document metadata',(await api('/rest/v1/animal_medical_documents?select=id','GET',undefined,caregiver.token)).data?.length===0);
  check('caregiver cannot create owner Storage object',!(await storage('object/vfh-medical-private/'+owner.id+'/'+animalId+'/'+randomUUID()+'.pdf','POST',caregiver.token,bytes)).ok);
- check('caregiver cannot delete shared owner file',!(await storage('object/vfh-medical-private','DELETE',caregiver.token,JSON.stringify({prefixes:[doc.path]}),'application/json')).ok);
+ await storage('object/vfh-medical-private','DELETE',caregiver.token,JSON.stringify({prefixes:[doc.path]}),'application/json');
+ check('caregiver cannot delete shared owner file',((await download(owner)).bytes.equals(bytes)));
  const mediated=await rpc('medical_request_caregiver_attachment',{p_grant:grantId},caregiver.token);
  check('caregiver mediated request returns exact scoped path',mediated.ok&&mediated.data===doc.path);
  const audit=await api('/rest/v1/medical_caregiver_access_audit?select=action&grant_id=eq.'+grantId,'GET',undefined,owner.token);
