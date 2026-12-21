@@ -3,7 +3,7 @@
  */
 const assert=require('node:assert/strict'),{chromium}=require('playwright');
 const base='http://127.0.0.1:4173';
-const pages=['index.html','account.html','doctor.html','appointment.html','booking.html','health-guide.html','emergency.html','pro.html','vetnow.html','admin.html','pricing.html','professional-settings.html','professional-notifications.html','professional-team.html','professional-rescue.html','professional-profile.html','capabilities.html','verification.html','profile-review.html','pricing-admin.html','rescue-review.html','rescue-admin.html','404.html'];
+const pages=['index.html','account.html','doctor.html','appointment.html','booking.html','health-guide.html','emergency.html','pro.html','vetnow.html','admin.html','pricing.html','professional-settings.html','professional-notifications.html','professional-team.html','professional-rescue.html','professional-profile.html','capabilities.html','verification.html','profile-review.html','pricing-admin.html','rescue-review.html','rescue-admin.html','404.html','auth-callback.html','professional-reception.html','appointment-qr.html','animal-health-id.html'];
 (async()=>{let count=0;const browser=await chromium.launch({headless:true});try{
  for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
   const page=await browser.newPage({viewport});
@@ -33,5 +33,5 @@ const pages=['index.html','account.html','doctor.html','appointment.html','booki
   }
   await page.close();
  }
- console.log('FEATURE19 ACCESSIBILITY SMOKE TOTAL '+count+' PASSED — 23 pages × desktop/mobile; not full WCAG certification');
+ console.log('FEATURE19 ACCESSIBILITY SMOKE TOTAL '+count+' PASSED — 27 pages × desktop/mobile; not full WCAG certification');
 }finally{await browser.close()}})().catch(e=>{console.error('FAIL Feature19 accessibility '+String(e?.message||e));process.exitCode=1});
