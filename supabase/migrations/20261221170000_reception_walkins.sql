@@ -38,12 +38,12 @@ begin
   raise exception 'Invalid walk-in intake';
  end if;
  insert into public.reception_walkins(clinic_id,registered_by,kind,animal_species,animal_label,arrival_note,client_nonce)
- values(p_clinic_id,auth.uid(),p_kind,p_species,btrim(p_animal_label),nullif(btrim(p_note),''),p_client_nonce)
+ values(p_clinic_id,auth.uid(),p_kind,p_species,btrim(p_animal_label),nullif(btrim(coalesce(p_note,'')),''),p_client_nonce)
  on conflict (clinic_id,client_nonce) do nothing returning id into found_id;
  if found_id is null then
   select w.id into found_id from public.reception_walkins w where w.clinic_id=p_clinic_id and w.client_nonce=p_client_nonce
     and w.registered_by=auth.uid() and w.kind=p_kind and w.animal_species=p_species
-    and w.animal_label=btrim(p_animal_label) and w.arrival_note is not distinct from nullif(btrim(p_note),'');
+    and w.animal_label=btrim(p_animal_label) and w.arrival_note is not distinct from nullif(btrim(coalesce(p_note,'')),'');
   if found_id is null then raise exception 'Idempotency key already used with different details or staff'; end if;
  end if;
  return found_id;
