@@ -35,7 +35,7 @@ jobs:
           set -euo pipefail
           export PGPASSWORD=postgres
           psql -h 127.0.0.1 -p 54322 -U postgres -d postgres -v ON_ERROR_STOP=1 -f tests/local-qa/application-schema.sql >/tmp/veganfarm-integration-base.log
-          for file in 20261220130000_reception_checkin_stage1.sql 20261220143000_reception_qr_stage1b.sql 20261220144500_animal_health_id_stage1a.sql; do
+          for file in 20261220130000_reception_checkin_stage1.sql 20261220143000_reception_qr_stage1b.sql 20261220144500_animal_health_id_stage1a.sql 20261221160000_ai_rate_windows.sql; do
             psql -h 127.0.0.1 -p 54322 -U postgres -d postgres -v ON_ERROR_STOP=1 -f "/tmp/veganfarm-integration-migrations/$file" >/dev/null
             echo "Applied combined isolated migration: $file"
           done
@@ -54,6 +54,7 @@ jobs:
           python3 -m http.server 4173 --bind 127.0.0.1 >/tmp/veganfarm-integration-web.log 2>&1 &
           node tests/local-qa/auth-smoke.cjs
           node tests/local-qa/authorization.cjs
+          node tests/local-qa/ai-rate-limit.cjs
           node tests/local-qa/portal-browser.cjs
           node tests/local-qa/cross-feature-journey.cjs
           node tests/local-qa/full-customer-reception.cjs
