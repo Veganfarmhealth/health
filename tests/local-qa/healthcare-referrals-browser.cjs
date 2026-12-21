@@ -52,7 +52,7 @@ async function sessionPage(browser,who,viewport){
   const ours=await sessionPage(browser,owner,{width:390,height:844});
   try{
    const page=ours.page;await page.locator('#referralWorkspace').waitFor({state:'visible',timeout:30000});
-   await page.locator('#refDestination option').last().waitFor();
+   await page.waitForFunction(()=>document.querySelector('#refDestination')?.options.length>1);
    pass('signed-in owner sees private referral workspace',await page.getByRole('heading',{name:'My private clinic referrals'}).isVisible());
    await page.locator('#refAnimal').selectOption(animalId);
    await page.locator('#refSource').selectOption(source.id);
