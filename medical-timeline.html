@@ -19,7 +19,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 <label>Symptoms observed<textarea id="symptoms" maxlength="600" rows="3" placeholder="Describe what you saw, without guessing a diagnosis"></textarea></label>
 <label>Care notes<textarea id="note" maxlength="600" rows="3"></textarea></label><button type="submit" id="saveRecovery">Save private observation</button>
 </form><p id="recoveryStatus" role="status" aria-live="polite"></p></section>
-<section class="card"><h2>Private vaccination history</h2><p class="note">Record vaccinations already administered. Enter a reminder date agreed with your veterinarian. These are personal reminders, not a recommended vaccination schedule.</p><form id="vaccinationForm"><label>Vaccine name<input id="vaccine" required maxlength="120"></label><label>Date administered<input id="administered" type="date" required></label><label>Optional reminder date<input id="reminder" type="date"></label><button type="submit">Save vaccination record</button></form><p id="vaccinationStatus" role="status"></p><div id="vaccinations"></div></section><section class="card"><h2>Veterinarian-authored history</h2><div id="timeline" aria-live="polite"></div></section>
+<section class="card"><h2>Private vaccination history</h2><p class="note">Record vaccinations already administered. Enter a reminder date agreed with your veterinarian. These are personal reminders, not a recommended vaccination schedule.</p><form id="vaccinationForm"><label>Vaccine name<input id="vaccine" required maxlength="120"></label><label>Date administered<input id="administered" type="date" required></label><label>Optional reminder date<input id="reminder" type="date"></label><button type="submit">Save vaccination record</button></form><p id="vaccinationStatus" role="status"></p><div id="vaccinations" aria-live="polite"></div></section><section class="card"><h2>Veterinarian-authored history</h2><div id="timeline" aria-live="polite"></div></section>
 <section class="card"><h2>Owner-reported recovery updates</h2><div id="reports" aria-live="polite"></div></section>
 </div>
 <p class="note">Do not share medical records in public posts. Clinic consent can be revoked immediately for future access; clinicians may retain copies already lawfully downloaded. For suspected emergencies, use <a href="emergency.html">public SOS guidance</a> without waiting for this page.</p>
@@ -30,7 +30,37 @@ const e=id=>document.getElementById(id);let uid=null,animals=new Map();
 const text=(tag,value)=>{const el=document.createElement(tag);el.textContent=value;return el};
 async function auth(){const r=await db.auth.getUser();if(r.error||r.data.user?.id!==uid)throw Error('Account session ended. Please sign in again.');}
 let vaccinationEpoch=0;
-async function refreshVaccinations(){const epoch=++vaccinationEpoch,id=e('animal').value; e('vaccinations').replaceChildren(); await auth(); const r=await db.from('animal_vaccinations').select('id,vaccine,administered_on,reminder_on').eq('animal_id',id).order('administered_on',{ascending:false}); if(epoch!==vaccinationEpoch||!uid||e('animal').value!==id)return; if(r.error)throw Error('Unable to load vaccination history.'); for(const v of r.data){const row=text('article','');row.className='entry';row.append(text('strong',v.vaccine),text('p','Administered: '+v.administered_on));if(v.reminder_on)row.append(text('p','Personal reminder: '+v.reminder_on));const b=text('button','Remove vaccination record');b.onclick=async()=>{if(!confirm('Remove this private record?'))return;try{await auth();const d=await db.from('animal_vaccinations').delete().eq('id',v.id).select('id');if(d.error||!d.data.length)throw Error('Removal rejected.');await refreshVaccinations()}catch(err){e('vaccinationStatus').textContent=err.message}};row.append(b);e('vaccinations').append(row)}if(!r.data.length)e('vaccinations').append(text('p','No vaccination records yet.'));}
+async function refreshVaccinations(){
+ const epoch=++vaccinationEpoch,id=e('animal').value;
+ e('vaccinations').replaceChildren();
+ await auth();
+ const r=await db.from('animal_vaccinations').select('id,vaccine,administered_on,reminder_on')
+   .eq('animal_id',id).order('administered_on',{ascending:false}).limit(100);
+ if(epoch!==vaccinationEpoch||!uid||e('animal').value!==id)return;
+ if(r.error)throw Error('Unable to load vaccination history.');
+ const today=new Date(Date.now()+330*60000).toISOString().slice(0,10);
+ const upcoming=new Date(Date.now()+330*60000+30*86400000).toISOString().slice(0,10);
+ for(const v of r.data){
+  const row=text('article','');row.className='entry';
+  row.append(text('strong',v.vaccine),text('p','Administered: '+v.administered_on));
+  if(v.reminder_on){
+   const label=v.reminder_on<today?'Overdue personal reminder date':v.reminder_on<=upcoming?'Upcoming personal reminder date':'Personal reminder date';
+   row.append(text('p',label+': '+v.reminder_on));
+  }
+  const b=text('button','Remove vaccination record');b.type='button';
+  b.onclick=async()=>{if(!confirm('Remove this private record?'))return;
+   b.disabled=true;
+   try{await auth();const d=await db.from('animal_vaccinations').delete().eq('id',v.id).select('id');
+    if(d.error||!d.data.length)throw Error('Removal rejected.');
+    e('vaccinationStatus').textContent='Private vaccination record removed.';
+    await refreshVaccinations();
+   }catch(err){e('vaccinationStatus').textContent=err.message;b.disabled=false}
+  };
+  row.append(b);e('vaccinations').append(row);
+ }
+ if(!r.data.length)e('vaccinations').append(text('p','No vaccination records yet.'));
+}
+
 e('vaccinationForm').onsubmit=async ev=>{ev.preventDefault();const b=ev.currentTarget.querySelector('button');b.disabled=true;try{await auth();const r=await db.from('animal_vaccinations').insert({animal_id:e('animal').value,vaccine:e('vaccine').value.trim(),administered_on:e('administered').value,reminder_on:e('reminder').value||null});if(r.error)throw Error('Record rejected. Check dates and animal ownership.');e('vaccinationStatus').textContent='Private vaccination saved.';ev.target.reset();await refreshVaccinations()}catch(err){e('vaccinationStatus').textContent=err.message}finally{b.disabled=false}};
 async function refresh(){
  await refreshVaccinations();

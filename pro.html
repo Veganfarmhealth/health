@@ -57,7 +57,7 @@ async function loadDashboard(){
  if(!current())return;if(checkAdmin.error||checkStaff.error||(!checkAdmin.data&&!checkStaff.data))throw Error('Clinic access unavailable');
  metricLabels.forEach((label,i)=>{const card=document.createElement('div');card.className='metric';const title=document.createElement('span');title.textContent=label;const value=document.createElement('strong');value.textContent=String(results[i].count);card.append(title,value);e('metrics').append(card);});
  const rows=results[8].data;if(!Array.isArray(rows))throw Error('Activity unavailable');
- if(!rows.length)e('activity').textContent='No appointment activity recorded for this clinic.';
+ if(!rows.length){const empty=document.createElement('li');empty.textContent='No appointment activity recorded for this clinic.';e('activity').append(empty);}
  for(const row of rows){const item=document.createElement('li');item.textContent=new Date(row.occurred_at).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})+' · '+row.event_kind.replaceAll('_',' ')+(row.new_status?' · '+row.new_status.replaceAll('_',' '):'');e('activity').append(item);}
  e('dashboardStatus').textContent='Updated '+now.toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})+' IST. Today includes all statuses; upcoming includes active requests and confirmations. Other status totals are all-time.';
  }catch{if(current()){e('metrics').replaceChildren();e('activity').replaceChildren();e('dashboardStatus').textContent='Unable to load clinic statistics. No counts are displayed. Refresh to retry.';}}
