@@ -2,6 +2,7 @@
  * No signed URLs, public uploads, automatic clinic sharing or clinical interpretation.
  */
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.49.4';
+import {verifyMedicalFile} from './medical-file-validation.mjs';
 const db=createClient('https://fkktmbffvwyhgcbppwtv.supabase.co','sb_publishable_26iFCMK3wBuxR1kguUBNdw_lrIx9Ed4');
 const bucket='vfh-medical-private', e=id=>document.getElementById(id);
 let uid=null,ownerAnimals=new Map();
@@ -46,6 +47,7 @@ async function listDocuments(){
     download.disabled=true;
     try{
      await authCheck();
+     if(!confirm('Download a private document? File-format checks do not prove files are malware-free. Open only documents from trusted sources.'))return;
      const {data:blob,error:failure}=await db.storage.from(bucket).download(file.storage_path);
      if(failure||!blob)throw Error('Private download denied or file missing.');
      const url=URL.createObjectURL(blob),link=document.createElement('a');
@@ -145,17 +147,19 @@ e('medicalUpload').onsubmit=async event=>{
  try{
   await authCheck();
   if(!ownerAnimals.has(animal))throw Error('Select an animal you own.');
-  const types={'application/pdf':'pdf','image/jpeg':'jpg','image/png':'png'};
-  if(!selected||!types[selected.type]||selected.size<1||selected.size>5242880)throw Error('Only PDF, JPEG or PNG files up to 5 MB are allowed.');
+  // Verify actual file header/trailer (and image decoder) before any Storage request.
+  // A matching signature does not establish malware safety or clinical authenticity.
+  const inspected=await verifyMedicalFile(selected);
   const title=e('medicalTitle').value.trim();
   if(!title||title.length>120)throw Error('Enter a short document title.');
-  const path=uid+'/'+animal+'/'+crypto.randomUUID()+'.'+types[selected.type];
+  await authCheck();
+  const path=uid+'/'+animal+'/'+crypto.randomUUID()+'.'+inspected.extension;
   say('Uploading securely into your private animal folder…');
-  const uploaded=await db.storage.from(bucket).upload(path,selected,{contentType:selected.type,upsert:false,cacheControl:'0'});
+  const uploaded=await db.storage.from(bucket).upload(path,selected,{contentType:inspected.mime,upsert:false,cacheControl:'0'});
   if(uploaded.error)throw Error('Private upload rejected. Check file format and your permissions.');
   const metadata=await db.from('animal_medical_documents').insert({
    user_id:uid,animal_id:animal,storage_path:path,document_kind:e('medicalKind').value,
-   display_name:title,content_type:selected.type,file_size_bytes:selected.size
+   display_name:title,content_type:inspected.mime,file_size_bytes:inspected.size
   });
   if(metadata.error){
    await db.storage.from(bucket).remove([path]);

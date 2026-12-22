@@ -84,6 +84,8 @@ jobs:
           node tests/local-qa/ownerless-rescue-id.cjs
           node tests/local-qa/vaccinations.cjs
           node tests/local-qa/vaccinations-browser.cjs
+          node tests/local-qa/medical-file-validation.cjs
+          node tests/local-qa/medical-file-upload-browser.cjs
           node tests/local-qa/medical-documents.cjs
           node tests/local-qa/medical-sharing.cjs
           node tests/local-qa/medical-caregiver.cjs

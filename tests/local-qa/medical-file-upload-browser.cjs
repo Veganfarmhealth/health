@@ -1,0 +1,85 @@
+/* Feature 13: authenticated owner medical upload with actual local Supabase Auth and Storage.
+ * Reject malformed files BEFORE Storage; synthetic data and genuine Chromium only.
+ */
+const assert=require('node:assert/strict'),{randomUUID}=require('node:crypto'),{chromium}=require('playwright');
+const base='http://127.0.0.1:54321',app='http://127.0.0.1:4173',anon=process.env.QA_ANON_KEY,service=process.env.QA_SERVICE_KEY;
+assert.ok(anon&&service,'Disposable local Supabase keys required');
+let n=0;function pass(label,ok){assert.ok(ok,label);console.log('PASS medical upload browser '+label);n++}
+async function api(path,method='GET',body,token=anon){
+ const response=await fetch(base+path,{method,headers:{apikey:anon,Authorization:'Bearer '+token,Accept:'application/json',
+  Prefer:'return=representation',...(body===undefined?{}:{'Content-Type':'application/json'})},
+  ...(body===undefined?{}:{body:JSON.stringify(body)})});
+ const raw=await response.text();let data=null;try{data=JSON.parse(raw)}catch{}
+ return{ok:response.ok,data,status:response.status};
+}
+async function user(label){
+ const email='vfh-medical-upload-'+label+'-'+randomUUID()+'@example.invalid',password=randomUUID()+randomUUID();
+ const made=await api('/auth/v1/admin/users','POST',{email,password,email_confirm:true},service);assert.ok(made.ok);
+ const session=await api('/auth/v1/token?grant_type=password','POST',{email,password});assert.ok(session.ok&&session.data?.access_token);
+ return {id:made.data.id,token:session.data.access_token,session:session.data};
+}
+async function pageFor(browser,who){
+ const ctx=await browser.newContext({viewport:{width:390,height:844},acceptDownloads:true});
+ await ctx.route('https://fkktmbffvwyhgcbppwtv.supabase.co/**',route=>route.abort());
+ await ctx.route('**/*',async route=>{
+  const u=new URL(route.request().url());
+  if(u.origin!==app||!(u.pathname.endsWith('.html')||u.pathname.endsWith('.js')))return route.continue();
+  const response=await route.fetch();
+  const body=(await response.text()).replaceAll('https://fkktmbffvwyhgcbppwtv.supabase.co',base)
+   .replace(/sb_publishable_[A-Za-z0-9_-]+/g,anon);
+  await route.fulfill({response,body,contentType:u.pathname.endsWith('.html')?'text/html':'application/javascript'});
+ });
+ const page=await ctx.newPage();
+ await page.goto(app+'/emergency.html',{waitUntil:'domcontentloaded'});
+ await page.evaluate(async({base,anon,session})=>{
+  const {createClient}=await import('https://esm.sh/@supabase/supabase-js@2.49.4');
+  const client=createClient(base,anon);
+  const result=await client.auth.setSession({access_token:session.access_token,refresh_token:session.refresh_token});
+  if(result.error||!result.data.session)throw Error('Genuine local GoTrue session unavailable');
+ },{base,anon,session:who.session});
+ await page.goto(app+'/account.html',{waitUntil:'domcontentloaded'});
+ await page.locator('#medicalRecords').waitFor({state:'visible',timeout:30000});
+ return {ctx,page};
+}
+async function main(){
+ const [owner,foreign]=await Promise.all([user('owner'),user('foreign')]);
+ const a=await api('/rest/v1/customer_animals?select=*','POST',{name:'Synthetic medical upload dog',species:'Dog'},owner.token);
+ assert.ok(a.ok&&a.data.length===1);
+ const animal=a.data[0].id;
+ const browser=await chromium.launch();
+ try{
+  const current=await pageFor(browser,owner);
+  try{
+   const page=current.page;
+   await page.locator('#medicalAnimal').selectOption(animal);
+   await page.locator('#medicalTitle').fill('Synthetic medical test document');
+   const pdf=Buffer.from('%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\n%%EOF\n');
+   let storagePosts=0;
+   page.on('request',request=>{if(request.url().includes('/storage/v1/object/vfh-medical-private/')&&request.method()==='POST')storagePosts++});
+   await page.locator('#medicalFile').setInputFiles({name:'spoofed.pdf',mimeType:'application/pdf',buffer:Buffer.from('not actually a PDF')});
+   await page.locator('#medicalUploadButton').click();
+   await page.locator('#medicalStatus').getByText(/PDF file content or ending does not match/).waitFor({timeout:30000});
+   pass('disguised PDF blocked before any private Storage request',storagePosts===0);
+   await page.locator('#medicalFile').setInputFiles({name:'disguised.png',mimeType:'image/png',buffer:pdf});
+   await page.locator('#medicalUploadButton').click();
+   await page.locator('#medicalStatus').getByText(/PNG file structure does not match/).waitFor({timeout:30000});
+   pass('PDF masquerading as PNG refused without Storage writes',storagePosts===0);
+   await page.locator('#medicalFile').setInputFiles({name:'synthetic-report.pdf',mimeType:'application/pdf',buffer:pdf});
+   await page.locator('#medicalUploadButton').click();
+   await page.locator('#medicalStatus').getByText('Private veterinary document uploaded.').waitFor({timeout:30000});
+   pass('valid synthetic PDF uploaded through genuine authenticated browser',storagePosts===1);
+   const saved=await api('/rest/v1/animal_medical_documents?select=id,storage_path&animal_id=eq.'+animal,'GET',undefined,owner.token);
+   pass('genuine private metadata persisted for correct owner animal',saved.ok&&saved.data?.length===1&&saved.data[0].storage_path.startsWith(owner.id+'/'+animal+'/'));
+   const other=await api('/rest/v1/animal_medical_documents?select=id&animal_id=eq.'+animal,'GET',undefined,foreign.token);
+   pass('other authenticated account cannot see private medical metadata',other.ok&&other.data.length===0);
+   const file=await fetch(base+'/storage/v1/object/authenticated/vfh-medical-private/'+saved.data[0].storage_path,{
+    headers:{apikey:anon,Authorization:'Bearer '+foreign.token}
+   });
+   pass('other account cannot download stored synthetic PDF bytes',!file.ok);
+   pass('file safety warning does not claim malware scanning',(await page.locator('#medicalRecords').innerText()).includes('do not scan for malware'));
+   pass('upload interface remains within mobile viewport',await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+  }finally{await current.ctx.close();}
+ }finally{await browser.close()}
+ console.log('FEATURE13 MEDICAL UPLOAD AUTHENTICATED BROWSER TOTAL '+n+' PASSED; genuine local Auth and Storage');
+}
+main().catch(e=>{console.error('FAIL medical upload browser '+String(e.stack||e).replace(/[a-f0-9]{48}/g,'[REDACTED]'));process.exitCode=1});
