@@ -33,8 +33,8 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{ou
 <script type="module">
 import{createClient}from'https://esm.sh/@supabase/supabase-js@2.49.4';
 const db=createClient('https://fkktmbffvwyhgcbppwtv.supabase.co','sb_publishable_26iFCMK3wBuxR1kguUBNdw_lrIx9Ed4');
-const e=id=>document.getElementById(id);let uid=null,epoch=0,subscription=null,contextVersion=0;
-function clearAccess(){contextVersion++;epoch++;uid=null;const old=subscription;subscription=null;if(old)void db.removeChannel(old);e('panel').hidden=true;e('items').replaceChildren();e('issued').textContent='';e('reference').value='';}
+const e=id=>document.getElementById(id);let uid=null,epoch=0,subscription=null,contextVersion=0,watchEpoch=0;
+function clearAccess(){contextVersion++;epoch++;watchEpoch++;uid=null;const old=subscription;subscription=null;if(old)void db.removeChannel(old);e('panel').hidden=true;e('items').replaceChildren();e('issued').textContent='';e('reference').value='';}
 window.addEventListener('pagehide',clearAccess);
 const say=s=>e('status').textContent=s;
 const validUuid=s=>/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(s);
@@ -98,11 +98,11 @@ async function load(){
  }catch(err){if(epoch===requested)say(err.message);}
 }
 async function watch(){
- const version=contextVersion,clinic=e('clinic').value,old=subscription;subscription=null;
+ const version=contextVersion,ticket=++watchEpoch,clinic=e('clinic').value,old=subscription;subscription=null;
  if(old)await db.removeChannel(old);
- if(!uid||!clinic||version!==contextVersion)return;
- subscription=db.channel('queue-staff-'+clinic).on('postgres_changes',{event:'*',schema:'public',table:'clinic_queue_entries',filter:'clinic_id=eq.'+clinic},()=>{if(version===contextVersion&&uid&&!document.hidden)load();}).subscribe(status=>{
-  if(version!==contextVersion||!uid||e('clinic').value!==clinic)return;
+ if(!uid||!clinic||version!==contextVersion||ticket!==watchEpoch)return;
+ subscription=db.channel('queue-staff-'+clinic).on('postgres_changes',{event:'*',schema:'public',table:'clinic_queue_entries',filter:'clinic_id=eq.'+clinic},()=>{if(version===contextVersion&&ticket===watchEpoch&&uid&&e('clinic').value===clinic&&!document.hidden)load();}).subscribe(status=>{
+  if(version!==contextVersion||ticket!==watchEpoch||!uid||e('clinic').value!==clinic)return;
   if(status==='SUBSCRIBED'){if(!document.hidden)void load();}
   else if(status==='CHANNEL_ERROR'||status==='TIMED_OUT'||status==='CLOSED'){
    say('Live queue connection interrupted. Secure refresh remains available; reconnecting where possible.');
@@ -125,7 +125,7 @@ e('register').onsubmit=async ev=>{
 };
 e('clinic').onchange=()=>{contextVersion++;epoch++;e('issued').textContent='';e('reference').value='';watch();load();};
 e('refresh').onclick=load;
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&uid)load()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&uid){void watch();void load();}});
 setInterval(()=>{if(!document.hidden&&uid)load()},15000);
 db.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT'){clearAccess();say('Signed out.');}});
 async function init(){

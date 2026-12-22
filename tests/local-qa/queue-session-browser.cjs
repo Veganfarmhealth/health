@@ -69,6 +69,19 @@ async function pageFor(browser,who,filename,viewport){
    await page.locator('#clinic').selectOption(b.id);
    await page.waitForFunction(()=>document.querySelectorAll('#items article').length===1);
    pass('rapid clinic switch rejects stale previous clinic rendering',await page.locator('#clinic').inputValue()===b.id&&await page.locator('#items article').count()===1);
+   // Rapid resume events can trigger overlapping removeChannel() promises.
+   // Only the latest subscription generation may remain active.
+   await page.evaluate(()=>{
+    Object.defineProperty(document,'hidden',{configurable:true,get:()=>true});
+    document.dispatchEvent(new Event('visibilitychange'));
+    Object.defineProperty(document,'hidden',{configurable:true,get:()=>false});
+    document.dispatchEvent(new Event('visibilitychange'));
+    document.dispatchEvent(new Event('visibilitychange'));
+    document.dispatchEvent(new Event('visibilitychange'));
+   });
+   await page.waitForFunction(()=>document.querySelectorAll('#items article').length===1);
+   pass('rapid foreground reconnect maintains only the selected clinic records',
+    await page.locator('#clinic').inputValue()===b.id&&await page.locator('#items article').count()===1);
    pass('staff mobile page fits 390px',await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
    const axe=await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa','wcag21a','wcag21aa']).analyze();
    pass('staff screen has no serious/critical axe violations',!axe.violations.some(v=>v.impact==='serious'||v.impact==='critical'));

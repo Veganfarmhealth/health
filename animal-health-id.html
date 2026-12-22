@@ -177,21 +177,24 @@ function toolsForAnimal(card,a,healthId,existingPath,expected,epoch){
   remove.disabled=true;save.disabled=true;result.textContent='';
   try{
    if(!await sessionValid(expected,epoch))throw Error('Session changed. Sign in again.');
-   const rpc=await db.rpc('clear_animal_identity_photo',{p_animal_id:a.id});
-   if(rpc.error)throw Error('Owner-only photo removal was denied.');
+   // Delete actual Storage bytes before unbinding metadata, so a failed API
+   // deletion leaves the original record available for a safe owner retry.
+   const oldPath=currentPath;
+   if(!oldPath)throw Error('No current private photograph.');
+   const deletion=await db.storage.from(bucket).remove([oldPath]);
+   if(deletion.error)throw Error('Private Storage cleanup failed. Photo remains linked; retry removal.');
    if(!await sessionValid(expected,epoch))return;
-   const oldPath=rpc.data||currentPath;
+   const rpc=await db.rpc('clear_animal_identity_photo_if_path',{p_animal_id:a.id,p_expected_path:oldPath});
+   if(rpc.error)throw Error('Storage bytes removed, but identity metadata cleanup failed. Refresh and retry.');
+   if(rpc.data!==true)throw Error('Photo changed in another session. Refresh to view the current photograph.');
+   if(!await sessionValid(expected,epoch))return;
    currentPath='';
    if(img.src?.startsWith('blob:')){
     URL.revokeObjectURL(img.src);
     photoUrls=photoUrls.filter(u=>u!==img.src);
    }
    img.removeAttribute('src');img.hidden=true;input.value='';
-   result.textContent='Private photograph removed from animal identity.';
-   if(oldPath){
-    const deletion=await db.storage.from(bucket).remove([oldPath]);
-    if(deletion.error)result.textContent='Photo detached from identity; old private object cleanup requires review.';
-   }
+   result.textContent='Private photograph removed from animal identity and private Storage.';
   }catch(err){result.textContent=err.message||'Photo could not be removed.';}
   finally{save.disabled=false;remove.disabled=!currentPath;}
  };

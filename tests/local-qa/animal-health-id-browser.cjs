@@ -93,8 +93,11 @@ async function main(){
    pass('owner identity attributes survive session-backed reload',await own.page.locator('.identity-details').first().innerText().then(s=>s.includes('Indie')&&s.includes('18 months')&&s.includes('female')));
    await own.page.locator('.identity-photo').first().waitFor({state:'visible',timeout:30000});
    await own.page.getByRole('button',{name:'Remove private photo'}).first().click();
-   await own.page.getByText('Private photograph removed from animal identity.').waitFor({timeout:30000});
+   await own.page.getByText('Private photograph removed from animal identity and private Storage.').waitFor({timeout:30000});
    pass('owner removes previously saved photo from private identity',await own.page.locator('.identity-photo').first().isHidden());
+   const afterRemoval=await fetch(base+'/storage/v1/object/authenticated/vfh-animal-photo-private/'+photoMeta.data[0].storage_path,{
+    headers:{apikey:anon,Authorization:'Bearer '+owner.token}});
+   pass('owner photo removal also deletes underlying private Storage bytes',!afterRemoval.ok);
    await own.page.reload({waitUntil:'domcontentloaded'});
    await own.page.locator('.identity-editor .identity-details').waitFor({state:'visible',timeout:30000});
    pass('removed photo stays absent after reload',await own.page.locator('.identity-photo').count()===1&&await own.page.locator('.identity-photo').first().isHidden());

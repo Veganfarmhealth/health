@@ -93,6 +93,12 @@ async function main(){
  const afterFailedClear=await db('animal_identity_photos','GET',undefined,owner.token,
   '?select=storage_path&animal_id=eq.'+animal);
  pass('foreign removal does not disturb owner photograph',afterFailedClear.ok&&afterFailedClear.data.length===1);
+ const foreignConditional=await rpc('clear_animal_identity_photo_if_path',{p_animal_id:animal,p_expected_path:photoPath},other.token);
+ pass('other owner cannot conditionally unlink a private animal photo',!foreignConditional.ok);
+ const staleConditional=await rpc('clear_animal_identity_photo_if_path',{p_animal_id:animal,p_expected_path:owner.id+'/'+animal+'/'+randomUUID()+'.png'},owner.token);
+ pass('stale photo cleanup cannot detach newer photo metadata',staleConditional.ok&&staleConditional.data===false);
+ const stillBound=await db('animal_identity_photos','GET',undefined,owner.token,'?select=storage_path&animal_id=eq.'+animal);
+ pass('conditional cleanup preserves current owner photo',stillBound.ok&&stillBound.data[0]?.storage_path===photoPath);
  const ownerClear=await rpc('clear_animal_identity_photo',{p_animal_id:animal},owner.token);
  pass('owner can detach own private identity photograph',ownerClear.ok&&ownerClear.data===photoPath);
  const afterClear=await db('animal_identity_photos','GET',undefined,owner.token,
