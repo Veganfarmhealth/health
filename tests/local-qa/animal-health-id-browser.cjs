@@ -80,6 +80,26 @@ async function main(){
    await own.page.locator('#animals .identity-photo').waitFor({state:'visible',timeout:30000});
    pass('owner photograph survives real browser reload without signed public link',await own.page.locator('.identity-photo').evaluate(el=>el.src.startsWith('blob:')));
 
+   const detail=own.page.locator('.identity-editor').first();
+   await detail.getByLabel('Breed (optional)').fill('Indie');
+   await detail.getByLabel('Approximate age in months (optional)').fill('18');
+   await detail.getByLabel('Sex (optional)').selectOption('female');
+   await detail.getByLabel('Identifying marks (optional)').fill('White patch on right ear');
+   await detail.getByRole('button',{name:'Save animal details'}).click();
+   await detail.getByText('Private animal details saved.').waitFor({timeout:30000});
+   pass('owner saves optional structured identification fields',await detail.locator('.identity-details').innerText().then(s=>s.includes('Indie')&&s.includes('18 months')&&s.includes('White patch')));
+   await own.page.reload({waitUntil:'domcontentloaded'});
+   await own.page.locator('.identity-editor .identity-details').waitFor({state:'visible',timeout:30000});
+   pass('owner identity attributes survive session-backed reload',await own.page.locator('.identity-details').first().innerText().then(s=>s.includes('Indie')&&s.includes('18 months')&&s.includes('female')));
+   await own.page.locator('.identity-photo').first().waitFor({state:'visible',timeout:30000});
+   await own.page.getByRole('button',{name:'Remove private photo'}).first().click();
+   await own.page.getByText('Private photograph removed from animal identity.').waitFor({timeout:30000});
+   pass('owner removes previously saved photo from private identity',await own.page.locator('.identity-photo').first().isHidden());
+   await own.page.reload({waitUntil:'domcontentloaded'});
+   await own.page.locator('.identity-editor .identity-details').waitFor({state:'visible',timeout:30000});
+   pass('removed photo stays absent after reload',await own.page.locator('.identity-photo').count()===1&&await own.page.locator('.identity-photo').first().isHidden());
+   pass('private opaque animal ID persists after details and photo removal',(await own.page.locator('#animals .card > p.id').innerText())===stableId);
+
    pass('owner mobile UI fits viewport',await own.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
   }finally{await own.context.close();}
   const foreign=await sessionPage(browser,other);

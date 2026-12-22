@@ -73,6 +73,36 @@ async function main(){
  pass('direct client metadata insertion remains forbidden',!directWrite.ok);
  const unrelated=await db('animal_health_ids','GET',undefined,owner.token,'?select=health_id&animal_id=eq.'+b.data[0].id);
  pass('owner cannot read unrelated animal identifier',unrelated.ok&&unrelated.data.length===0);
+ const ownDetails=await db('customer_animals','PATCH',{
+  breed:'Indie',approximate_age_months:18,date_of_birth:null,sex:'female',
+  identifying_marks:'White mark on right ear'
+ },owner.token,'?id=eq.'+animal+'&select=id,breed,approximate_age_months,date_of_birth,sex,identifying_marks');
+ pass('current owner can update only their animal identity fields',ownDetails.ok&&ownDetails.data.length===1&&ownDetails.data[0].breed==='Indie');
+ const noCrossEdit=await db('customer_animals','PATCH',{breed:'Unauthorized'},other.token,
+  '?id=eq.'+animal+'&select=id,breed');
+ pass('unrelated account cannot change other animal fields',!noCrossEdit.ok||noCrossEdit.data.length===0);
+ const afterCross=await db('customer_animals','GET',undefined,owner.token,
+  '?id=eq.'+animal+'&select=breed,approximate_age_months,identifying_marks');
+ pass('foreign edit does not mutate owner details',afterCross.ok&&afterCross.data[0].breed==='Indie'&&afterCross.data[0].approximate_age_months===18);
+ const badAges=await db('customer_animals','PATCH',{approximate_age_months:-5},owner.token,'?id=eq.'+animal);
+ pass('invalid negative animal age rejected at database',!badAges.ok);
+ const conflictingAge=await db('customer_animals','PATCH',{date_of_birth:'2025-01-01'},owner.token,'?id=eq.'+animal);
+ pass('birth date and approximate age conflict rejected',!conflictingAge.ok);
+ const foreignClear=await rpc('clear_animal_identity_photo',{p_animal_id:animal},other.token);
+ pass('foreign user cannot detach owner photograph',!foreignClear.ok);
+ const afterFailedClear=await db('animal_identity_photos','GET',undefined,owner.token,
+  '?select=storage_path&animal_id=eq.'+animal);
+ pass('foreign removal does not disturb owner photograph',afterFailedClear.ok&&afterFailedClear.data.length===1);
+ const ownerClear=await rpc('clear_animal_identity_photo',{p_animal_id:animal},owner.token);
+ pass('owner can detach own private identity photograph',ownerClear.ok&&ownerClear.data===photoPath);
+ const afterClear=await db('animal_identity_photos','GET',undefined,owner.token,
+  '?select=storage_path&animal_id=eq.'+animal);
+ pass('cleared photograph metadata stays absent',afterClear.ok&&afterClear.data.length===0);
+ const repeatClear=await rpc('clear_animal_identity_photo',{p_animal_id:animal},owner.token);
+ pass('repeating owner removal is safe and idempotent',repeatClear.ok&&repeatClear.data==='');
+ const stillStable=await db('animal_health_ids','GET',undefined,owner.token,
+  '?select=health_id&animal_id=eq.'+animal);
+ pass('identity edits and photo removal never regenerate permanent ID',stillStable.ok&&stillStable.data[0]?.health_id===one.data);
  console.log('FEATURE12 ANIMAL ID TOTAL '+passed+' PASSED: local Auth and owner privacy');
 }
 main().catch(err=>{console.error('FAIL animal ID QA '+String(err?.message||'unknown').replace(/VFH-[A-F0-9]{32}/g,'[REDACTED_ID]'));process.exitCode=1});
