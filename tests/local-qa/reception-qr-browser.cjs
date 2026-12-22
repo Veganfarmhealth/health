@@ -81,6 +81,14 @@ async function main(){
    await rec.page.reload({waitUntil:'domcontentloaded'});
    await rec.page.locator('#panel').waitFor({state:'visible',timeout:25000});
    pass('receptionist QR form is visible',await rec.page.locator('#qrForm').isVisible());
+   await rec.page.evaluate(()=>{const original=navigator.mediaDevices.getUserMedia;window.__releaseCamera=null;navigator.mediaDevices.getUserMedia=()=>new Promise(resolve=>{window.__releaseCamera=async()=>resolve(await original());});});
+   await rec.page.locator('#startCamera').click();
+   await rec.page.waitForFunction(()=>!!window.__releaseCamera);
+   await rec.page.evaluate(()=>{window.dispatchEvent(new Event('pagehide'));window.__releaseCamera();});
+   await rec.page.waitForFunction(()=>window.__cameraStopped===true);
+   pass('late camera permission after pagehide stops stream without exposing preview',await rec.page.locator('#qrVideo').isHidden());
+   await rec.page.reload({waitUntil:'domcontentloaded'});
+   await rec.page.locator('#panel').waitFor({state:'visible',timeout:25000});
    await rec.page.locator('#startCamera').click();
    await rec.page.waitForFunction(()=>document.querySelector('#qrCode')?.value.startsWith('vfh-reception:v1:'),undefined,{timeout:8000});
    pass('camera QR scanner detects and validates token format',await rec.page.locator('#qrCode').inputValue()===code);

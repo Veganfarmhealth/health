@@ -39,3 +39,6 @@ All counts are **separate suite totals**, not a unique-assertion count across th
 - No real patient records in QA, no paid services or model inference without specific prior authorization.
 - Free appointment booking, no advance, no platform fee or commission, and clinic-direct payment remain unchanged.
 - New changes to this document create a **new SHA**; the successful #50970744726 run attests only to the earlier source SHA above. A later document-only commit is not independently certified until its workflows complete.
+
+## Features 10–11 sprint (pending new CI)
+Baseline [integrated QA #51024260646](https://github.com/Veganfarmhealth/health/actions/runs/51024260646) passed at `027635556f6fb403c6b288742212658fab799962`. New account-bound staff invitation and late camera cancellation changes require exact-head testing. No hosted or physical device acceptance claimed. Tracker unchanged.

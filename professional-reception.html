@@ -121,28 +121,33 @@ function stopCamera(){
  e('startCamera').hidden=false;e('stopCamera').hidden=true;
 }
 e('startCamera').onclick=async()=>{
- if(cameraStream)return;
+ if(cameraStream||e('startCamera').disabled)return;
+ const epoch=++scanEpoch,clinic=e('clinic').value,viewer=uid;
+ e('startCamera').disabled=true;
  try{
   await check();
   if(!('BarcodeDetector' in window))throw Error('Camera QR detection is unavailable in this browser. Paste the QR code instead.');
   if(!navigator.mediaDevices?.getUserMedia)throw Error('Camera unavailable. Paste the QR code instead.');
   const detector=new BarcodeDetector({formats:['qr_code']});
-  const clinic=e('clinic').value;
-  cameraStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'},audio:false});
+  const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'},audio:false});
+  if(epoch!==scanEpoch||clinic!==e('clinic').value||viewer!==uid){stream.getTracks().forEach(t=>t.stop());return;}
+  cameraStream=stream;
   e('qrVideo').srcObject=cameraStream;e('qrVideo').hidden=false;await e('qrVideo').play();
   e('startCamera').hidden=true;e('stopCamera').hidden=false;
-  const epoch=++scanEpoch;
+  if(epoch!==scanEpoch||viewer!==uid)return;
   const scan=async()=>{
    if(epoch!==scanEpoch||clinic!==e('clinic').value)return;
    try{
     const codes=await detector.detect(e('qrVideo'));
+    if(epoch!==scanEpoch||clinic!==e('clinic').value||viewer!==uid)return;
     const found=codes.map(x=>x.rawValue||'').find(validQr);
     if(found){e('qrCode').value=found;stopCamera();e('qrStatus').textContent='QR scanned. Press Check in to confirm arrival.';return;}
    }catch{stopCamera();e('qrStatus').textContent='Camera scan stopped. You can paste the code manually.';return;}
    if(epoch===scanEpoch)requestAnimationFrame(scan);
   };
   requestAnimationFrame(scan);
- }catch(err){stopCamera();e('qrStatus').textContent=err.message;}
+ }catch(err){if(epoch===scanEpoch){stopCamera();e('qrStatus').textContent=err.message;}}
+ finally{e('startCamera').disabled=false;}
 };
 e('stopCamera').onclick=stopCamera;
 e('qrForm').onsubmit=async ev=>{
@@ -211,6 +216,6 @@ e('checkin').onclick=async()=>{
   e('checkinStatus').textContent='Arrival recorded at '+fmt(record.checked_in_at)+'.';say('Reception check-in saved.');await loadRecent();
  }catch(err){e('checkinStatus').textContent=err.message;say('Unable to complete reception check-in.');}
 };
-db.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT'){stopCamera();uid=null;active=null;e('panel').hidden=true;e('recent').replaceChildren();say('Signed out.');}});
+db.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT'){stopCamera();uid=null;active=null;e('panel').hidden=true;clearAppointment();e('qrCode').value='';e('appointmentId').value='';e('walkinForm').reset();e('recent').replaceChildren();say('Signed out.');}});
 init();
 </script></body></html>
