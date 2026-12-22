@@ -14,9 +14,9 @@ language sql
 stable
 security definer
 set search_path = ''
-as $
+as $fn$
   select exists(select 1 from public.admin_users where user_id = auth.uid())
-$;
+$fn$;
 revoke all on function health_private.is_health_admin() from public;
 grant execute on function health_private.is_health_admin() to authenticated;
 
