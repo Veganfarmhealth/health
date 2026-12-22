@@ -42,7 +42,15 @@ begin
   execute 'select storage.allow_any_operation($1)' into allowed using p_operations;
   return coalesce(allowed,false);
  end if;
- operation_name:=nullif(current_setting('storage.operation',true),'');
+ if to_regprocedure('storage.operation()') is not null then
+  execute 'select storage.operation()' into operation_name;
+ else
+  operation_name:=nullif(current_setting('storage.operation',true),'');
+ end if;
+ -- Older Storage versions can use the full storage.object.* prefix.
+ if left(coalesce(operation_name,''),8)='storage.' then
+  operation_name:=substr(operation_name,9);
+ end if;
  return operation_name is not null and operation_name=any(p_operations);
 end $body$;
 revoke all on function public.vfh_medical_storage_operation(text[]) from public,anon;
