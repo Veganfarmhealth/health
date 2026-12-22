@@ -86,6 +86,9 @@ async function api(path,method,body){
    await page.unroute('**/rest/v1/healthcare_network_providers**');
    await page.locator('#locate').click();
    pass('GPS denial handled with manual city and PIN fallback '+viewport.width,(await page.locator('#locationStatus').innerText()).includes('denied')&&(await page.evaluate(()=>window.__geoCount))===1);
+   // The global hover rule previously made this white secondary button green
+   // without changing its dark text. Explicitly exercise the actual hover state.
+   await page.locator('#locate').hover();
    const axe=await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa','wcag21a','wcag21aa']).analyze();
    const blocking=axe.violations.filter(x=>x.impact==='critical'||x.impact==='serious');
    console.log('SOS AXE '+viewport.width+' '+JSON.stringify(axe.violations.map(x=>({id:x.id,impact:x.impact,targets:x.nodes.slice(0,5).map(n=>n.target.join(' '))}))));

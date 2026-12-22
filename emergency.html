@@ -9,6 +9,8 @@ label,form{display:grid;gap:9px}form{gap:18px}input,select,button{font:inherit;b
 button{background:#17513b;color:white;cursor:pointer}button:disabled{opacity:.55;cursor:not-allowed}
 a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #ae893b;outline-offset:3px}
 button.secondary{background:#fff;color:#174934}
+/* Retain WCAG legibility when the global button hover turns a secondary control green. */
+button#locate:hover:not(:disabled),button#locate:focus-visible{background:#164a38;color:#fff;border-color:#164a38}
 button#whatsapp,button#whatsapp:hover,button#whatsapp:focus-visible{background:#164a38!important;color:#fff!important;border:2px solid #164a38!important;font-weight:700}.cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
 .muted{color:#4c6352;line-height:1.55}.status{overflow-wrap:anywhere}.facility{padding:18px 0;border-top:1px solid #dde5dc}
 .facility a{display:inline-block;margin:8px 12px 8px 0;color:#0b513c;font-weight:700}.facility h3{margin:4px 0}
