@@ -7,6 +7,7 @@ on:
       - 'supabase/migrations/20261220144500_animal_health_id_stage1a.sql'
       - 'supabase/migrations/20261221209000_animal_identity_private_photos.sql'
       - 'supabase/migrations/20261222110000_animal_identity_details_photo_removal.sql'
+      - 'supabase/migrations/20261222150000_animal_photo_race_safe_cleanup.sql'
       - 'tests/local-qa/animal-health-id.cjs'
       - 'tests/local-qa/animal-health-id-browser.cjs'
       - '.github/workflows/feature12-animal-id-qa.yml'
@@ -43,6 +44,7 @@ jobs:
           PGPASSWORD=postgres psql -h 127.0.0.1 -p 54322 -U postgres -d postgres -v ON_ERROR_STOP=1 -f /tmp/legacy-migrations/20261220144500_animal_health_id_stage1a.sql
           PGPASSWORD=postgres psql -h 127.0.0.1 -p 54322 -U postgres -d postgres -v ON_ERROR_STOP=1 -f /tmp/legacy-migrations/20261221209000_animal_identity_private_photos.sql
           PGPASSWORD=postgres psql -h 127.0.0.1 -p 54322 -U postgres -d postgres -v ON_ERROR_STOP=1 -f /tmp/legacy-migrations/20261222110000_animal_identity_details_photo_removal.sql
+          PGPASSWORD=postgres psql -h 127.0.0.1 -p 54322 -U postgres -d postgres -v ON_ERROR_STOP=1 -f /tmp/legacy-migrations/20261222150000_animal_photo_race_safe_cleanup.sql
       - name: Install Chromium for authenticated customer UI test
         run: |
           npm install --no-save --package-lock=false playwright@1.51.1
