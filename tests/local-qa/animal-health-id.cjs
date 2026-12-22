@@ -32,6 +32,13 @@ async function main(){
  const one=await rpc('issue_animal_health_id',{p_animal_id:animal},owner.token);
  pass('owner receives valid randomized stable ID',one.ok&&/^VFH-[A-F0-9]{32}$/.test(one.data));
  const two=await rpc('issue_animal_health_id',{p_animal_id:animal},owner.token);
+ const concurrentAnimal=await db('customer_animals','POST',{name:'Concurrent synthetic animal',species:'Dog'},owner.token);
+ assert.ok(concurrentAnimal.ok&&concurrentAnimal.data?.length===1);
+ const concurrentId=concurrentAnimal.data[0].id;
+ const issued=await Promise.all(Array.from({length:8},()=>rpc('issue_animal_health_id',{p_animal_id:concurrentId},owner.token)));
+ pass('eight concurrent first-issue requests return one permanent ID',issued.every(x=>x.ok&&x.data===issued[0].data)&&/^VFH-[A-F0-9]{32}$/.test(issued[0].data));
+ const uniqueRows=await db('animal_health_ids','GET',undefined,owner.token,'?select=health_id&animal_id=eq.'+concurrentId);
+ pass('concurrent issuance persists exactly one identity',uniqueRows.ok&&uniqueRows.data.length===1);
  pass('repeating ID issuance returns same stable ID',two.ok&&one.data===two.data);
  const outside=await db('animal_health_ids','GET',undefined,other.token,'?select=health_id&animal_id=eq.'+animal);
  pass('other customer cannot read animal identifier',outside.ok&&outside.data.length===0);

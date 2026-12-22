@@ -93,7 +93,21 @@ function toolsForAnimal(card,a,healthId,existingPath,expected,epoch){
  const hide=node('button','Hide private ID card');hide.type='button';
  ticket.append(privacy,qr,code,hide);
  const print=node('button','Print private ID card');print.type='button';
- print.onclick=()=>{if(!ticket.hidden)window.print();};ticket.append(print);
+ print.onclick=async()=>{if(!ticket.hidden&&await sessionValid(expected,epoch))window.print();};ticket.append(print);
+ const download=node('button','Download private QR card');download.type='button';ticket.append(download);
+ download.onclick=async()=>{
+  if(ticket.hidden||!await sessionValid(expected,epoch))return;
+  const canvas=document.createElement('canvas');canvas.width=720;canvas.height=820;
+  const ctx=canvas.getContext('2d');if(!ctx)return;
+  const image=new Image();image.src=await QRCode.toDataURL('vfh-animal-id:v1:'+healthId,{width:540,margin:3,errorCorrectionLevel:'M'});
+  await image.decode();if(ticket.hidden||!await sessionValid(expected,epoch))return;
+  ctx.fillStyle='#ffffff';ctx.fillRect(0,0,720,820);ctx.fillStyle='#174c3a';ctx.textAlign='center';
+  ctx.font='bold 32px sans-serif';ctx.fillText('Veganfarm Health',360,60);
+  ctx.font='24px sans-serif';ctx.fillText('Private Animal Health ID',360,105);
+  ctx.drawImage(image,90,130,540,540);ctx.font='20px monospace';ctx.fillText(healthId,360,720);
+  ctx.font='19px sans-serif';ctx.fillText('Identification only — no medical access',360,770);
+  const link=node('a');link.download='veganfarm-animal-id.png';link.href=canvas.toDataURL('image/png');link.click();
+ };
  card.append(toggle,ticket);
  const identity=node('section');identity.className='identity-editor';
  const headingIdentity=node('h3','Animal identity details');

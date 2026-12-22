@@ -61,7 +61,7 @@ async function load(){
   await check(clinic);
   const {data,error}=await db.from('clinic_queue_entries')
    .select('id,token_number,queue_date,status,status_version,emergency_priority,created_at')
-   .eq('clinic_id',clinic).order('created_at',{ascending:false}).limit(50);
+   .eq('clinic_id',clinic).order('emergency_priority',{ascending:false}).order('queue_date',{ascending:false}).order('token_number',{ascending:true}).limit(50);
   if(error)throw Error('Unable to load clinic queue.');
   if(epoch!==requested||e('clinic').value!==clinic)return;
   if(!data.length)e('items').append(element('p','No recent queue entries.'));
