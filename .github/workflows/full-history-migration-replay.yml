@@ -1,6 +1,11 @@
 name: Full historical migration replay (disposable)
 
 on:
+  push:
+    branches: [veganfarm-integration-qa]
+    paths:
+      - '.github/workflows/full-history-migration-replay.yml'
+      - 'supabase/migrations/**'
   workflow_dispatch:
 
 permissions:
