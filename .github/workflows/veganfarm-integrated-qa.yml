@@ -67,6 +67,7 @@ jobs:
           python3 -m http.server 4173 --bind 127.0.0.1 >/tmp/veganfarm-integration-web.log 2>&1 &
           node tests/local-qa/auth-smoke.cjs
           node tests/local-qa/authorization.cjs
+          node tests/local-qa/professional-staff-invitations.cjs
           node tests/local-qa/ai-rate-limit.cjs
           node tests/local-qa/portal-browser.cjs
           node tests/local-qa/cross-feature-journey.cjs

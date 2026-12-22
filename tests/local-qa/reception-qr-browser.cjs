@@ -89,6 +89,35 @@ async function main(){
    pass('late camera permission after pagehide stops stream without exposing preview',await rec.page.locator('#qrVideo').isHidden());
    await rec.page.reload({waitUntil:'domcontentloaded'});
    await rec.page.locator('#panel').waitFor({state:'visible',timeout:25000});
+   // A delayed video.play() must not restore active scanner controls after exit.
+   await rec.page.evaluate(()=>{
+    window.__resolveVideoPlay=null;
+    HTMLMediaElement.prototype.play=()=>new Promise(resolve=>{window.__resolveVideoPlay=resolve;});
+   });
+   await rec.page.locator('#startCamera').click();
+   await rec.page.waitForFunction(()=>typeof window.__resolveVideoPlay==='function');
+   await rec.page.evaluate(()=>{window.__cameraStopped=false;window.dispatchEvent(new Event('pagehide'));window.__resolveVideoPlay();});
+   await rec.page.waitForFunction(()=>window.__cameraStopped===true);
+   pass('late video playback cannot resurrect scanner controls after page exit',
+    await rec.page.locator('#qrVideo').isHidden()&&await rec.page.locator('#stopCamera').isHidden()&&await rec.page.locator('#startCamera').isVisible());
+   await rec.page.reload({waitUntil:'domcontentloaded'});
+   await rec.page.locator('#panel').waitFor({state:'visible',timeout:25000});
+   // Background tabs release camera immediately rather than continuing capture.
+   await rec.page.evaluate(()=>{
+    window.__cameraStopped=false;
+    window.BarcodeDetector=class{async detect(){return []}};
+   });
+   await rec.page.locator('#startCamera').click();
+   await rec.page.locator('#qrVideo').waitFor({state:'visible',timeout:10000});
+   await rec.page.evaluate(()=>{
+    Object.defineProperty(document,'hidden',{configurable:true,get:()=>true});
+    document.dispatchEvent(new Event('visibilitychange'));
+   });
+   await rec.page.waitForFunction(()=>window.__cameraStopped===true);
+   pass('background tab stops camera and hides preview',
+    await rec.page.locator('#qrVideo').isHidden()&&await rec.page.locator('#stopCamera').isHidden());
+   await rec.page.reload({waitUntil:'domcontentloaded'});
+   await rec.page.locator('#panel').waitFor({state:'visible',timeout:25000});
    await rec.page.locator('#startCamera').click();
    await rec.page.waitForFunction(()=>document.querySelector('#qrCode')?.value.startsWith('vfh-reception:v1:'),undefined,{timeout:8000});
    pass('camera QR scanner detects and validates token format',await rec.page.locator('#qrCode').inputValue()===code);

@@ -133,8 +133,10 @@ e('startCamera').onclick=async()=>{
   if(epoch!==scanEpoch||clinic!==e('clinic').value||viewer!==uid){stream.getTracks().forEach(t=>t.stop());return;}
   cameraStream=stream;
   e('qrVideo').srcObject=cameraStream;e('qrVideo').hidden=false;await e('qrVideo').play();
+  // A delayed video.play() can finish after clinic change, sign-out, or page exit.
+  // Never restore active-camera controls for an obsolete scan generation.
+  if(epoch!==scanEpoch||clinic!==e('clinic').value||viewer!==uid||document.hidden)return;
   e('startCamera').hidden=true;e('stopCamera').hidden=false;
-  if(epoch!==scanEpoch||viewer!==uid)return;
   const scan=async()=>{
    if(epoch!==scanEpoch||clinic!==e('clinic').value)return;
    try{
@@ -184,6 +186,7 @@ e('walkinForm').onsubmit=async ev=>{
  finally{e('walkinSubmit').disabled=false;}
 };
 window.addEventListener('pagehide',stopCamera);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stopCamera();});
 e('clinic').onchange=()=>{walkinNonce=null;e('walkinForm').reset();e('walkinStatus').textContent='';stopCamera();e('qrCode').value='';e('qrStatus').textContent='';clearAppointment();e('appointmentId').value='';loadRecent();};
 e('refresh').onclick=loadRecent;
 e('lookup').onsubmit=async ev=>{
