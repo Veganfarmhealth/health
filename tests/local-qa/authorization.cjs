@@ -121,6 +121,10 @@ async function main(){
  pass('Approved reschedule updates protected slot',moved.ok&&moved.body[0].slot_id===second.id);
  const cancel=await rpc('cancel_own_appointment',{p_id:id},customer.token);
  pass('Owning customer cancels appointment RPC',cancel.ok&&cancel.body===true);
+ const terminalReopen=await rpc('clinic_appointment_action',{p_id:id,p_status:'confirmed',p_note:''},reception.token);
+ pass('Feature18 clinic RPC cannot resurrect cancelled appointments',denied(terminalReopen));
+ const terminalCompletion=await rpc('clinic_appointment_action',{p_id:id,p_status:'completed',p_note:''},owner.token);
+ pass('Feature18 clinic RPC cannot complete cancelled appointments',denied(terminalCompletion));
  const forbiddenCancel=await rpc('cancel_own_appointment',{p_id:id},manager.token);
  pass('Other professional cannot cancel as customer',denied(forbiddenCancel));
  const payload=(who)=>({user_id:who.id,clinic_id:a.id,animal_name:'Synthetic Test Dog',reason:'Synthetic race test',slot_id:third.id,requested_at:third.starts_at});

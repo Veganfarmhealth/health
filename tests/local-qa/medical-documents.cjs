@@ -18,6 +18,16 @@ async function person(label){
 async function storage(path,method,token,body,mime='application/pdf'){
  return fetch(api+'/storage/v1/'+path,{method,headers:{apikey:anon,Authorization:'Bearer '+token, ...(body?{'Content-Type':mime}:{})},...(body?{body}:{})});
 }
+
+// Disposable-local-only fixture: represents a simulated scanner clearance state
+// solely for testing RLS after clearance; NOT an actual scan or medical safety claim.
+function localFixtureClear(id){
+ if(!/^[0-9a-f-]{36}$/.test(id))throw Error('Invalid synthetic ID');
+ const {execFileSync}=require('node:child_process');
+ const sql="update public.animal_medical_documents set screening_status='cleared',scanner_evidence_id='LOCAL_SYNTHETIC_TEST_ONLY_NOT_SCANNED',screened_at=now(),cleared_at=now() where id='"+id+"'::uuid";
+ execFileSync('psql',['-h','127.0.0.1','-p','54322','-U','postgres','-d','postgres','-v','ON_ERROR_STOP=1','-c',sql],{env:{...process.env,PGPASSWORD:'postgres'},stdio:'ignore'});
+}
+
 (async()=>{
  const [owner,foreign]=await Promise.all([person('owner'),person('foreign')]);
  const a=await req('/rest/v1/customer_animals?select=*','POST',{name:'Synthetic medical pet',species:'Dog'},owner.token);assert.ok(a.ok&&a.data.length===1);
@@ -52,7 +62,7 @@ async function storage(path,method,token,body,mime='application/pdf'){
  }
  pass('signed-in animal owner uploads synthetic private PDF',uploaded.ok);
  const self=await storage('object/authenticated/vfh-medical-private/'+path,'GET',owner.token);
- pass('owner can download exact synthetic bytes',self.ok&&Buffer.from(await self.arrayBuffer()).equals(fakePdf));
+ pass('owner cannot download unscanned upload',!self.ok);
  const unauthorized=await storage('object/authenticated/vfh-medical-private/'+path,'GET',foreign.token);
  pass('different user cannot download',!unauthorized.ok);
  const noAuth=await storage('object/authenticated/vfh-medical-private/'+path,'GET',anon);
@@ -72,6 +82,12 @@ async function storage(path,method,token,body,mime='application/pdf'){
   display_name:'Synthetic test-only report',content_type:'application/pdf',file_size_bytes:fakePdf.length};
  const saved=await req('/rest/v1/animal_medical_documents?select=*','POST',doc,owner.token);
  pass('owner creates private metadata',saved.ok&&saved.data.length===1);
+ pass('new record defaults to pending quarantine',saved.data[0].screening_status==='pending');
+ const forgedClear=await req('/rest/v1/animal_medical_documents?id=eq.'+saved.data[0].id,'PATCH',{screening_status:'cleared',scanner_evidence_id:'FORGED'},owner.token);
+ pass('owner cannot forge scanner clearance',!forgedClear.ok);
+ localFixtureClear(saved.data[0].id);
+ const fixtureRead=await storage('object/authenticated/vfh-medical-private/'+path,'GET',owner.token);
+ pass('synthetic local post-clearance fixture remains owner readable',fixtureRead.ok&&Buffer.from(await fixtureRead.arrayBuffer()).equals(fakePdf));
  const foreignRead=await req('/rest/v1/animal_medical_documents?select=id','GET',undefined,foreign.token);
  pass('foreign user cannot enumerate metadata',foreignRead.ok&&foreignRead.data.length===0);
  const anonymousRead=await req('/rest/v1/animal_medical_documents?select=id','GET',undefined,anon);

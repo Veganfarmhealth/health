@@ -23,6 +23,14 @@ async function storage(path,method,token,body,mime='application/pdf'){
  const r=await fetch(base+'/storage/v1/'+path,{method,headers:{apikey:anon,Authorization:'Bearer '+token,...(body?{'Content-Type':mime}:{})},...(body?{body}:{})});
  return{ok:r.ok,status:r.status,bytes:r.ok?Buffer.from(await r.arrayBuffer()):Buffer.alloc(0)};
 }
+
+// Local disposable-DB fixture for post-screening RLS transitions, NOT a malware scan.
+function localFixtureClear(id){
+ if(!/^[0-9a-f-]{36}$/.test(id))throw Error('Invalid fixture UUID');
+ const {execFileSync}=require('node:child_process');
+ execFileSync('psql',['-h','127.0.0.1','-p','54322','-U','postgres','-d','postgres','-v','ON_ERROR_STOP=1','-c',"update public.animal_medical_documents set screening_status='cleared',scanner_evidence_id='LOCAL_SYNTHETIC_TEST_ONLY_NOT_SCANNED',screened_at=now(),cleared_at=now() where id='"+id+"'::uuid"],{env:{...process.env,PGPASSWORD:'postgres'},stdio:'ignore'});
+}
+
 (async()=>{
  const [owner,caregiver,other,foreignOwner]=await Promise.all(['owner','caregiver','stranger','other-owner'].map(user));
  const animal=await api('/rest/v1/customer_animals?select=*','POST',{name:'Synthetic street dog',species:'Dog'},owner.token);
@@ -36,6 +44,9 @@ async function storage(path,method,token,body,mime='application/pdf'){
   assert.ok(upload.ok,'Owner creates private Storage object');
   const meta=await api('/rest/v1/animal_medical_documents?select=*','POST',{user_id:owner.id,animal_id:animalId,storage_path:path,document_kind:'report',display_name:label,content_type:'application/pdf',file_size_bytes:bytes.length},owner.token);
   assert.ok(meta.ok&&meta.data.length===1,'Owner creates document metadata');
+  const pending=await storage('object/authenticated/vfh-medical-private/'+path,'GET',owner.token);
+  assert.ok(!pending.ok,'Unscanned bytes cannot be downloaded');
+  localFixtureClear(meta.data[0].id);
   return {id:meta.data[0].id,path};
  }
  const doc=await addDocument('Synthetic caregiver attachment'),unshared=await addDocument('Another private owner report');

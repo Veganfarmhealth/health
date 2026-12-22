@@ -66,7 +66,7 @@ async function main(){
    pass('PDF masquerading as PNG refused without Storage writes',storagePosts===0);
    await page.locator('#medicalFile').setInputFiles({name:'synthetic-report.pdf',mimeType:'application/pdf',buffer:pdf});
    await page.locator('#medicalUploadButton').click();
-   await page.locator('#medicalStatus').getByText('Private veterinary document uploaded.').waitFor({timeout:30000});
+   await page.locator('#medicalStatus').getByText('Document uploaded into private quarantine. Downloads and sharing remain disabled until genuine scanner clearance.').waitFor({timeout:30000});
    pass('valid synthetic PDF uploaded through genuine authenticated browser',storagePosts===1);
    const saved=await api('/rest/v1/animal_medical_documents?select=id,storage_path&animal_id=eq.'+animal,'GET',undefined,owner.token);
    pass('genuine private metadata persisted for correct owner animal',saved.ok&&saved.data?.length===1&&saved.data[0].storage_path.startsWith(owner.id+'/'+animal+'/'));

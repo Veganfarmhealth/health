@@ -22,6 +22,14 @@ async function object(path,method,token,body,mime='application/pdf'){
  return{ok:r.ok,status:r.status,bytes};
 }
 const rpc=(name,payload,token)=>api('/rest/v1/rpc/'+name,'POST',payload,token);
+
+// Local synthetic clearance fixture only; NOT a malware scan.
+function localFixtureClear(id){
+ if(!/^[0-9a-f-]{36}$/.test(id))throw Error('Invalid fixture UUID');
+ const {execFileSync}=require('node:child_process');
+ execFileSync('psql',['-h','127.0.0.1','-p','54322','-U','postgres','-d','postgres','-v','ON_ERROR_STOP=1','-c',"update public.animal_medical_documents set screening_status='cleared',scanner_evidence_id='LOCAL_SYNTHETIC_TEST_ONLY_NOT_SCANNED',screened_at=now(),cleared_at=now() where id='"+id+"'::uuid"],{env:{...process.env,PGPASSWORD:'postgres'},stdio:'ignore'});
+}
+
 (async()=>{
  const [owner,vet,foreignVet,reception,outsider]=await Promise.all(['owner','vet','foreign-vet','reception','outsider'].map(user));
  const now=new Date().toISOString();
@@ -39,6 +47,9 @@ const rpc=(name,payload,token)=>api('/rest/v1/rpc/'+name,'POST',payload,token);
  const meta=await api('/rest/v1/animal_medical_documents?select=*','POST',
   {user_id:owner.id,animal_id:animal.id,storage_path:path,document_kind:'report',display_name:'Synthetic',content_type:'application/pdf',file_size_bytes:content.length},owner.token);
  assert.ok(meta.ok&&meta.data.length===1);const doc=meta.data[0];
+ const pending=await object('object/authenticated/vfh-medical-private/'+path,'GET',owner.token);
+ pass('unscanned owner upload cannot be downloaded',!pending.ok);
+ localFixtureClear(doc.id);
  const download=(who)=>object('object/authenticated/vfh-medical-private/'+path,'GET',who.token);
  pass('veterinarian has no access without owner consent',!(await download(vet)).ok);
  pass('anonymous cannot read files',!(await object('object/authenticated/vfh-medical-private/'+path,'GET',anon)).ok);

@@ -34,7 +34,7 @@ async function listDocuments(){
  try{
   await authCheck();say('Loading your private documents…');
   const {data,error}=await db.from('animal_medical_documents')
-   .select('id,storage_path,display_name,document_kind,content_type,created_at,file_size_bytes')
+   .select('id,storage_path,display_name,document_kind,content_type,created_at,file_size_bytes,screening_status')
    .eq('user_id',uid).eq('animal_id',animal).order('created_at',{ascending:false}).limit(100);
   if(error)throw Error('Private documents unavailable.');
   if(!data?.length)e('medicalList').append(docElement('p','No private documents for this animal.'));
@@ -42,7 +42,9 @@ async function listDocuments(){
    const card=docElement('article','');card.className='appointment-row';
    card.append(docElement('h4',file.display_name));
    card.append(docElement('p',file.document_kind+' · '+new Date(file.created_at).toLocaleDateString('en-IN')+' · '+Math.ceil(file.file_size_bytes/1024)+' KB'));
-   const download=docElement('button','Download privately');download.type='button';
+   const cleared=file.screening_status==='cleared';
+   card.append(docElement('p',cleared?'Scanner clearance recorded — private download available.':'Safety review '+(file.screening_status||'pending')+' — downloads and sharing are disabled.'));
+   const download=docElement('button','Download privately');download.type='button';download.disabled=!cleared;
    download.onclick=async()=>{
     download.disabled=true;
     try{
@@ -83,7 +85,7 @@ async function listDocuments(){
    for(const hours of [1,2,6,24,48]){const option=document.createElement('option');option.value=String(hours);option.textContent=hours+' hour'+(hours===1?'':'s');duration.append(option);}
    expiryLabel.append(duration);shareWrap.append(selectLabel,expiryLabel);
    const shareButton=docElement('button','Authorize selected clinic');
-   shareButton.type='button';
+   shareButton.type='button';shareButton.disabled=!cleared;
    const shareStatus=docElement('p','');shareStatus.setAttribute('role','status');shareStatus.setAttribute('aria-live','polite');
    const currentGrants=document.createElement('div');currentGrants.setAttribute('aria-label','Existing sharing authorizations');
    let clinicsLoaded=false;
@@ -122,6 +124,7 @@ async function listDocuments(){
     shareButton.disabled=true;
     try{
      await authCheck();await loadVerifiedClinics();
+     if(!cleared)throw Error('Scanner clearance required before sharing.');
      if(!select.value)throw Error('Select a verified clinic to authorize.');
      if(!confirm('Share only this document with authorized veterinarians at the selected clinic for '+duration.value+' hours?'))return;
      const {data,error}=await db.rpc('grant_medical_document',{p_document_id:file.id,p_clinic_id:select.value,p_hours:Number(duration.value)});
@@ -166,7 +169,7 @@ e('medicalUpload').onsubmit=async event=>{
    throw Error('Document metadata was rejected. Private upload was rolled back where possible.');
   }
   e('medicalUpload').reset();e('medicalAnimal').value=animal;
-  await listDocuments();say('Private veterinary document uploaded.');
+  await listDocuments();say('Document uploaded into private quarantine. Downloads and sharing remain disabled until genuine scanner clearance.');
  }catch(err){say(err.message);}finally{submit.disabled=!ownerAnimals.size;}
 };
 async function init(){

@@ -77,6 +77,14 @@ async function pageFor(browser,who,viewport){
  await page.goto(app+'/caregiver-medical.html',{waitUntil:'domcontentloaded'});
  return {context,page};
 }
+
+// Local disposable-DB synthetic fixture only; no malware scanner was run.
+function localFixtureClear(id){
+ if(!/^[0-9a-f-]{36}$/.test(id))throw Error('Invalid fixture UUID');
+ const {execFileSync}=require('node:child_process');
+ execFileSync('psql',['-h','127.0.0.1','-p','54322','-U','postgres','-d','postgres','-v','ON_ERROR_STOP=1','-c',"update public.animal_medical_documents set screening_status='cleared',scanner_evidence_id='LOCAL_SYNTHETIC_TEST_ONLY_NOT_SCANNED',screened_at=now(),cleared_at=now() where id='"+id+"'::uuid"],{env:{...process.env,PGPASSWORD:'postgres'},stdio:'ignore'});
+}
+
 (async()=>{
  const [owner,caregiver,other]=await Promise.all(['owner','caregiver','outsider'].map(user));
  const animal=await api('/rest/v1/customer_animals?select=*','POST',{name:'Synthetic rescued dog',species:'Dog'},owner.token);
@@ -87,6 +95,9 @@ async function pageFor(browser,who,viewport){
  assert.ok(upload.ok,'Synthetic file uploaded');
  const d=await api('/rest/v1/animal_medical_documents?select=*','POST',{user_id:owner.id,animal_id:animalId,storage_path:path,document_kind:'report',display_name:'Synthetic caregiver test report',content_type:'application/pdf',file_size_bytes:bytes.length},owner.token);
  assert.ok(d.ok&&d.data.length===1);
+ const pending=await fetch(base+'/storage/v1/object/authenticated/vfh-medical-private/'+path,{headers:{apikey:anon,Authorization:'Bearer '+owner.token}});
+ pass('unscanned document blocks owner direct download',!pending.ok);
+ localFixtureClear(d.data[0].id);
  const browser=await chromium.launch();
  try{
   const own=await pageFor(browser,owner,{width:390,height:844});
