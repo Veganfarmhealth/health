@@ -45,6 +45,32 @@ async function main(){
  pass('owner cannot directly rewrite stable health ID',!update.ok);
  const different=await rpc('issue_animal_health_id',{p_animal_id:b.data[0].id},other.token);
  pass('distinct animal has distinct stable ID',different.ok&&different.data!==one.data);
+ const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+p1ZkAAAAASUVORK5CYII=','base64');
+ const photoPath=owner.id+'/'+animal+'/'+randomUUID()+'.png';
+ const uploaded=await fetch(base+'/storage/v1/object/vfh-animal-photo-private/'+photoPath,{
+  method:'POST',headers:{apikey:anon,Authorization:'Bearer '+owner.token,'Content-Type':'image/png'},body:png
+ });
+ pass('real owner Storage upload succeeds in private photo bucket',uploaded.ok);
+ const bind=await rpc('set_animal_identity_photo',{p_animal_id:animal,p_storage_path:photoPath,p_content_type:'image/png',p_file_size:png.length},owner.token);
+ pass('owner can bind verified uploaded photo to own animal',bind.ok&&bind.data==='');
+ const visible=await db('animal_identity_photos','GET',undefined,owner.token,'?select=storage_path&animal_id=eq.'+animal);
+ pass('current owner can read private animal photo metadata',visible.ok&&visible.data.length===1&&visible.data[0].storage_path===photoPath);
+ const foreignPhoto=await db('animal_identity_photos','GET',undefined,other.token,'?select=storage_path&animal_id=eq.'+animal);
+ pass('other owner cannot enumerate private photo metadata',foreignPhoto.ok&&foreignPhoto.data.length===0);
+ const foreignBytes=await fetch(base+'/storage/v1/object/authenticated/vfh-animal-photo-private/'+photoPath,{headers:{apikey:anon,Authorization:'Bearer '+other.token}});
+ pass('other owner cannot download private animal photograph',!foreignBytes.ok);
+ const anonymousBytes=await fetch(base+'/storage/v1/object/authenticated/vfh-animal-photo-private/'+photoPath,{headers:{apikey:anon,Authorization:'Bearer '+anon}});
+ pass('anonymous client cannot download private animal photograph',!anonymousBytes.ok);
+ const publicBytes=await fetch(base+'/storage/v1/object/public/vfh-animal-photo-private/'+photoPath);
+ pass('private photo has no public URL access',!publicBytes.ok);
+ const ownedBytes=await fetch(base+'/storage/v1/object/authenticated/vfh-animal-photo-private/'+photoPath,{headers:{apikey:anon,Authorization:'Bearer '+owner.token}});
+ pass('current owner can download real private image bytes',ownedBytes.ok&&Buffer.from(await ownedBytes.arrayBuffer()).equals(png));
+ const forged=await rpc('set_animal_identity_photo',{p_animal_id:animal,p_storage_path:photoPath,p_content_type:'image/png',p_file_size:png.length},other.token);
+ pass('other owner cannot forge photo binding using existing path',!forged.ok);
+ const nonexistent=await rpc('set_animal_identity_photo',{p_animal_id:animal,p_storage_path:owner.id+'/'+animal+'/'+randomUUID()+'.png',p_content_type:'image/png',p_file_size:png.length},owner.token);
+ pass('owner cannot bind nonexistent Storage object',!nonexistent.ok);
+ const directWrite=await db('animal_identity_photos','POST',{animal_id:animal,owner_user_id:other.id,storage_path:photoPath,content_type:'image/png',file_size_bytes:png.length},other.token);
+ pass('direct client metadata insertion remains forbidden',!directWrite.ok);
  const unrelated=await db('animal_health_ids','GET',undefined,owner.token,'?select=health_id&animal_id=eq.'+b.data[0].id);
  pass('owner cannot read unrelated animal identifier',unrelated.ok&&unrelated.data.length===0);
  console.log('FEATURE12 ANIMAL ID TOTAL '+passed+' PASSED: local Auth and owner privacy');

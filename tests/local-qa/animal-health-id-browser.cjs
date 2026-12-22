@@ -55,12 +55,33 @@ async function main(){
    await own.page.reload({waitUntil:'domcontentloaded'});
    await own.page.locator('.id').getByText(stableId).waitFor({timeout:30000});
    pass('stable ID survives page reload',await own.page.locator('.id').innerText()===stableId);
+
+   const card=own.page.locator('#animals .card').first();
+   await card.getByRole('button',{name:'Show private ID card'}).click();
+   await card.getByRole('img',{name:'Private Animal Health ID QR'}).waitFor({state:'visible',timeout:20000});
+   pass('owner-only animal ID card renders a QR with no public lookup link',(await card.locator('.id-ticket img').getAttribute('src')).startsWith('data:image/png;base64,')&&!(await card.locator('.id-ticket').innerText()).includes(owner.id));
+   pass('owner ID card displays exactly its stable opaque identifier',(await card.locator('.id-ticket .id').innerText())===stableId);
+   await card.getByRole('button',{name:'Hide private ID card'}).click();
+   pass('private QR can be hidden without clearing the stable ID',await card.locator('.id-ticket').isHidden());
+   const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+p1ZkAAAAASUVORK5CYII=','base64');
+   await card.locator('input[type=file]').setInputFiles({name:'synthetic-animal.png',mimeType:'image/png',buffer:png});
+   await card.getByRole('button',{name:'Save private photo'}).click();
+   await card.getByText('Private animal photograph saved.').waitFor({timeout:30000});
+   await card.getByRole('img',{name:'Private identity photograph of Local Browser Animal'}).waitFor({state:'visible',timeout:30000});
+   pass('authenticated owner uploads a genuinely stored private PNG',await card.locator('.identity-photo').evaluate(el=>el.src.startsWith('blob:')));
+   const photoMeta=await req('/rest/v1/animal_identity_photos?select=storage_path&animal_id=eq.'+a.data[0].id,'GET',undefined,owner.token);
+   pass('uploaded private animal photo metadata is persisted by genuine RPC',photoMeta.ok&&photoMeta.data.length===1&&photoMeta.data[0].storage_path.startsWith(owner.id+'/'+a.data[0].id+'/'));
+   await own.page.reload({waitUntil:'domcontentloaded'});
+   await own.page.locator('#animals .identity-photo').waitFor({state:'visible',timeout:30000});
+   pass('owner photograph survives real browser reload without signed public link',await own.page.locator('.identity-photo').evaluate(el=>el.src.startsWith('blob:')));
+
    pass('owner mobile UI fits viewport',await own.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
   }finally{await own.context.close();}
   const foreign=await sessionPage(browser,other);
   try{
    await foreign.page.getByText('No animal records found.').waitFor({timeout:30000});
    pass('unrelated signed-in customer sees no animal identifiers',await foreign.page.locator('.id').count()===0);
+   pass('unrelated customer sees no private identity photos or QR cards',await foreign.page.locator('.identity-photo,.id-ticket').count()===0);
   }finally{await foreign.context.close();}
  }finally{await browser.close();}
  console.log('FEATURE12 ANIMAL ID BROWSER TOTAL '+count+' PASSED: genuine local sessions and Chromium');
