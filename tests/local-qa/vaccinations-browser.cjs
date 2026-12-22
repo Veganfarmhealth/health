@@ -102,6 +102,9 @@ async function main(){
    page.once('dialog',dialog=>dialog.accept());
    await overdue.getByRole('button',{name:'Remove vaccination record'}).click();
    await overdue.waitFor({state:'detached',timeout:30000});
+   // refreshVaccinations() clears the list before the authorized read completes.
+   // Wait for the retained record to render instead of checking during that gap.
+   await original.waitFor({state:'visible',timeout:30000});
    pass('owner deletes a selected private vaccination without deleting others',await original.count()===1);
    page.once('dialog',dialog=>dialog.accept());
    await original.getByRole('button',{name:'Remove vaccination record'}).click();
