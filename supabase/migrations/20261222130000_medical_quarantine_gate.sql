@@ -30,14 +30,32 @@ returns boolean language sql stable security definer set search_path='' as $$
 $$;
 revoke all on function public.vfh_medical_scanner_cleared(text) from public,anon;
 grant execute on function public.vfh_medical_scanner_cleared(text) to authenticated;
+-- A pinned disposable local Storage image may not expose the newer helper.
+-- Prefer the official helper when available; otherwise inspect only the server's
+-- exact storage.operation GUC. A missing/unknown operation ALWAYS denies access.
+-- Never infer download permission from an HTTP method, caller header, or filename.
+create function public.vfh_medical_storage_operation(p_operations text[])
+returns boolean language plpgsql stable security invoker set search_path='' as $
+declare allowed boolean; operation_name text;
+begin
+ if to_regprocedure('storage.allow_any_operation(text[])') is not null then
+  execute 'select storage.allow_any_operation($1)' into allowed using p_operations;
+  return coalesce(allowed,false);
+ end if;
+ operation_name:=nullif(current_setting('storage.operation',true),'');
+ return operation_name is not null and operation_name=any(p_operations);
+end $;
+revoke all on function public.vfh_medical_storage_operation(text[]) from public,anon;
+grant execute on function public.vfh_medical_storage_operation(text[]) to authenticated;
+
 -- RESTRICTIVE SELECT applies to all existing owner/vet/caregiver permissive rules.
 -- Permit ownership-scoped upload/list/removal metadata operations, but never direct
 -- byte reads of pending/quarantined/rejected documents.
 create policy vfh_medical_quarantine_gate on storage.objects as restrictive
  for select to authenticated using(
   bucket_id is distinct from 'vfh-medical-private'
-  or storage.allow_any_operation(array['object.create','object.list','object.remove','object.delete'])
-  or (storage.allow_any_operation(array['object.get_authenticated','object.get_authenticated_info'])
+  or public.vfh_medical_storage_operation(array['object.upload','object.list','object.list_v2','object.delete_many','object.get_authenticated_info'])
+  or (public.vfh_medical_storage_operation(array['object.get_authenticated'])
       and public.vfh_medical_scanner_cleared(name))
  );
 comment on column public.animal_medical_documents.screening_status is
