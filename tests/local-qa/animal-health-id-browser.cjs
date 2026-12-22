@@ -85,7 +85,7 @@ async function main(){
    await own.page.locator('#animals .identity-photo').waitFor({state:'visible',timeout:30000});
    pass('owner photograph survives real browser reload without signed public link',await own.page.locator('.identity-photo').evaluate(el=>el.src.startsWith('blob:')));
 
-   const detail=own.page.locator('.identity-editor').first();
+   const detail=own.page.locator('.identity-editor').filter({hasText:'Animal identity details'}).first();
    await detail.getByLabel('Breed (optional)').fill('Indie');
    await detail.getByLabel('Approximate age in months (optional)').fill('18');
    await detail.getByLabel('Sex (optional)').selectOption('female');
