@@ -63,10 +63,15 @@ async function main(){
    pass('owner ID card displays exactly its stable opaque identifier',(await card.locator('.id-ticket .id').innerText())===stableId);
    await card.getByRole('button',{name:'Hide private ID card'}).click();
    pass('private QR can be hidden without clearing the stable ID',await card.locator('.id-ticket').isHidden());
-   const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+p1ZkAAAAASUVORK5CYII=','base64');
+   const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP8//8/AwMDEwMDAwMDAwAkBgMB/DXemwAAAABJRU5ErkJggg==','base64');
    await card.locator('input[type=file]').setInputFiles({name:'synthetic-animal.png',mimeType:'image/png',buffer:png});
    await card.getByRole('button',{name:'Save private photo'}).click();
-   await card.getByText('Private animal photograph saved.').waitFor({timeout:30000});
+   // A valid PNG must pass the browser decoder before Storage upload.
+   // Surface the actual user-visible error immediately instead of a 30-second
+   // success-only wait with no diagnostic information.
+   await card.locator('.identity-photo-controls [role=status]').filter({hasText:/\S/}).waitFor({timeout:30000});
+   const photoMessage=await card.locator('.identity-photo-controls [role=status]').innerText();
+   assert.equal(photoMessage,'Private animal photograph saved.','Real private photo workflow must save: '+photoMessage);
    await card.getByRole('img',{name:'Private identity photograph of Local Browser Animal'}).waitFor({state:'visible',timeout:30000});
    pass('authenticated owner uploads a genuinely stored private PNG',await card.locator('.identity-photo').evaluate(el=>el.src.startsWith('blob:')));
    const photoMeta=await req('/rest/v1/animal_identity_photos?select=storage_path&animal_id=eq.'+a.data[0].id,'GET',undefined,owner.token);

@@ -45,7 +45,7 @@ async function main(){
  pass('owner cannot directly rewrite stable health ID',!update.ok);
  const different=await rpc('issue_animal_health_id',{p_animal_id:b.data[0].id},other.token);
  pass('distinct animal has distinct stable ID',different.ok&&different.data!==one.data);
- const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+p1ZkAAAAASUVORK5CYII=','base64');
+ const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP8//8/AwMDEwMDAwMDAwAkBgMB/DXemwAAAABJRU5ErkJggg==','base64');
  const photoPath=owner.id+'/'+animal+'/'+randomUUID()+'.png';
  const uploaded=await fetch(base+'/storage/v1/object/vfh-animal-photo-private/'+photoPath,{
   method:'POST',headers:{apikey:anon,Authorization:'Bearer '+owner.token,'Content-Type':'image/png'},body:png
