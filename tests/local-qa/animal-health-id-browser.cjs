@@ -57,6 +57,11 @@ async function main(){
    pass('stable ID survives page reload',await own.page.locator('#animals .card > p.id').innerText()===stableId);
 
    const card=own.page.locator('#animals .card').first();
+   const clinicalLink=card.getByRole('link',{name:'Manage clinic consent, vaccinations and clinical timeline'});
+   pass('animal identity routes only to matching owner-protected medical consent page',
+     (await clinicalLink.getAttribute('href'))==='medical-timeline.html?animal='+a.data[0].id);
+   pass('private documents remain a separate restricted account workflow',
+     (await card.getByRole('link',{name:'Manage private medical documents'}).getAttribute('href'))==='account.html#medicalRecords');
    await card.getByRole('button',{name:'Show private ID card'}).click();
    await card.getByRole('img',{name:'Private Animal Health ID QR'}).waitFor({state:'visible',timeout:20000});
    pass('owner-only animal ID card renders a QR with no public lookup link',(await card.locator('.id-ticket img').getAttribute('src')).startsWith('data:image/png;base64,')&&!(await card.locator('.id-ticket').innerText()).includes(owner.id));

@@ -43,12 +43,17 @@ const rpc=(name,args,token)=>req('/rest/v1/rpc/'+name,'POST',args,token);
  pass('no queue entry before real check-in',!(await rpc('register_clinic_queue',addArgs,staff.token)).ok);
  const check=await rpc('reception_check_in',{p_appointment_id:appointmentId,p_clinic_id:a.id},staff.token);
  pass('actual existing reception check-in works',check.ok&&check.data===true);
+ const automatically=await req('/rest/v1/clinic_queue_entries?select=id,token_number,status&appointment_id=eq.'+appointmentId,'GET',undefined,staff.token);
+ pass('authorized reception check-in atomically creates one waiting queue token',
+  automatically.ok&&automatically.data.length===1&&automatically.data[0].token_number===1&&automatically.data[0].status==='waiting');
+ const qid=automatically.data[0].id;
  const simultaneous=await Promise.all(Array.from({length:8},()=>rpc('register_clinic_queue',addArgs,staff.token)));
- pass('eight simultaneous registrations for one check-in return one queue entry',simultaneous.every(x=>x.ok&&x.data.queue_id===simultaneous[0].data.queue_id));
- pass('exactly one simultaneous registration issues a new token',simultaneous.filter(x=>x.data.already_registered===false).length===1);
- const booked=simultaneous.find(x=>x.data.already_registered===false);
+ pass('eight simultaneous retries return the same automatically issued queue entry',
+  simultaneous.every(x=>x.ok&&x.data.queue_id===qid));
+ pass('queue retries do not issue another patient token',
+  simultaneous.every(x=>x.data.already_registered===true&&x.data.receipt===undefined));
+ const booked={ok:automatically.ok,data:{queue_id:qid,token_number:automatically.data[0].token_number,status:automatically.data[0].status}};
  pass('confirmed and checked-in appointment receives token',booked.ok&&booked.data.token_number===1&&booked.data.status==='waiting');
- const qid=booked.data.queue_id;
  const repeated=await rpc('register_clinic_queue',addArgs,staff.token);
  pass('appointment idempotent under retry',repeated.ok&&repeated.data.queue_id===qid&&repeated.data.already_registered===true);
  const otherAppointment=await rpc('register_clinic_queue',{...addArgs,p_clinic_id:b.id},foreign.token);

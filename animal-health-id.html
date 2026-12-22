@@ -83,6 +83,36 @@ async function renderPrivatePhoto(img,path,expected,epoch,isCurrent=()=>true){
  if(!await sessionValid(expected,epoch)||!isCurrent()){URL.revokeObjectURL(u);return;}
  photoUrls.push(u);img.src=u;img.hidden=false;
 }
+// Owner-only medical integration: only aggregate metadata, never medical notes,
+// file contents, public QR lookup, or unscanned Storage downloads.
+function medicalForAnimal(card,a,expected,epoch){
+ const section=node('section');section.className='identity-editor';
+ const title=node('h3','My animal care & consent');
+ const detail=node('p','Loading private animal care summary…');detail.className='identity-help';detail.setAttribute('role','status');
+ const link=node('a','Manage clinic consent, vaccinations and clinical timeline');
+ link.href='medical-timeline.html?animal='+encodeURIComponent(a.id);
+ const files=node('a','Manage private medical documents');files.href='account.html#medicalRecords';
+ const disclaimer=node('p','Clinical access requires your explicit, revocable consent. Private files are shared separately; quarantined documents cannot be downloaded.');disclaimer.className='identity-help';
+ section.append(title,detail,link,node('p',''),files,disclaimer);card.append(section);
+ void (async()=>{
+  try{
+   if(!await sessionValid(expected,epoch))return;
+   const [vaccines,encounters,documents,consents]=await Promise.all([
+    db.from('animal_vaccinations').select('id',{count:'exact',head:true}).eq('animal_id',a.id),
+    db.from('animal_clinical_timeline').select('id',{count:'exact',head:true}).eq('animal_id',a.id),
+    db.from('animal_medical_documents').select('id,screening_status').eq('animal_id',a.id).limit(100),
+    db.from('animal_clinical_consents').select('expires_at,revoked_at').eq('animal_id',a.id)
+   ]);
+   if(!await sessionValid(expected,epoch))return;
+   if(vaccines.error||encounters.error||documents.error||consents.error)throw Error('Unavailable');
+   const quarantined=(documents.data||[]).filter(x=>x.screening_status!=='cleared').length;
+   const active=(consents.data||[]).filter(x=>!x.revoked_at&&Date.parse(x.expires_at)>Date.now()).length;
+   detail.textContent='Vaccination records: '+(vaccines.count||0)+' · Veterinarian entries: '+(encounters.count||0)+
+    ' · Private file records: '+documents.data.length+(quarantined?' ('+quarantined+' awaiting scanner clearance)':'')+
+    ' · Active clinic consents: '+active+'.';
+  }catch{if(await sessionValid(expected,epoch))detail.textContent='Private health summary unavailable. Open your medical timeline to manage consent.';}
+ })();
+}
 function toolsForAnimal(card,a,healthId,existingPath,expected,epoch){
  const toggle=node('button','Show private ID card');toggle.type='button';
  const ticket=node('div');ticket.className='id-ticket';ticket.hidden=true;
@@ -109,6 +139,7 @@ function toolsForAnimal(card,a,healthId,existingPath,expected,epoch){
   const link=node('a');link.download='veganfarm-animal-id.png';link.href=canvas.toDataURL('image/png');link.click();
  };
  card.append(toggle,ticket);
+ medicalForAnimal(card,a,expected,epoch);
  const identity=node('section');identity.className='identity-editor';
  const headingIdentity=node('h3','Animal identity details');
  const summary=node('p');summary.className='identity-details';
