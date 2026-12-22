@@ -6,6 +6,20 @@
 
 begin;
 
+create schema health_private;
+grant usage on schema health_private to authenticated;
+create function health_private.is_health_admin()
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $
+  select exists(select 1 from public.admin_users where user_id = auth.uid())
+$;
+revoke all on function health_private.is_health_admin() from public;
+grant execute on function health_private.is_health_admin() to authenticated;
+
 create function public.assign_owner_admin()
 returns trigger
 language plpgsql
