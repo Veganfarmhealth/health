@@ -73,6 +73,9 @@ async function pageFor(browser,who,viewport){
    await page.getByText('Review decision recorded.').waitFor({timeout:30000});
    const reverified=await api('/rest/v1/healthcare_network_providers?select=id,name&id=eq.'+created.data,'GET',undefined,anon);
    check('fresh independent reapproval restores updated public listing',reverified.ok&&reverified.data[0].name==='Synthetic Rechecked Provider');
+   // Wait for the reloaded, approved row before opening its asynchronous history.
+   // The status message appears before load() completes and is not a render barrier.
+   await reviewRow.getByRole('button',{name:'Revoke approval'}).waitFor({state:'visible',timeout:30000});
    await reviewRow.getByRole('button',{name:'Verification history'}).click();
    await reviewRow.getByText('profile updated',{exact:false}).first().waitFor({timeout:30000});
    check('real admin browser can inspect historical verification events',(await reviewRow.innerText()).includes('review approved')&&(await reviewRow.innerText()).includes('profile updated'));

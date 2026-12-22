@@ -49,12 +49,12 @@ async function main(){
    await own.page.locator('#animals .card').waitFor({state:'visible',timeout:30000});
    pass('genuine owner sees private animal page',await own.page.locator('#animals .card h2').innerText()==='Local Browser Animal · Dog');
    await own.page.getByText('Create permanent ID').click();
-   await own.page.locator('.id').getByText(/^VFH-[A-F0-9]{32}$/).waitFor({timeout:30000});
-   stableId=await own.page.locator('.id').innerText();
+   await own.page.locator('#animals .card > p.id').getByText(/^VFH-[A-F0-9]{32}$/).waitFor({timeout:30000});
+   stableId=await own.page.locator('#animals .card > p.id').innerText();
    pass('owner browser successfully creates permanent health ID',/^VFH-[A-F0-9]{32}$/.test(stableId));
    await own.page.reload({waitUntil:'domcontentloaded'});
-   await own.page.locator('.id').getByText(stableId).waitFor({timeout:30000});
-   pass('stable ID survives page reload',await own.page.locator('.id').innerText()===stableId);
+   await own.page.locator('#animals .card > p.id').getByText(stableId).waitFor({timeout:30000});
+   pass('stable ID survives page reload',await own.page.locator('#animals .card > p.id').innerText()===stableId);
 
    const card=own.page.locator('#animals .card').first();
    await card.getByRole('button',{name:'Show private ID card'}).click();

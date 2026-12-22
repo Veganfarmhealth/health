@@ -80,6 +80,7 @@ jobs:
           node tests/local-qa/reception-qr.cjs
           node tests/local-qa/reception-qr-browser.cjs
           node tests/local-qa/animal-health-id.cjs
+          node tests/local-qa/animal-health-id-browser.cjs
           node tests/local-qa/ownerless-rescue-id.cjs
           node tests/local-qa/medical-documents.cjs
           node tests/local-qa/medical-sharing.cjs
@@ -95,7 +96,6 @@ jobs:
           node tests/local-qa/clinic-queue.cjs
           node tests/local-qa/queue-session-browser.cjs
           node tests/local-qa/sos-browser.cjs
-          node tests/local-qa/animal-health-id-browser.cjs
       - name: Clean up disposable local services
         if: always()
         run: supabase stop --no-backup >/tmp/veganfarm-integration-stop.log 2>&1
