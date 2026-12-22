@@ -2,6 +2,7 @@
 -- that have no standalone repository migration:
 -- verified_owner_admin, customer_profiles_and_animals, appointment_requests.
 -- This is a local replay fixture, NOT a schema export or proof of hosted equivalence.
+-- Applied after 001_clinics.sql and before the 27 timestamped legacy migrations.
 
 begin;
 
