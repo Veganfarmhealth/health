@@ -35,7 +35,7 @@ grant execute on function public.vfh_medical_scanner_cleared(text) to authentica
 -- exact storage.operation GUC. A missing/unknown operation ALWAYS denies access.
 -- Never infer download permission from an HTTP method, caller header, or filename.
 create function public.vfh_medical_storage_operation(p_operations text[])
-returns boolean language plpgsql stable security invoker set search_path='' as $
+returns boolean language plpgsql stable security invoker set search_path='' as $body$
 declare allowed boolean; operation_name text;
 begin
  if to_regprocedure('storage.allow_any_operation(text[])') is not null then
@@ -44,7 +44,7 @@ begin
  end if;
  operation_name:=nullif(current_setting('storage.operation',true),'');
  return operation_name is not null and operation_name=any(p_operations);
-end $;
+end $body$;
 revoke all on function public.vfh_medical_storage_operation(text[]) from public,anon;
 grant execute on function public.vfh_medical_storage_operation(text[]) to authenticated;
 
