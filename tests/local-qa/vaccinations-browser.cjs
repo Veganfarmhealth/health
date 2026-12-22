@@ -81,6 +81,10 @@ async function main(){
    const recorded=await req('/rest/v1/animal_vaccinations?animal_id=eq.'+animalId, 'GET',undefined,owner.token);
    pass('owner browser vaccination persists through genuine RLS-backed API',recorded.ok&&recorded.data?.length===1);
    await page.reload({waitUntil:'domcontentloaded'});
+   await page.locator('#panel').waitFor({state:'visible',timeout:30000});
+   // The medical page intentionally does not persist the selected animal across
+   // reloads. Reselect the exact owner fixture before assessing its history.
+   await page.locator('#animal').selectOption(animalId);
    await page.locator('#vaccinations .entry').filter({hasText:'Synthetic test vaccine'}).waitFor({state:'visible',timeout:30000});
    pass('vaccination persists across genuine authenticated browser reload',true);
    await page.locator('#animal').selectOption(secondId);
