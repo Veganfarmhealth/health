@@ -6,6 +6,7 @@ on:
     paths:
       - '.github/workflows/full-history-migration-replay.yml'
       - 'supabase/migrations/**'
+      - 'tests/local-qa/historical-foundation.sql'
   workflow_dispatch:
 
 permissions:
@@ -61,7 +62,20 @@ jobs:
           files=(/tmp/veganfarm-full-history-migrations/*.sql)
           test "${#files[@]}" -eq 55
           applied=0
-          for file in "${files[@]}"; do
+          first="${files[0]}"
+          echo "::group::Replay $(basename "$first")"
+          psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 54322 -U postgres -d postgres -f "$first"
+          applied=1
+          echo "Successfully replayed $applied/55: $(basename "$first")"
+          echo "::endgroup::"
+
+          echo "::group::Reconstruct the three unmatched historical foundation records"
+          psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 54322 -U postgres -d postgres -f tests/local-qa/historical-foundation.sql
+          echo "Reconstructed local foundation fixture (not a hosted schema export)."
+          echo "::endgroup::"
+
+          for ((i=1; i<${#files[@]}; i++)); do
+            file="${files[$i]}"
             name="$(basename "$file")"
             echo "::group::Replay $name"
             if ! psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 54322 -U postgres -d postgres -f "$file"; then
