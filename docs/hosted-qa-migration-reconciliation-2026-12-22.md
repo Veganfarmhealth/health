@@ -44,3 +44,13 @@ select schemaname,tablename,policyname,permissive,roles,cmd
 ```
 
 **Recorded completion remains 9/19 engineering milestones and 0/19 production-certified**. Hosted QA acceptance, physical devices and independent security review remain outstanding. No production deployment, paid API or PR merge is authorized by this document.
+
+
+## Hosted QA deeper schema/security validation — 22 December 2026
+
+- At commit `7e410f39474695a68930e606d85444afdb987023`, [Integrated QA #51077156973](https://github.com/Veganfarmhealth/health/actions/runs/51077156973) completed **successfully** with both jobs green on the exact audit SHA. Still disposable/local, not hosted acceptance.
+- Live **read-only** `pg_class` inspection of `xwydripnpvjjdywhjjag` shows 26 existing regular public tables with **RLS enabled**; the listed nine public-facing directory views have `security_invoker=true`. That is a partial schema review and does **not** certify RLS policy semantics.
+- All 31 hosted migration versions remain the alternate `20261220061133` to `20261220061410` sequence. Existing `vetnow_staff` is present; reception, Animal Health ID, consent and queue feature tables remain missing.
+- Supabase security advisor returned **one informational** `rls_enabled_no_policy` finding on `public.admin_users` (likely intentional deny-all; confirm original design) and **five warnings** for authenticated callers of `SECURITY DEFINER` functions: `cancel_own_appointment`, `clinic_appointment_action`, `request_appointment_reschedule`, `review_appointment_reschedule`, `withdraw_appointment_reschedule`. These may be intentional narrowly scoped RPC entrypoints; review complete function bodies, role checks, grants and revocation tests before altering. Simply revoking EXECUTE could break bookings.
+- Confirmed all nine inspected public views use invoker security. This is **not** equivalent to checking every function, RLS expression, exposed grant or actual authenticated user session.
+- **Decision: HOLD hosted migration writes.** Schema/version crosswalk, review of all later migrations, an isolated representative replay and verified recovery plan are incomplete. No `apply_migration` was called.
