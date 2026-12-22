@@ -152,3 +152,12 @@ This code review explains why authenticated EXECUTE is intentional for the expos
 - The hosted QA schema has not been cloned to a disposable database, so there is no honest replay or restore result to report.
 
 **Current disposition:** static crosswalk and code-level security review completed; schema equivalence and replay remain unproven. Do not apply any of the 27 later migrations to hosted QA yet. Next safe execution requires either (a) founder approval for a costed isolated Supabase branch, or (b) a free disposable PostgreSQL/Supabase environment made available to the execution session. After replay, capture a pre-migration backup/snapshot and prove restoration before hosted QA writes.
+
+## Disposable full-history replay — 22 December 2026
+
+- Added `.github/workflows/full-history-migration-replay.yml`, using a GitHub-hosted runner and a disposable local Supabase stack. It is triggered by QA-branch migration/foundation changes or manual dispatch; it does not connect to either hosted Supabase project.
+- The first clean-room attempt correctly stopped at migration 2 because `appointment_requests` was one of the three unmatched historical foundation records. A reconstructed local fixture was then added at `tests/local-qa/historical-foundation.sql`, covering the three unmatched records and the private admin helper needed by the legacy migrations. **This fixture is reconstructed from repository QA baseline evidence; it is not a schema-only export from hosted QA.**
+- Final run [#51105284759](https://github.com/Veganfarmhealth/health/actions/runs/51105284759) completed **successfully** on commit `886ed905b544a043dd25b84a54113ef2740e0bd2`: all **55/55** repository SQL migrations executed in order on a disposable local Supabase database.
+- Post-replay catalog inventory: **53/53 public tables have RLS enabled**; 9 public views exist. This is a structural inventory only, not a validation of every policy predicate, grant, function authorization path, or view data exposure.
+- The local Supabase stack was stopped with `--no-backup` and discarded. No hosted QA or production migrations were applied; no production data was read or changed.
+- **Remaining limitation:** successful clean-room replay against the reconstructed local foundation does not prove byte-for-byte or semantic equivalence with the current hosted QA schema. Hosted schema-only export comparison, adversarial role/policy regression, and backup/restore proof remain required before any hosted QA migration write. Production remains untouched and PR #9 remains draft/unmerged.
