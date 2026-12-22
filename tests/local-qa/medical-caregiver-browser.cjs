@@ -7,8 +7,48 @@ const base='http://127.0.0.1:54321',app='http://127.0.0.1:4173',anon=process.env
 assert.ok(anon&&service);let count=0;
 function pass(name,condition){assert.ok(condition,name);count++;console.log('PASS caregiver browser '+name)}
 async function api(path,method='GET',body,token=anon){
- const r=await fetch(base+path,{method,headers:{apikey:anon,Authorization:'Bearer '+token,Prefer:'return=representation',...(body===undefined?{}:{'Content-Type':'application/json'})},...(body===undefined?{}:{body:JSON.stringify(body)})});
+ const r=await fetch(base+path,{signal:AbortSignal.timeout(15000),method,headers:{apikey:anon,Authorization:'Bearer '+token,Prefer:'return=representation',...(body===undefined?{}:{'Content-Type':'application/json'})},...(body===undefined?{}:{body:JSON.stringify(body)})});
  let data;try{data=await r.json()}catch{}return{ok:r.ok,data};
+}
+// Hold genuine Storage bytes, never a mocked response. Bound every phase and
+// release the gate even if the click, authorization mutation or assertion fails.
+async function delayedStorage(page,label,mutate){
+ const pattern=/^http:\/\/127\.0\.0\.1:54321\/storage\/v1\/object\/(?:authenticated\/)?vfh-medical-private\//;
+ let release,ready,fail,handlerDone,seen=false;
+ const gate=new Promise(resolve=>{release=resolve});
+ const started=new Promise((resolve,reject)=>{ready=resolve;fail=reject});
+ started.catch(()=>{});
+ const done=new Promise(resolve=>{handlerDone=resolve});
+ async function bounded(promise,phase,ms=20000){
+  let timer;
+  try{return await Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error(label+': '+phase+' timed out after '+ms+'ms')),ms)})])}
+  finally{clearTimeout(timer)}
+ }
+ const handler=async route=>{
+  seen=true;
+  try{
+   const response=await route.fetch({timeout:15000});
+   assert.ok(response.ok(),label+': genuine Storage response must succeed before consent changes');
+   ready();
+   await bounded(gate,'held Storage gate',60000);
+   await route.fulfill({response});
+  }catch(error){fail(error);try{await route.abort()}catch{};throw error}
+  finally{handlerDone()}
+ };
+ await page.route(pattern,handler,{times:1});
+ const click=page.getByRole('button',{name:'Download authorized attachment'}).click({timeout:20000});
+ click.catch(fail);
+ try{
+  await bounded(started,'waiting for successful Storage response');
+  console.log('CAREGIVER RACE '+label+': genuine Storage response held');
+  await bounded(Promise.resolve().then(mutate),'authorization change',30000);
+ }finally{
+  release();
+  try{await bounded(Promise.allSettled([click,...(seen?[done]:[])]),'click and route cleanup',25000)}
+  finally{await page.unroute(pattern,handler)}
+ }
+ await click;
+ console.log('CAREGIVER RACE '+label+': response released');
 }
 async function user(label){
  const email='caregiver-ui-'+label+'-'+randomUUID()+'@example.invalid',password=randomUUID()+randomUUID();
@@ -96,24 +136,14 @@ async function pageFor(browser,who,viewport){
    // the real owner has revoked consent. Browser must not surface the old bytes.
    let downloadsAfterConsent=0;
    page.on('download',()=>{downloadsAfterConsent++});
-   let releaseStorage,signalStorage;
-   const storageGate=new Promise(resolve=>{releaseStorage=resolve});
-   const storageStarted=new Promise(resolve=>{signalStorage=resolve});
-   const storageRoute='**/storage/v1/object/authenticated/vfh-medical-private/**';
-   await page.route(storageRoute,async route=>{
-    const response=await route.fetch();signalStorage();await storageGate;
-    await route.fulfill({response});
-   });
-   await page.getByRole('button',{name:'Download authorized attachment'}).click();
-   await storageStarted;
+   await delayedStorage(page,'revocation',async()=>{
    const ownerGrants=await api('/rest/v1/medical_caregiver_grants?select=id&document_id=eq.'+d.data[0].id+'&revoked_at=is.null','GET',undefined,owner.token);
    assert.ok(ownerGrants.ok&&ownerGrants.data.length===1,'one active synthetic consent');
    const ownerRevocation=await api('/rest/v1/rpc/medical_revoke_caregiver','POST',{p_grant:ownerGrants.data[0].id},owner.token);
    assert.ok(ownerRevocation.ok&&ownerRevocation.data===true,'synthetic owner revocation succeeded');
-   releaseStorage();
+   });
    await page.getByText('Owner authorization is no longer active.',{exact:false}).waitFor({timeout:30000});
    pass('delayed successful Storage response cannot trigger download after owner revocation',downloadsAfterConsent===0);
-   await page.unroute(storageRoute);
    await page.locator('#refreshCaregiver').click();
    await page.getByText('No currently authorized caregiver attachments.',{exact:false}).waitFor({timeout:30000});
    pass('owner revocation removes private caregiver card on active browser',await page.locator('#caregiverGrants article').count()===0);
@@ -128,15 +158,7 @@ async function pageFor(browser,who,viewport){
    pass('revoked caregiver needs entirely new explicit invitation to regain access',await page.locator('#caregiverGrants article').count()===1);
    // Expiry is advanced only in disposable local Supabase, during a previously
    // permitted download. A finished response must still be denied at release.
-   let releaseExpired,signalExpired;
-   const expiryGate=new Promise(resolve=>{releaseExpired=resolve});
-   const expiryStarted=new Promise(resolve=>{signalExpired=resolve});
-   await page.route(storageRoute,async route=>{
-    const response=await route.fetch();signalExpired();await expiryGate;
-    await route.fulfill({response});
-   });
-   await page.getByRole('button',{name:'Download authorized attachment'}).click();
-   await expiryStarted;
+   await delayedStorage(page,'expiry',async()=>{
    const activeGrant=await api('/rest/v1/medical_caregiver_grants?select=id&document_id=eq.'+d.data[0].id+'&revoked_at=is.null','GET',undefined,owner.token);
    assert.ok(activeGrant.ok&&activeGrant.data.length===1,'active synthetic grant for expiry');
    const expired=await api('/rest/v1/medical_caregiver_grants?id=eq.'+activeGrant.data[0].id,'PATCH',{
@@ -144,10 +166,9 @@ async function pageFor(browser,who,viewport){
     expires_at:new Date(Date.now()-3600000).toISOString()
    },service);
    assert.ok(expired.ok,'disposable service-role consent expiry');
-   releaseExpired();
+   });
    await page.getByText('Owner authorization is no longer active.',{exact:false}).waitFor({timeout:30000});
    pass('delayed Storage response cannot trigger download after permission expiry',downloadsAfterConsent===0);
-   await page.unroute(storageRoute);
    await page.locator('#refreshCaregiver').click();
    await page.getByText('No currently authorized caregiver attachments.',{exact:false}).waitFor({timeout:30000});
    pass('expired caregiver grant disappears from active browser',await page.locator('#caregiverGrants article').count()===0);
@@ -172,25 +193,16 @@ async function pageFor(browser,who,viewport){
    await page.locator('#acceptConsent').check();
    await page.locator('#acceptButton').click();
    await page.getByText('Read-only caregiver access accepted for one owner-selected attachment.',{exact:false}).waitFor({timeout:30000});
-   let releaseLogout,signalLogout;
-   const logoutGate=new Promise(resolve=>{releaseLogout=resolve});
-   const logoutStarted=new Promise(resolve=>{signalLogout=resolve});
-   await page.route(storageRoute,async route=>{
-    const response=await route.fetch();signalLogout();await logoutGate;
-    await route.fulfill({response});
-   });
-   await page.getByRole('button',{name:'Download authorized attachment'}).click();
-   await logoutStarted;
+   await delayedStorage(page,'sign-out',async()=>{
    await page.evaluate(async({base,anon})=>{
     const {createClient}=await import('https://esm.sh/@supabase/supabase-js@2.49.4');
     const client=createClient(base,anon);
     const result=await client.auth.signOut();if(result.error)throw result.error;
    },{base,anon});
    await page.locator('#workspace').waitFor({state:'hidden',timeout:30000});
-   releaseLogout();
+   });
    await page.waitForTimeout(350);
    pass('signed-out caregiver cannot surface an in-flight medical download',downloadsAfterConsent===0&&await page.locator('#workspace').isHidden());
-   await page.unroute(storageRoute);
   }finally{await care.context.close()}
   const stranger=await pageFor(browser,other,{width:1440,height:900});
   try{

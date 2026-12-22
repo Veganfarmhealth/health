@@ -43,6 +43,19 @@ jobs:
         run: |
           npm install --no-save --package-lock=false playwright@1.51.1 @axe-core/playwright@4.10.2
           npx playwright install --with-deps chromium
+      - name: Targeted caregiver browser privacy regression
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          set +x
+          eval "$(supabase status -o env)"
+          echo "::add-mask::$ANON_KEY"
+          echo "::add-mask::$SERVICE_ROLE_KEY"
+          export QA_ANON_KEY="$ANON_KEY" QA_SERVICE_KEY="$SERVICE_ROLE_KEY"
+          python3 -m http.server 4173 --bind 127.0.0.1 >/tmp/veganfarm-caregiver-web.log 2>&1 &
+          web_pid=$!
+          trap 'kill "$web_pid" 2>/dev/null || true' EXIT
+          timeout --kill-after=10s 240s node tests/local-qa/medical-caregiver-browser.cjs
       - name: Exercise all integrated user journeys and role boundaries
         run: |
           set -euo pipefail
@@ -71,7 +84,6 @@ jobs:
           node tests/local-qa/medical-documents.cjs
           node tests/local-qa/medical-sharing.cjs
           node tests/local-qa/medical-caregiver.cjs
-          node tests/local-qa/medical-caregiver-browser.cjs
           node tests/local-qa/clinical-recovery.cjs
           node tests/local-qa/healthcare-network.cjs
           node tests/local-qa/provider-edit-privacy.cjs
