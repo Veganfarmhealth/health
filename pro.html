@@ -73,5 +73,9 @@ async function logout(){++generation;hide();msg('Signing out…');try{const{erro
 e('logout').onclick=logout;e('deniedLogout').onclick=logout;e('emptyLogout').onclick=logout;
 e('mobileNav').onclick=()=>{e('nav').hidden=!e('nav').hidden;e('mobileNav').setAttribute('aria-expanded',String(!e('nav').hidden));};
 db.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT'){++generation;hide();e('gate').hidden=false;msg('Signed out.');}});
+// Browser back/forward cache and returning from another tab must never keep
+// previously authorized professional data visible without a fresh role check.
+window.addEventListener('pageshow',event=>{if(event.persisted)void init();});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)void init();});
 init();
 </script></body></html>
