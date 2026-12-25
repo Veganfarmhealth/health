@@ -71,5 +71,21 @@ async function user(label){
  pass('stranger cannot access private identity audit',hidden.ok&&hidden.data.length===0);
  const ownerAnimal=await req('/rest/v1/customer_animals?select=id','GET',undefined,recipient.token);
  pass('rescue identity creates no false customer animal owner record',ownerAnimal.ok&&ownerAnimal.data.length===0);
+
+ // Expiry and replacement semantics: a newly issued invitation revokes all older
+ // unconsumed tokens, and an expired token cannot transfer the stable identity.
+ const first=await rpc('initiate_rescue_ownership_transfer',{p_rescue_health_id:rescueId,p_confirm:true},recipient.token);
+ pass('current owner can issue a new transfer after prior transfer',first.ok&&/^vfh-rescue-transfer:v1:[a-f0-9]{48}$/.test(first.data));
+ const second=await rpc('initiate_rescue_ownership_transfer',{p_rescue_health_id:rescueId,p_confirm:true},recipient.token);
+ pass('reissuing transfer creates a replacement invitation',second.ok&&/^vfh-rescue-transfer:v1:[a-f0-9]{48}$/.test(second.data));
+ pass('replacement revokes previously issued unconsumed token',!(await rpc('accept_rescue_ownership_transfer',{p_token:first.data,p_confirm:true},other.token)).ok);
+ const {execFileSync}=require('node:child_process');
+ const secret=second.data.slice(23);
+ const expireSql="update public.rescue_animal_transfer_tokens set expires_at=now()-interval '1 second' where token_hash=pg_catalog.sha256(pg_catalog.convert_to('"+secret+"','UTF8'))";
+ execFileSync('psql',['-h','127.0.0.1','-p','54322','-U','postgres','-d','postgres','-v','ON_ERROR_STOP=1','-c',expireSql],{env:{...process.env,PGPASSWORD:'postgres'},stdio:'ignore'});
+ pass('expired transfer invitation is rejected',!(await rpc('accept_rescue_ownership_transfer',{p_token:second.data,p_confirm:true},other.token)).ok);
+ const stillOwner=await req('/rest/v1/rescue_animal_registry?select=owner_user_id&id=eq.'+animalId,'GET',undefined,recipient.token);
+ pass('expired or superseded invitation never changes current owner',stillOwner.ok&&stillOwner.data.length===1&&stillOwner.data[0].owner_user_id===recipient.id);
+
  console.log('FEATURE12 OWNERLESS RESCUE ID TOTAL '+passed+' PASSED (isolated local JWTs and DB)');
 })().catch(e=>{console.error('FAIL rescue identity '+String(e.message||e).replace(/vfh-rescue-transfer:v1:[a-f0-9]{48}/g,'[REDACTED TOKEN]'));process.exitCode=1});
