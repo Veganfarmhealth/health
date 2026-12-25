@@ -32,11 +32,11 @@ async function waitForRecovery(email){
 }
 (async()=>{
  const email='vfh-recovery-'+randomUUID()+'@example.com';
- const oldPassword='Old-'+randomUUID()+'-'+randomUUID();
- const newPassword='New-'+randomUUID()+'-'+randomUUID();
+ const oldPassword='Old-'+randomUUID().replaceAll('-','');
+ const newPassword='New-'+randomUUID().replaceAll('-','');
  const created=await request('/auth/v1/admin/users','POST',{email,password:oldPassword,email_confirm:true},service,service);
  const createdId=created.data?.id||created.data?.user?.id;
- if(!created.ok||!createdId) console.error('LOCAL RECOVERY USER CREATE DIAGNOSTIC '+JSON.stringify({status:created.status,code:created.data?.code,error:created.data?.error,message:created.data?.msg||created.data?.message,keys:Object.keys(created.data||{})}));
+ if(!created.ok||!createdId) console.error('LOCAL RECOVERY USER CREATE DIAGNOSTIC '+JSON.stringify({status:created.status,code:created.data?.code,errorCode:created.data?.error_code,error:created.data?.error,message:created.data?.msg||created.data?.message,keys:Object.keys(created.data||{})}));
  assert.ok(created.ok&&createdId,'Synthetic local account created');
  pass('test identity is created in disposable local GoTrue',true);
  const recovery=await request('/auth/v1/recover?redirect_to='+encodeURIComponent(app+'/'),'POST',{email});
