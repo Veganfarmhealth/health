@@ -29,6 +29,10 @@ function clearSession(){epoch++;receiptRequest++;uid=null;const old=subscription
 window.addEventListener('pagehide',clearSession);
 async function refresh(){
  const generation=epoch,sequence=++request,owner=uid;if(!owner)return;
+ // Never display previously authorized queue entries while checking the
+ // current session again, including after a tab switch or reconnect.
+ e('items').replaceChildren();
+ e('status').textContent='Verifying access and refreshing your private queue…';
  // Invalidate previously started receipt reads as soon as a new auth cycle begins.
  ++receiptRequest;
  // Previously retrieved receipt data must not survive a new authorization cycle.
@@ -54,7 +58,7 @@ async function refresh(){
    row.append(text('p','Clinic date '+q.queue_date+(q.emergency_priority?' · Clinic-assigned emergency priority':'')));
    e('items').append(row);
   }e('status').textContent='Private queue status refreshed.';
- }catch(err){if(generation===epoch||!uid)e('status').textContent=err.message;}
+ }catch(err){if(generation===epoch&&sequence===request&&owner===uid)e('status').textContent=err.message;}
 }
 e('refresh').onclick=refresh;
 e('receiptForm').onsubmit=async ev=>{

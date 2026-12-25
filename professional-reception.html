@@ -77,7 +77,8 @@ const e=id=>document.getElementById(id);const say=t=>e('status').textContent=t;
 let uid=null,admin=false,active=null,seq=0;
 const validUuid=v=>/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(v);
 const fmt=v=>new Date(v).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',dateStyle:'medium',timeStyle:'short'})+' IST';
-function clearAppointment(){active=null;e('result').hidden=true;e('found').textContent='';e('checkin').disabled=true;e('checkinStatus').textContent='';}
+let lookupGeneration=0;
+function clearAppointment(){lookupGeneration++;active=null;e('result').hidden=true;e('found').textContent='';e('checkin').disabled=true;e('checkinStatus').textContent='';}
 async function check(){
  const u=await db.auth.getUser();if(u.error||u.data.user?.id!==uid)throw Error('Session ended. Sign in again through Pro.');
  const a=await db.rpc('check_health_admin');if(a.error)throw Error('Unable to verify administrator access.');
@@ -190,23 +191,24 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)stopCamera(
 e('clinic').onchange=()=>{walkinNonce=null;e('walkinForm').reset();e('walkinStatus').textContent='';stopCamera();e('qrCode').value='';e('qrStatus').textContent='';clearAppointment();e('appointmentId').value='';loadRecent();};
 e('refresh').onclick=loadRecent;
 e('lookup').onsubmit=async ev=>{
- ev.preventDefault();clearAppointment();const clinic=e('clinic').value,id=e('appointmentId').value.trim();
+ ev.preventDefault();clearAppointment();const lookup=lookupGeneration,clinic=e('clinic').value,id=e('appointmentId').value.trim();
  if(!validUuid(id)){say('Enter a valid appointment UUID.');return;}
  e('lookupButton').disabled=true;
  try{
   await check();
   const {data,error}=await db.from('appointment_requests').select('id,clinic_id,status,animal_name,requested_at').eq('id',id).eq('clinic_id',clinic).maybeSingle();
   if(error||!data)throw Error('Appointment not found or not permitted for this clinic.');
-  await check();if(e('clinic').value!==clinic)return;
+  await check();if(lookup!==lookupGeneration||e('clinic').value!==clinic||!uid)return;
   active=data;e('result').hidden=false;
   e('found').textContent='Appointment: '+data.id+'\nAnimal: '+data.animal_name+'\nTime: '+fmt(data.requested_at)+'\nStatus: '+data.status;
   const at=new Date(data.requested_at).getTime(),now=Date.now();
   const eligible=data.status==='confirmed'&&at<=now+6*3600000&&at>=now-24*3600000;
   const {data:prior,error:ce}=await db.from('reception_checkins').select('checked_in_at').eq('appointment_id',id).maybeSingle();
+  if(lookup!==lookupGeneration||e('clinic').value!==clinic||!uid)return;
   if(ce)throw Error('Unable to verify prior arrival.');
   e('checkinStatus').textContent=prior?'Already checked in at '+fmt(prior.checked_in_at):eligible?'Confirmed appointment is eligible for reception check-in.':'Check-in requires a confirmed appointment within 6 hours before or 24 hours after its time.';
   e('checkin').disabled=!eligible||!!prior;say('Appointment verified.');
- }catch(err){clearAppointment();say(err.message);}finally{e('lookupButton').disabled=false;}
+ }catch(err){if(lookup===lookupGeneration){clearAppointment();say(err.message);}}finally{e('lookupButton').disabled=false;}
 };
 e('checkin').onclick=async()=>{
  const a=active,clinic=e('clinic').value;if(!a||a.clinic_id!==clinic)return;
