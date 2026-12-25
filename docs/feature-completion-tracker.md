@@ -136,3 +136,11 @@ Production `main` and production Supabase remain outside this QA change scope. P
 - Hosted QA xwydripnpvjjdywhjjag read-only schema probe found animal_health_ids, animal_identity_photos, clinic_queue_entries and clear_animal_identity_photo_if_path(uuid,text) absent. Prerequisite chain must be reviewed; no hosted migration executed. No physical device or production acceptance.
 - Remaining: medical consent integration, optional microchip, caregiver/transfer acceptance, automatic queue registration, additional lifecycle states, role-specific clinical priority, call-next and reliable waiting metrics. No fabricated ETA or verification.
 - Recorded milestones remain 9/19; production certified 0/19. Main b82d8128 and draft unmerged PR #9 preserved.
+
+
+## 25 December 2026 — QA advisor finding and corrective migration
+
+- Hosted QA advisor inspection identified two identical partial unique indexes on `public.appointment_requests`: `appointment_one_active_customer_slot` and `vetnow_customer_slot_unique` (same `(user_id, slot_id)` key and active-status predicate). The duplicate was confirmed by `pg_indexes` on isolated hosted QA; this is a performance/redundancy finding, not evidence of an authorization bypass.
+- Added `20261225180000_remove_duplicate_appointment_slot_index.sql` to remove only the redundant `appointment_one_active_customer_slot` index, retaining `vetnow_customer_slot_unique` as the canonical uniqueness guard. The migration checks that the retained index exists before completing.
+- Integrated disposable migration replay and 56-migration full-history replay counts updated to include the corrective migration. These changes are **pending exact-commit CI**; no hosted QA migration was applied and no production database was touched.
+- Completion remains **9/19 engineering milestones and 0/19 production certified**. The duplicate-index correction is not a full roadmap milestone.

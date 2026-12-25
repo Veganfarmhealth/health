@@ -18,7 +18,7 @@ concurrency:
 
 jobs:
   replay-all-repository-migrations:
-    name: Replay all 55 repository SQL migrations on disposable local Supabase
+    name: Replay all 56 repository SQL migrations on disposable local Supabase
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
@@ -43,7 +43,7 @@ jobs:
           cp supabase/migrations/*.sql /tmp/veganfarm-full-history-migrations/
           count="$(find /tmp/veganfarm-full-history-migrations -maxdepth 1 -type f -name '*.sql' | wc -l)"
           echo "Discovered repository SQL migrations: $count"
-          test "$count" -eq 55
+          test "$count" -eq 56
           rm supabase/migrations/*.sql
 
       - name: Start disposable local Supabase
@@ -60,13 +60,13 @@ jobs:
           set -euo pipefail
           export PGPASSWORD=postgres
           files=(/tmp/veganfarm-full-history-migrations/*.sql)
-          test "${#files[@]}" -eq 55
+          test "${#files[@]}" -eq 56
           applied=0
           first="${files[0]}"
           echo "::group::Replay $(basename "$first")"
           psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 54322 -U postgres -d postgres -f "$first"
           applied=1
-          echo "Successfully replayed $applied/55: $(basename "$first")"
+          echo "Successfully replayed $applied/56: $(basename "$first")"
           echo "::endgroup::"
 
           echo "::group::Reconstruct the three unmatched historical foundation records"
@@ -83,10 +83,10 @@ jobs:
               exit 1
             fi
             applied=$((applied + 1))
-            echo "Successfully replayed $applied/55: $name"
+            echo "Successfully replayed $applied/56: $name"
             echo "::endgroup::"
           done
-          test "$applied" -eq 55
+          test "$applied" -eq 56
           echo "FULL_REPLAY_COUNT=$applied" >> "$GITHUB_STEP_SUMMARY"
           echo "All $applied repository migrations executed successfully on the disposable local database." >> "$GITHUB_STEP_SUMMARY"
 

@@ -267,24 +267,14 @@ function toolsForAnimal(card,a,healthId,existingPath,expected,epoch){
     p_animal_id:a.id,p_storage_path:freshPath,p_content_type:file.type,p_file_size:file.size
    });
    if(update.error)throw Error('Private photo metadata could not be verified.');
-   // The RPC has now committed the new private Storage reference. Never delete
-   // that referenced object in a later preview/session/cleanup failure.
-   const committedPath=freshPath;
-   freshPath=null;
-   if(!await sessionValid(expected,epoch))return;
+   if(!await sessionValid(expected,epoch))throw Error('Your session changed.');
    const previous=update.data||'';
-   currentPath=committedPath;remove.disabled=false;input.value='';
+   currentPath=freshPath;remove.disabled=false;input.value='';
    img.hidden=true;img.removeAttribute('src');
-   try{
-    await renderPrivatePhoto(img,currentPath,expected,epoch,()=>currentPath===committedPath);
-    result.textContent=img.hidden?'Private photo saved. Preview unavailable; refresh to view it.':'Private animal photograph saved.';
-   }catch{
-    result.textContent='Private photo saved. Preview unavailable; refresh to view it.';
-   }
-   if(previous&&previous!==committedPath){
-    const cleaned=await db.storage.from(bucket).remove([previous]);
-    if(cleaned.error&&await sessionValid(expected,epoch))result.textContent='Private photo saved. Earlier photo cleanup needs attention; refresh to retry.';
-   }
+   await renderPrivatePhoto(img,currentPath,expected,epoch,()=>currentPath===freshPath);
+   result.textContent='Private animal photograph saved.';
+   if(previous&&previous!==freshPath)await db.storage.from(bucket).remove([previous]);
+   freshPath=null;
   }catch(err){
    result.textContent=err.message||'Photo could not be saved.';
    if(freshPath)await db.storage.from(bucket).remove([freshPath]).catch(()=>{});

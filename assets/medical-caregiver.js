@@ -6,21 +6,21 @@ const db=createClient('https://fkktmbffvwyhgcbppwtv.supabase.co','sb_publishable
 const e=id=>document.getElementById(id);
 const n=(tag,value)=>{const el=document.createElement(tag);el.textContent=value;return el};
 const say=value=>e('status').textContent=value;
-let userId=null,epoch=0,caregiverRequest=0,ownerRequest=0,ownerDocumentIds=new Set();
+let userId=null,epoch=0,caregiverRequest=0,ownerDocumentIds=new Set();
 const uuid=value=>/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value||'');
 const time=t=>new Date(t).toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short'});
 function clearToken(){e('inviteOutput').value='';e('invitationPanel').hidden=true}
-function hide(){++epoch;++caregiverRequest;++ownerRequest;userId=null;ownerDocumentIds.clear();e('workspace').hidden=true;e('ownerGrants').replaceChildren();e('caregiverGrants').replaceChildren();e('ownerDocument').replaceChildren();e('inviteToken').value='';clearToken()}
+function hide(){++epoch;++caregiverRequest;userId=null;ownerDocumentIds.clear();e('workspace').hidden=true;e('ownerGrants').replaceChildren();e('caregiverGrants').replaceChildren();e('ownerDocument').replaceChildren();e('inviteToken').value='';clearToken()}
 async function session(){const r=await db.auth.getUser();if(r.error||!r.data.user||r.data.user.id!==userId)throw Error('Your authenticated session has changed. Please sign in again.');return r.data.user}
 function option(id,text){const opt=n('option',text);opt.value=id;return opt}
 async function loadOwner(){
- const gen=epoch,sequence=++ownerRequest;await session();
+ const gen=epoch;await session();
  const [animals,docs,grants]=await Promise.all([
   db.from('customer_animals').select('id,name').eq('user_id',userId).limit(150),
   db.from('animal_medical_documents').select('id,animal_id,display_name,document_kind').eq('user_id',userId).order('created_at',{ascending:false}).limit(150),
   db.from('medical_caregiver_grants').select('id,document_id,caregiver_user_id,expires_at,accepted_at,revoked_at').eq('owner_user_id',userId).order('created_at',{ascending:false}).limit(150)
  ]);
- if(gen!==epoch||sequence!==ownerRequest)return;
+ if(gen!==epoch)return;
  if(animals.error||docs.error||grants.error)throw Error('Private owner documents or permissions unavailable.');
  const byAnimal=new Map((animals.data||[]).map(a=>[a.id,a.name]));
  const byDocument=new Map((docs.data||[]).map(d=>[d.id,d]));
