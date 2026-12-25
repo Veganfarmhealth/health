@@ -31,6 +31,8 @@ async function api(path, body, token=key, method='POST', apikey=key) {
   const msg=data.messages.find(m=>m.To.some(t=>t.Address===email));
   if(msg){
    const detail=await (await fetch('http://127.0.0.1:54324/api/v1/message/'+msg.ID)).json();
+   assert.match(String(detail.HTML||''),/VEGANFARM[\\s\\S]*HEALTH/i,'Mailpit did not render branded Veganfarm Health email');
+   assert.match(String(detail.HTML||''),/Every life deserves care[.]/i,'Branded email footer missing');
    link=(detail.Text||'').match(/https?:\/\/[^\s<>]+\/auth\/v1\/verify\?[^\s<>]+/)?.[0];
   }
   if(!link)await new Promise(r=>setTimeout(r,1000));
