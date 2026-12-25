@@ -31,11 +31,13 @@ async function waitForRecovery(email){
  throw Error('Recovery email was not delivered to local Mailpit');
 }
 (async()=>{
- const email='vfh-recovery-'+randomUUID()+'@example.invalid';
+ const email='vfh-recovery-'+randomUUID()+'@example.com';
  const oldPassword='Old-'+randomUUID()+'-'+randomUUID();
  const newPassword='New-'+randomUUID()+'-'+randomUUID();
  const created=await request('/auth/v1/admin/users','POST',{email,password:oldPassword,email_confirm:true},service,service);
- assert.ok(created.ok&&created.data?.id,'Synthetic local account created');
+ const createdId=created.data?.id||created.data?.user?.id;
+ if(!created.ok||!createdId) console.error('LOCAL RECOVERY USER CREATE DIAGNOSTIC '+JSON.stringify({status:created.status,code:created.data?.code,error:created.data?.error,message:created.data?.msg||created.data?.message,keys:Object.keys(created.data||{})}));
+ assert.ok(created.ok&&createdId,'Synthetic local account created');
  pass('test identity is created in disposable local GoTrue',true);
  const recovery=await request('/auth/v1/recover?redirect_to='+encodeURIComponent(app+'/'),'POST',{email});
  pass('recovery request accepted for existing account',recovery.ok);
@@ -54,7 +56,7 @@ async function waitForRecovery(email){
   const access=hash.get('access_token');
   pass('recovery callback supplies a real one-time recovery session',!!access&&hash.get('type')==='recovery');
   const updated=await request('/auth/v1/user','PUT',{password:newPassword},access);
-  pass('recovery session changes the actual Auth password',updated.ok&&updated.data?.id===created.data.id);
+  pass('recovery session changes the actual Auth password',updated.ok&&updated.data?.id===createdId);
   const newLogin=await request('/auth/v1/token?grant_type=password','POST',{email,password:newPassword});
   pass('new password authenticates successfully',newLogin.ok&&newLogin.data?.access_token);
   const oldLogin=await request('/auth/v1/token?grant_type=password','POST',{email,password:oldPassword});
