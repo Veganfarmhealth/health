@@ -83,7 +83,7 @@ async function main(){
    let releaseMedical,medicalSeen;
    const medicalPending=new Promise(resolve=>{medicalSeen=resolve});
    const holdMedical=new Promise(resolve=>{releaseMedical=resolve});
-   await page.route(/\\/rest\\/v1\\/animal_medical_documents\\?/,async route=>{
+   await page.route(/\/rest\/v1\/animal_medical_documents\?/,async route=>{
     medicalSeen();await holdMedical;await route.continue();
    });
    await page.locator('#medicalRefresh').click();
