@@ -89,6 +89,7 @@ jobs:
           node tests/local-qa/animal-health-id.cjs
           node tests/local-qa/clinical-a-identity-corrections.cjs
           node tests/local-qa/clinical-a-animal-caregiver.cjs
+          node tests/local-qa/clinical-a-animal-caregiver-browser.cjs
           node tests/local-qa/animal-health-id-browser.cjs
           node tests/local-qa/animal-medical-consent-browser.cjs
           node tests/local-qa/ownerless-rescue-id.cjs
