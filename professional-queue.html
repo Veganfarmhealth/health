@@ -31,13 +31,16 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{ou
 <p class="muted">Realtime may be unavailable; the page also refreshes while visible. Priority changes must be an explicit staff decision and are recorded in the audit. A called token that does not respond can be marked skipped and returned to waiting later without cancelling the appointment.</p>
 <div id="items" aria-live="polite"></div>
 </section>
+<section class="card"><h2>Optional anonymous waiting-room board</h2>
+<p class="muted">Disabled by default. When enabled, visitors see only the last called token number, never patient names, species, medical details or estimated minutes. Turning it off hides the display immediately on refresh.</p>
+<button id="boardToggle" type="button" disabled>Check public board permission</button><p id="boardStatus" role="status" aria-live="polite">Checking clinic authorization…</p><p><a id="boardLink" target="_blank" rel="noopener noreferrer">Open public token board</a></p></section>
 <p class="muted">No advance, booking or platform fee. Treatment payments are made directly to clinics. Never use the queue as an emergency dispatch service.</p>
 </div></main>
 <script type="module">
 import{createClient}from'https://esm.sh/@supabase/supabase-js@2.49.4';
 const db=createClient('https://fkktmbffvwyhgcbppwtv.supabase.co','sb_publishable_26iFCMK3wBuxR1kguUBNdw_lrIx9Ed4');
 const e=id=>document.getElementById(id);let uid=null,epoch=0,subscription=null,contextVersion=0,watchEpoch=0;
-function clearAccess(){contextVersion++;epoch++;watchEpoch++;uid=null;const old=subscription;subscription=null;if(old)void db.removeChannel(old);e('panel').hidden=true;e('items').replaceChildren();e('issued').textContent='';e('callNextStatus').textContent='';e('reference').value='';}
+function clearAccess(){contextVersion++;epoch++;watchEpoch++;boardEpoch++;uid=null;const old=subscription;subscription=null;if(old)void db.removeChannel(old);e('panel').hidden=true;e('items').replaceChildren();e('issued').textContent='';e('callNextStatus').textContent='';e('reference').value='';e('boardToggle').disabled=true;e('boardLink').removeAttribute('href');e('boardStatus').textContent='Clinic access cleared.';}
 window.addEventListener('pagehide',clearAccess);
 const say=s=>e('status').textContent=s;
 const validUuid=s=>/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(s);
@@ -115,6 +118,36 @@ async function watch(){
   }
  });
 }
+let boardEpoch=0,boardEnabled=false;
+async function loadBoard(){
+ const gen=++boardEpoch,clinic=e('clinic').value,version=contextVersion,owner=uid;
+ e('boardToggle').disabled=true;boardEnabled=false;e('boardLink').removeAttribute('href');
+ e('boardStatus').textContent='Checking clinic board permission…';
+ if(!owner||!clinic)return;
+ try{
+  await check(clinic);if(gen!==boardEpoch||version!==contextVersion||clinic!==e('clinic').value||owner!==uid)return;
+  const {data,error}=await db.rpc('get_clinic_queue_display_enabled',{p_clinic_id:clinic});
+  if(gen!==boardEpoch||version!==contextVersion||clinic!==e('clinic').value||owner!==uid)return;
+  if(error)throw Error('Public board permission unavailable.');
+  boardEnabled=data===true;
+  e('boardStatus').textContent=boardEnabled?'Public board enabled: last called token only.':'Public board disabled. No token publicly visible.';
+  e('boardToggle').textContent=boardEnabled?'Disable public token board':'Enable anonymous token board';
+  e('boardToggle').disabled=false;
+  e('boardLink').href='queue-board.html?clinic='+encodeURIComponent(clinic);
+ }catch(err){if(gen===boardEpoch){e('boardToggle').disabled=true;e('boardStatus').textContent=err.message;}}
+}
+e('boardToggle').onclick=async()=>{
+ const clinic=e('clinic').value,version=contextVersion,owner=uid,button=e('boardToggle'),next=!boardEnabled;
+ if(!clinic||!owner||button.disabled)return;
+ if(!confirm((next?'Enable':'Disable')+' the anonymous public token board for the selected clinic?'))return;
+ button.disabled=true;const gen=++boardEpoch;
+ try{await check(clinic);if(gen!==boardEpoch||version!==contextVersion||clinic!==e('clinic').value||owner!==uid)return;
+  const {data,error}=await db.rpc('set_clinic_queue_display',{p_clinic_id:clinic,p_enabled:next});
+  if(gen!==boardEpoch||version!==contextVersion||clinic!==e('clinic').value||owner!==uid)return;
+  if(error||data!==true)throw Error('Board setting rejected or clinic permission revoked.');
+  await loadBoard();
+ }catch(err){if(gen===boardEpoch){e('boardStatus').textContent=err.message;button.disabled=false;}}
+};
 e('register').onsubmit=async ev=>{
  ev.preventDefault();const version=contextVersion,clinic=e('clinic').value,ref=e('reference').value.trim(),kind=e('source').value,button=e('issue');
  if(!validUuid(ref)){e('issued').textContent='Enter a valid reception UUID.';return;}
@@ -145,7 +178,7 @@ e('callNext').onclick=async()=>{
  }catch(err){if(active())e('callNextStatus').textContent=err.message;}
  finally{button.disabled=false;}
 };
-e('clinic').onchange=()=>{contextVersion++;epoch++;e('issued').textContent='';e('callNextStatus').textContent='';e('reference').value='';watch();load();};
+e('clinic').onchange=()=>{contextVersion++;epoch++;boardEpoch++;e('issued').textContent='';e('callNextStatus').textContent='';e('reference').value='';watch();load();void loadBoard();};
 e('refresh').onclick=load;
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&uid){void watch();void load();}});
 setInterval(()=>{if(!document.hidden&&uid)load()},15000);
@@ -160,7 +193,7 @@ async function init(){
   let clinics=db.from('clinics').select('id,name').order('name');if(admin.data!==true)clinics=clinics.in('id',ids);
   const c=await clinics;if(c.error||!c.data?.length)throw Error('No authorized clinic.');
   for(const x of c.data){const option=element('option',x.name);option.value=x.id;e('clinic').append(option);}
-  await check(e('clinic').value);e('panel').hidden=false;watch();await load();
+  await check(e('clinic').value);e('panel').hidden=false;watch();await Promise.all([load(),loadBoard()]);
  }catch(err){e('panel').hidden=true;say(err.message);}
 }
 init();
