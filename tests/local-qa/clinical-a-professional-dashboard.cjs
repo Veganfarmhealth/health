@@ -56,8 +56,9 @@ async function user(label){
  assert.ok(adminRole.ok,'Synthetic platform administrator provisioned for clinic suspension');
  const prohibited=await api('/rest/v1/clinics?id=eq.'+a.id,'PATCH',{active:false},owner.token);
  pass('ordinary customer cannot suspend a verified clinic',!prohibited.ok||prohibited.data?.length===0);
- const revoke=await api('/rest/v1/clinics?id=eq.'+a.id+'&select=id,active','PATCH',{active:false},admin.token);
- assert.ok(revoke.ok&&Array.isArray(revoke.data)&&revoke.data.length===1&&revoke.data[0].active===false,
+ // The existing approved_publication CHECK requires unpublished=true when inactive.
+ const revoke=await api('/rest/v1/clinics?id=eq.'+a.id+'&select=id,active,published','PATCH',{active:false,published:false},admin.token);
+ assert.ok(revoke.ok&&Array.isArray(revoke.data)&&revoke.data.length===1&&revoke.data[0].active===false&&revoke.data[0].published===false,
    'Authorized admin must suspend synthetic clinic via real review controls: '+JSON.stringify(revoke.data));
  pass('verification withdrawal blocks old veterinarian session',!(await rpc('professional_clinic_dashboard_summary',{p_clinic:a.id},vet.token)).ok);
  pass('verification withdrawal blocks old receptionist session',!(await rpc('professional_clinic_dashboard_summary',{p_clinic:a.id},reception.token)).ok);
