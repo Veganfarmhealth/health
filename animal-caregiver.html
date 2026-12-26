@@ -82,7 +82,7 @@ async function refresh(){
    const title=animals.get(row.animal_id)?.name||'My animal';
    box.append(element('strong',title),element('p',(row.revoked_at?'Revoked':current?'Active until '+format(row.expires_at):'Expired')+' · '+(row.accepted_at?'Accepted by caregiver':'Awaiting acceptance')));
    if(current){const btn=element('button','Revoke caregiver permission');btn.type='button';
-    btn.onclick=async()=>{btn.disabled=true;try{if(!await verify(who,v))return;
+    btn.onclick=async()=>{btn.disabled=true;e('inviteStatus').textContent='';try{if(!await verify(who,v))return;
       const result=await db.rpc('revoke_animal_caregiver',{p_grant:row.id});if(result.error||result.data!==true)throw Error('Revocation denied.');
       e('inviteStatus').textContent='Caregiver permission revoked.';await refresh();
      }catch(err){e('inviteStatus').textContent=err.message;btn.disabled=false}};box.append(btn)}
