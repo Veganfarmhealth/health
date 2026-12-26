@@ -62,7 +62,11 @@ async function waitForRecovery(email){
   const oldLogin=await request('/auth/v1/token?grant_type=password','POST',{email,password:oldPassword});
   pass('old password is rejected after recovery',!oldLogin.ok);
   const replay=await fetch(link,{redirect:'manual'});
-  pass('same recovery link cannot be consumed twice',replay.status>=400);
+  const redirect=replay.headers.get('location');
+  const rejected=redirect?new URL(redirect,base):null;
+  const params=rejected?new URLSearchParams(rejected.hash.slice(1)):new URLSearchParams();
+  const errorCode=params.get('error_code')||rejected?.searchParams.get('error_code');
+  pass('same recovery link cannot be consumed twice',replay.status>=400||(replay.status>=300&&replay.status<400&&rejected?.origin===app&&errorCode==='otp_expired'&&!params.has('access_token')&&!rejected.searchParams.has('code')&&!rejected.searchParams.has('access_token')));
   pass('mobile recovery journey has no horizontal overflow',await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
  }finally{await browser.close()}
  console.log('FEATURE10 PASSWORD RECOVERY TOTAL '+passed+' PASSED; genuine local Auth, Mailpit and Chromium');
