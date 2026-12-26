@@ -20,7 +20,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 <label>Care notes<textarea id="note" maxlength="600" rows="3"></textarea></label><button type="submit" id="saveRecovery">Save private observation</button>
 </form><p id="recoveryStatus" role="status" aria-live="polite"></p></section>
 <section class="card"><h2>Private vaccination history</h2><p class="note">Record vaccinations already administered. Enter a reminder date agreed with your veterinarian. These are personal reminders, not a recommended vaccination schedule.</p><form id="vaccinationForm"><label>Vaccine name<input id="vaccine" required maxlength="120"></label><label>Date administered<input id="administered" type="date" required></label><label>Optional reminder date<input id="reminder" type="date"></label><button type="submit">Save vaccination record</button></form><p id="vaccinationStatus" role="status"></p><div id="vaccinations" aria-live="polite"></div></section><section class="card"><h2>Veterinarian-authored history</h2><div id="timeline" aria-live="polite"></div></section>
-<section class="card"><h2>Owner-reported recovery updates</h2><div id="reports" aria-live="polite"></div></section>
+<section class="card"><h2>Veterinarian-authored prescriptions</h2><p class="note">These are records of instructions provided by your veterinarian, not automated medical advice. Contact the prescriber before changing any treatment.</p><div id="prescriptions" aria-live="polite"></div></section><section class="card"><h2>Owner-reported recovery updates</h2><div id="reports" aria-live="polite"></div></section>
 </div>
 <p class="note">Do not share medical records in public posts. Clinic consent can be revoked immediately for future access; clinicians may retain copies already lawfully downloaded. For suspected emergencies, use <a href="emergency.html">public SOS guidance</a> without waiting for this page.</p>
 </main><script type="module">
@@ -66,12 +66,22 @@ async function refresh(){
  await refreshVaccinations();
  const id=e('animal').value;if(!animals.has(id))return;
  await auth();
- const [history,updates,permissions]=await Promise.all([
+ const [history,updates,permissions,prescriptions]=await Promise.all([
  db.from('animal_clinical_timeline').select('id,encounter_kind,clinical_note,author_vet_id,follow_up_at,created_at').eq('animal_id',id).order('created_at',{ascending:false}).limit(75),
  db.from('animal_recovery_updates').select('id,appetite,activity,symptoms,note,created_at').eq('animal_id',id).order('created_at',{ascending:false}).limit(75),
- db.from('animal_clinical_consents').select('id,clinic_id,expires_at,revoked_at').eq('animal_id',id)]);
- if(history.error||updates.error||permissions.error)throw Error('Unable to fetch your private medical history.');
+ db.from('animal_clinical_consents').select('id,clinic_id,expires_at,revoked_at').eq('animal_id',id),
+ db.from('animal_veterinary_prescriptions').select('id,medicine_label,clinician_directions,caution_note,author_vet_id,authored_at').eq('animal_id',id).order('authored_at',{ascending:false}).limit(100)]);
+ if(history.error||updates.error||permissions.error||prescriptions.error)throw Error('Unable to fetch your private medical history.');
  e('timeline').replaceChildren();e('reports').replaceChildren();e('grants').replaceChildren();
+ e('prescriptions').replaceChildren();
+ if(!prescriptions.data.length)e('prescriptions').append(text('p','No structured veterinary prescriptions yet.'));
+ for(const p of prescriptions.data){
+  const row=text('article','');row.className='entry';
+  row.append(text('strong',p.medicine_label),text('p','Veterinarian instructions: '+p.clinician_directions),
+    text('small','Recorded '+new Date(p.authored_at).toLocaleString('en-IN')+' · Author ID '+p.author_vet_id));
+  if(p.caution_note)row.append(text('p','Precautions: '+p.caution_note));
+  e('prescriptions').append(row);
+ }
  if(!history.data.length)e('timeline').append(text('p','No veterinarian-authored consultations or records yet.'));
  for(const h of history.data){const box=text('article','');box.className='entry';
  box.append(text('strong','Veterinarian entry · '+h.encounter_kind.replaceAll('_',' ')),text('p',h.clinical_note),text('small','Recorded '+new Date(h.created_at).toLocaleString('en-IN')+' · Author ID '+h.author_vet_id));
