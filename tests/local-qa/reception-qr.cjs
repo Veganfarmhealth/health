@@ -78,11 +78,15 @@ async function main(){
  assert.ok(confirm2.ok&&confirm2.data===true,'Second booking confirmed');
  const token2=await rpc('issue_reception_qr',{p_appointment_id:second},customer.token);
  assert.ok(token2.ok,'Second owner QR created');
+ const manual=await rpc('reception_check_in',{p_appointment_id:second,p_clinic_id:a.id},staff.token);
+ pass('manual fallback checks in an appointment with outstanding QR',manual.ok&&manual.data===true);
+ const afterManual=await rpc('reception_check_in_qr',{p_clinic_id:a.id,p_qr_payload:token2.data},staff.token);
+ pass('outstanding QR cannot report success after manual check-in',afterManual.ok&&afterManual.data===false);
  const revoke=await db('vetnow_staff','DELETE',undefined,service,'?clinic_id=eq.'+a.id+'&user_id=eq.'+staff.id);
  assert.ok(revoke.ok,'Role revoked using local service-role fixture');
  pass('revoked receptionist cannot redeem QR with existing session',!(await rpc('reception_check_in_qr',{p_clinic_id:a.id,p_qr_payload:token2.data},staff.token)).ok);
  const after=await db('reception_checkins','GET',undefined,service,'?select=appointment_id&appointment_id=eq.'+second);
- pass('revoked attempt did not create a check-in',after.ok&&after.data.length===0);
+ pass('revoked attempt did not create an additional check-in',after.ok&&after.data.length===1);
  console.log('FEATURE11 QR TOTAL '+passed+' PASSED: local users, no production records');
 }
 main().catch(err=>{console.error('FAIL Feature11 QR: '+String(err?.message||'unknown').replace(/[a-f0-9]{48}/g,'[REDACTED]'));process.exitCode=1});
