@@ -1,0 +1,24 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="strict-origin"><title>Top Doctors by verified community feedback | Veganfarm Health</title><link rel="stylesheet" href="assets/brand.css"><link rel="stylesheet" href="assets/feature19-site.css"><style>*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;background:#f8f4e8;color:#153d30;font:16px system-ui,sans-serif}main{max-width:960px;margin:auto;padding:clamp(16px,4vw,38px)}h1{font-size:clamp(30px,5vw,42px)}section,article{background:white;border:1px solid #d9e4d8;border-radius:18px;padding:clamp(16px,3vw,24px);margin:18px 0}form,label{display:grid;gap:9px}form{gap:14px}input,select,textarea,button{font:inherit;padding:12px;border:1px solid #9bb8a5;border-radius:10px;width:100%;min-width:0}textarea{min-height:100px}button{background:#153d30;color:white;cursor:pointer}button:disabled{opacity:.55;cursor:not-allowed}.muted{color:#526c5a;line-height:1.6}.entry{border-top:1px solid #dbe5d9;padding:14px 0;overflow-wrap:anywhere}.actions{display:flex;flex-wrap:wrap;gap:10px}.actions button{flex:1 1 180px}:focus-visible{outline:3px solid #c5a66a;outline-offset:3px}p{line-height:1.6;overflow-wrap:anywhere}@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}</style></head><body><main><a href="index.html">← Find veterinary care</a><h1>Top Doctors — verified community reviews</h1><p class="muted">Only clinics with at least five independently moderated reviews from completed consultations appear in these results. Scores represent customer experience, not clinical outcomes or medical competence. No placements or rankings are sold. Availability must be confirmed directly.</p><section><form id="filters"><label>State (optional)<input id="state" maxlength="80" placeholder="e.g. Maharashtra"></label><label>City (optional)<input id="city" maxlength="80" placeholder="e.g. Mumbai"></label><label>Specialization (optional)<input id="specialization" maxlength="100" placeholder="e.g. surgery"></label><button>Find verified review results</button></form></section><p id="status" role="status" aria-live="polite">Loading reviewed doctors…</p><div id="results" aria-live="polite"></div><p class="muted">Healthcare listings and consultation fees are independent of review scores. Free appointment booking: ₹0 advance, ₹0 platform commission.</p></main><script type="module">import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.49.4';const db=createClient('https://fkktmbffvwyhgcbppwtv.supabase.co','sb_publishable_26iFCMK3wBuxR1kguUBNdw_lrIx9Ed4');const e=id=>document.getElementById(id),el=(tag,t)=>{const n=document.createElement(tag);n.textContent=t;return n};
+let generation=0;
+async function load(){
+ const g=++generation;e('results').replaceChildren();e('status').textContent='Retrieving real verified review counts…';
+ try{
+  let q=db.from('verified_top_doctors').select('clinic_id,name,doctor_name,city,state,specialization,review_count,average_rating').order('average_rating',{ascending:false}).order('review_count',{ascending:false}).limit(100);
+  const state=e('state').value.trim(),city=e('city').value.trim(),specialization=e('specialization').value.trim();
+  if(state)q=q.ilike('state',state);if(city)q=q.ilike('city',city);
+  if(specialization)q=q.ilike('specialization','%'+specialization.replaceAll('%','').replaceAll('_','')+'%');
+  const r=await q;if(g!==generation)return;if(r.error)throw Error('Cannot load independently verified review rankings now.');
+  if(!r.data.length){e('results').append(el('p','No qualifying community-reviewed doctors found. A listing needs at least five moderated completed-consultation reviews.'));e('status').textContent='No eligible ranking results.';return;}
+  for(const d of r.data){
+   const card=el('article','');card.append(el('h2',d.doctor_name||'Verified veterinary provider'),el('p',d.name+' · '+d.city+', '+d.state));
+   card.append(el('strong',Number(d.average_rating).toFixed(2)+' / 5 · '+d.review_count+' verified consultation reviews'));
+   if(d.specialization)card.append(el('p','Specialization: '+d.specialization));
+   const link=el('a','View independently verified clinic details');link.href='doctor.html?id='+encodeURIComponent(d.clinic_id);
+   card.append(link);e('results').append(card);
+  }
+  e('status').textContent='Showing '+r.data.length+' qualifying provider listings. Results are limited to the top 100 matches.';
+ }catch(err){if(g===generation){e('results').replaceChildren();e('status').textContent=err.message;}}
+}
+e('filters').onsubmit=ev=>{ev.preventDefault();load();};
+load();
+</script></body></html>

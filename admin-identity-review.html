@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
+<title>Professional identity review | Veganfarm Health</title><link rel="stylesheet" href="assets/brand.css"><link rel="stylesheet" href="assets/feature19-site.css">
+<style>*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;background:#f8f4e8;color:#153d30;font:16px system-ui,sans-serif}main{max-width:1050px;margin:auto;padding:clamp(14px,4vw,36px)}h1{font-size:clamp(28px,5vw,42px)}section,article{background:white;border:1px solid #d7e3d9;border-radius:16px;padding:clamp(15px,3vw,25px);margin:16px 0}form,label{display:grid;gap:9px}form{gap:14px}select,textarea,input,button{font:inherit;padding:12px;border-radius:10px;border:1px solid #9fb7a4;width:100%;min-width:0}textarea{min-height:120px}button{background:#153d30;color:white;cursor:pointer}button:disabled{opacity:.5}.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.row button{flex:1 1 120px}.muted{color:#516858;line-height:1.6}.id{overflow-wrap:anywhere}.review{border-top:3px solid #c5a66a}:focus-visible{outline:3px solid #c5a66a;outline-offset:3px}@media(max-width:640px){.fields{grid-template-columns:1fr}}@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}</style>
+</head><body><main><a href="admin-account-enforcement.html">← Account safety</a>
+<h1>Independent professional identity review</h1>
+<p class="muted">Senior-administrator-only decisions. A repeated exact registration number and authority is a review flag, not proof of misconduct. The system does not automatically ban applicants. Cleared matches permit separate professional approval; credential verification and clinic activation remain independent.</p>
+<p id="status" role="status" aria-live="polite">Checking senior permissions…</p>
+<div id="workspace" hidden><section><label>Review state<select id="filter"><option value="">All cases</option><option value="pending">Pending review</option><option value="needs_evidence">Additional evidence required</option><option value="not_duplicate">Cleared — not duplicate</option><option value="confirmed_duplicate">Confirmed duplicate — hold approval</option></select></label>
+<button id="refresh" type="button">Refresh confidential review queue</button><p id="count" class="muted"></p>
+<div id="cases" aria-live="polite"></div><div class="row"><button id="previous" type="button">Previous</button><span id="page"></span><button id="next" type="button">Next</button></div></section>
+<section><h2>Senior-only verified contact overlap</h2><p class="muted">For an exact registered UUID, check whether other accounts share independently verified email or phone values. The lookup returns only candidate account UUIDs and match basis, never raw identifiers. This is investigative context, not proof of identity.</p>
+<form id="contactForm"><label>Registered account UUID<input id="contactId" required maxlength="36" pattern="[0-9a-fA-F-]{36}" autocomplete="off" placeholder="Exact account UUID"></label><button>Check verified identity overlap</button></form><p id="contactStatus" role="status" aria-live="polite"></p><div id="matches"></div></section></div></main>
+<script type="module">
+import{createClient}from'https://esm.sh/@supabase/supabase-js@2.49.4';
+const db=createClient('https://fkktmbffvwyhgcbppwtv.supabase.co','sb_publishable_26iFCMK3wBuxR1kguUBNdw_lrIx9Ed4');
+const e=id=>document.getElementById(id),t=(tag,value)=>{const x=document.createElement(tag);x.textContent=String(value);return x};
+let owner=null,epoch=0,offset=0,filter='';
+const say=value=>e('status').textContent=value;
+function clear(){epoch++;owner=null;offset=0;e('workspace').hidden=true;e('cases').replaceChildren();e('matches').replaceChildren();e('contactId').value='';e('contactStatus').textContent='';e('count').textContent='';e('page').textContent='';}
+async function authorize(g,id){const u=await db.auth.getUser();if(g!==epoch)return false;
+ if(u.error||u.data.user?.id!==id){clear();throw Error('Session changed. Sign in again.');}
+ const check=await db.rpc('check_health_admin');if(g!==epoch)return false;
+ if(check.error||check.data!==true){clear();throw Error('Administrator account restricted or access revoked.');}
+ return true;
+}
+async function load(){
+ const g=++epoch,id=owner;if(!id)return;e('cases').replaceChildren();e('previous').disabled=true;e('next').disabled=true;say('Verifying senior identity-review authorization…');
+ try{if(!await authorize(g,id))return;
+  const res=await db.rpc('admin_professional_identity_cases',{p_status:filter,p_offset:offset});
+  if(!await authorize(g,id))return;
+  if(res.error||!Array.isArray(res.data?.cases)){e('workspace').hidden=true;throw Error('Independent senior authorization required; review cases unavailable.');}
+  const count=Number(res.data.total)||0;
+  for(const c of res.data.cases){const card=t('article','');card.className='review';
+   card.append(t('h3','Case '+c.case_id),t('p','State: '+c.status.replaceAll('_',' ')),
+    t('p','Applicant account: '+c.applicant_id),t('p','Application: '+c.application_id),
+    t('p',c.matched_application_id?'Potential matching application: '+c.matched_application_id:'Potential matching verified clinic: '+c.matched_clinic_id),
+    t('p','Flagged: '+new Date(c.created_at).toLocaleString('en-IN')));
+   if(c.reviewed_by)card.append(t('p','Last reviewed by '+c.reviewed_by+' · '+new Date(c.reviewed_at).toLocaleString('en-IN')));
+   const form=t('form','');const label=t('label','Decision');const select=t('select','');
+   for(const [value,name] of [['needs_evidence','Require additional evidence'],['not_duplicate','Clear match after independent verification'],['confirmed_duplicate','Confirm duplicate; hold application']]){
+    const opt=t('option',name);opt.value=value;select.append(opt);}
+   label.append(select);const noteLabel=t('label','Private evidence and reason');const note=t('textarea','');
+   note.required=true;note.minLength=15;note.maxLength=2000;note.placeholder='Document reviewed evidence and reason (15–2000 characters; never place identifiers in public views)';noteLabel.append(note);
+   const button=t('button','Record independently reviewed decision');button.type='submit';form.append(label,noteLabel,button);
+   form.onsubmit=async event=>{event.preventDefault();const generation=epoch,decision=select.value,reason=note.value.trim();
+    if(reason.length<15||reason.length>2000)return;
+    if(!confirm('Record '+decision.replaceAll('_',' ')+' for this identity review case?'))return;
+    button.disabled=true;try{if(!await authorize(generation,id))return;
+     const result=await db.rpc('decide_professional_identity_case',{p_case_id:c.case_id,p_decision:decision,p_reason:reason});
+     if(!await authorize(generation,id))return;
+     if(result.error||result.data!==true)throw Error('Decision rejected. Verify senior authorization and recorded evidence.');
+     await load();say('Private identity decision recorded with an audit event.');
+    }catch(err){if(generation===epoch){say(err.message);button.disabled=false;}}};
+   card.append(form);e('cases').append(card);
+  }
+  if(!res.data.cases.length)e('cases').append(t('p','No matching identity-review cases.'));
+  e('count').textContent=count+' cases match the current server filter.';
+  e('page').textContent='Page '+(Math.floor(offset/20)+1)+' of '+Math.max(1,Math.ceil(count/20));
+  e('previous').disabled=offset===0;e('next').disabled=offset+20>=count;
+  say('Senior-authorized review cases loaded.');
+ }catch(err){if(g===epoch){e('cases').replaceChildren();say(err.message);}}
+}
+e('filter').onchange=()=>{filter=e('filter').value;offset=0;void load()};
+e('refresh').onclick=load;e('previous').onclick=()=>{offset=Math.max(0,offset-20);void load()};
+e('next').onclick=()=>{offset+=20;void load()};
+e('contactForm').onsubmit=async ev=>{ev.preventDefault();const g=epoch,id=owner;
+ e('matches').replaceChildren();e('contactStatus').textContent='Verifying senior permission…';
+ try{if(!await authorize(g,id))return;const result=await db.rpc('senior_verified_contact_matches',{p_account:e('contactId').value.trim()});
+  if(!await authorize(g,id))return;
+  if(result.error||!Array.isArray(result.data?.candidate_matches))throw Error('Senior contact review unavailable.');
+  for(const m of result.data.candidate_matches)e('matches').append(t('p','Potential account '+m.account_id+' · '+m.basis.replaceAll('_',' ')));
+  if(!result.data.candidate_matches.length)e('matches').append(t('p','No verified contact overlap identified. This does not prove unique identity.'));
+  e('contactStatus').textContent='Private verified-attribute comparison complete. Never use this alone to ban a person.';
+ }catch(err){if(g===epoch){e('matches').replaceChildren();e('contactStatus').textContent=err.message;}}};
+async function init(){clear();const g=epoch;try{const u=await db.auth.getUser();if(g!==epoch)return;
+ if(u.error||!u.data.user)throw Error('Sign in through the administrator workspace.');
+ owner=u.data.user.id;if(!await authorize(g,owner))return;
+ const senior=await db.rpc('admin_professional_identity_cases',{p_status:'pending',p_offset:0});
+ if(g!==epoch)return;if(senior.error||!senior.data||!Array.isArray(senior.data.cases))throw Error('Independent senior administrator authorization required.');
+ e('workspace').hidden=false;await load();
+ }catch(err){if(g===epoch){clear();say(err.message);}}}
+db.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT'){clear();say('Signed out.')}});
+window.addEventListener('pagehide',clear);document.addEventListener('visibilitychange',()=>{if(!document.hidden)void init()});
+void init();
+</script></body></html>

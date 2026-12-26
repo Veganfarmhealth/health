@@ -1,0 +1,365 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>My Animal Health IDs | Veganfarm Health</title><meta name="referrer" content="no-referrer">
+<script type="module" src="assets/auth-guard.js"></script><link rel="stylesheet" href="assets/brand.css">
+
+<style>html:not(.customer-ready) body{visibility:hidden}*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:#f4f6f1;color:#173d30;font:16px system-ui,sans-serif}main{max-width:760px;margin:auto;padding:clamp(18px,4vw,36px)}
+h1{font-size:clamp(26px,5vw,39px)}p{line-height:1.6}.card{padding:24px;background:white;border:1px solid #dce5da;border-radius:18px;margin:16px 0}
+.card h2{font-size:20px}.id{font-family:monospace;font-size:clamp(12px,2.6vw,17px);word-break:break-all;color:#174c3a}
+.id-ticket{margin-top:16px;padding:16px;border:1px solid #cbd9ce;border-radius:14px;background:#f8fbf7}
+.id-ticket img{display:block;width:min(100%,240px);height:auto;margin:12px auto;background:white;padding:9px}
+.identity-photo{display:block;max-width:220px;max-height:220px;object-fit:cover;border-radius:12px;margin:12px 0}
+.identity-photo-controls{display:grid;gap:9px;margin-top:14px}
+.identity-photo-controls input{max-width:100%;font:inherit}
+.identity-editor{margin:16px 0;padding:16px;border:1px solid #d8e6dc;border-radius:12px;background:#fbfdfb}
+.identity-editor-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin:12px 0}
+.identity-editor label{display:grid;gap:6px;font-size:14px;font-weight:600}
+.identity-editor input,.identity-editor select,.identity-editor textarea{padding:10px;border:1px solid #a9b8ad;border-radius:9px;font:inherit;width:100%;min-width:0}
+.identity-editor textarea{grid-column:1/-1}
+.identity-details{white-space:pre-line;line-height:1.6}
+.identity-editor [role=status]{overflow-wrap:anywhere}
+.identity-help{color:#526959;font-size:14px;line-height:1.5}
+@media print{button,input,.identity-photo-controls,.identity-editor{display:none!important}.id-ticket{display:block!important}body{background:white}.card{break-inside:avoid}}
+
+button{padding:12px;background:#174c3a;color:white;border:0;border-radius:9px;cursor:pointer;font:inherit}
+button:disabled{opacity:.5}a:focus-visible,button:focus-visible{outline:3px solid #b9904b;outline-offset:3px}
+</style><link rel="stylesheet" href="assets/feature19-site.css"><style>.rescue-form{display:grid;gap:12px;margin:12px 0}.rescue-form label{display:grid;gap:6px}#rescueWorkspace select,#rescueWorkspace input:not([type=checkbox]),#rescueWorkspace textarea{font:inherit;padding:11px;width:100%;min-width:0;border:1px solid #a9b8ad;border-radius:10px}#rescueWorkspace textarea{resize:vertical}#rescueWorkspace h3{margin-top:24px}#rescueWorkspace [role=status]{overflow-wrap:anywhere;line-height:1.5}#rescueWorkspace :focus-visible{outline:3px solid #a8813d;outline-offset:3px}</style></head><body><main><a href="account.html">← My Account</a><h1>Universal Animal Health ID</h1>
+<p>Give each animal in your account a permanent, randomly generated Veganfarm Health ID. Only you can view or issue the ID. It does not reveal your contact details or medical history and does not give a clinic access to records.</p>
+<p id="status" role="status" aria-live="polite">Checking your animal records…</p><div id="animals"></div>
+<section id="rescueWorkspace" class="card" hidden>
+<h2>Ownerless street-animal identity</h2>
+<p>Caregiving does not mean ownership. This private rescue ID creates no appointment or medical record. Ownership verification requires independent administrator review.</p>
+<form id="rescueRegister" class="rescue-form">
+<label>Species<select id="rescueSpecies" required><option>Dog</option><option>Cat</option><option>Cow</option><option>Buffalo</option><option>Goat</option><option>Bird</option><option>Horse</option><option>Other</option></select></label>
+<label>Animal identification label<input id="rescueLabel" minlength="2" maxlength="80" required placeholder="e.g. rescued street dog"></label>
+<button id="rescueCreate" type="submit">Register ownerless animal</button>
+</form>
+<p id="rescueStatus" role="status" aria-live="polite"></p>
+<h3>Your rescue records</h3><div id="rescues" aria-live="polite"></div>
+<h3>Request ownership verification</h3>
+<form id="rescueClaim" class="rescue-form">
+<label>Private rescue ID<input id="claimRescueId" maxlength="38" placeholder="VFH-R-..." required></label>
+<label><input type="checkbox" id="claimConsent" required> I expressly request independent verification of my ownership claim.</label>
+<button id="claimSubmit" type="submit">Submit claim for review</button>
+</form><p id="claimStatus" role="status" aria-live="polite"></p>
+<h3>Transfer verified ownership</h3>
+<form id="rescueTransfer" class="rescue-form">
+<label>Your verified rescue identity<select id="transferRescueId" required></select></label>
+<label><input type="checkbox" id="transferConsent" required> I expressly consent to offer ownership to the recipient.</label>
+<button id="transferIssue" type="submit">Create expiring transfer invitation</button>
+</form>
+<label>Private one-time invitation<textarea id="transferOutput" rows="3" readonly aria-label="Private ownership transfer invitation"></textarea></label>
+<p>Share this invitation privately. It expires in 48 hours and contains no medical history.</p>
+<form id="rescueAccept" class="rescue-form">
+<label>Invitation received<input id="transferInput" maxlength="71" autocomplete="off" required></label>
+<label><input type="checkbox" id="transferAcceptConsent" required> I expressly accept verified ownership.</label>
+<button id="transferAccept" type="submit">Accept transfer</button>
+</form><p id="transferStatus" role="status" aria-live="polite"></p>
+<section id="rescueAdmin" hidden><h3>Independent claim review</h3>
+<p>Verify real ownership evidence outside this application before approving. The applicant cannot self-approve; no clinical information is exposed.</p>
+<div id="rescuePending"></div></section>
+</section>
+</main>
+<script type="module">
+import{createClient}from'https://esm.sh/@supabase/supabase-js@2.49.4';
+import QRCode from 'https://esm.sh/qrcode@1.5.4';
+const db=createClient('https://fkktmbffvwyhgcbppwtv.supabase.co','sb_publishable_26iFCMK3wBuxR1kguUBNdw_lrIx9Ed4');
+const e=id=>document.getElementById(id),say=text=>e('status').textContent=text;
+let owner=null,generation=0,photoUrls=[];
+const bucket='vfh-animal-photo-private';
+function forgetPhotos(){for(const u of photoUrls)URL.revokeObjectURL(u);photoUrls=[];}
+function resetPrivate(){generation++;owner=null;forgetPhotos();e('animals').replaceChildren();}
+function node(tag,text){const el=document.createElement(tag);if(text!==undefined)el.textContent=text;return el;}
+async function sessionValid(expected,epoch){
+ const a=await db.auth.getUser();
+ return !a.error&&a.data?.user?.id===expected&&owner===expected&&generation===epoch;
+}
+async function renderPrivatePhoto(img,path,expected,epoch,isCurrent=()=>true){
+ if(!path)return;
+ const {data,error}=await db.storage.from(bucket).download(path);
+ if(error||!data||!isCurrent())return;
+ if(!await sessionValid(expected,epoch)||!isCurrent())return;
+ const u=URL.createObjectURL(data);
+ if(!await sessionValid(expected,epoch)||!isCurrent()){URL.revokeObjectURL(u);return;}
+ photoUrls.push(u);img.src=u;img.hidden=false;
+}
+// Owner-only medical integration: only aggregate metadata, never medical notes,
+// file contents, public QR lookup, or unscanned Storage downloads.
+function medicalForAnimal(card,a,expected,epoch){
+ const section=node('section');section.className='identity-editor';
+ const title=node('h3','My animal care & consent');
+ const detail=node('p','Loading private animal care summary…');detail.className='identity-help';detail.setAttribute('role','status');
+ const link=node('a','Manage clinic consent, vaccinations and clinical timeline');
+ link.href='medical-timeline.html?animal='+encodeURIComponent(a.id);
+ const files=node('a','Manage private medical documents');files.href='account.html#medicalRecords';
+ const caregivers=node('a','Manage animal caregiver permissions');caregivers.href='animal-caregiver.html?animal='+encodeURIComponent(a.id);
+ const disclaimer=node('p','Clinical access requires your explicit, revocable consent. Caregiver permissions are separate and never grant access to medical files or prescriptions.');disclaimer.className='identity-help';
+ section.append(title,detail,link,node('p',''),files,node('p',''),caregivers,disclaimer);card.append(section);
+ void (async()=>{
+  try{
+   if(!await sessionValid(expected,epoch))return;
+   const [vaccines,encounters,documents,consents]=await Promise.all([
+    db.from('animal_vaccinations').select('id',{count:'exact',head:true}).eq('animal_id',a.id),
+    db.from('animal_clinical_timeline').select('id',{count:'exact',head:true}).eq('animal_id',a.id),
+    db.from('animal_medical_documents').select('id,screening_status').eq('animal_id',a.id).limit(100),
+    db.from('animal_clinical_consents').select('expires_at,revoked_at').eq('animal_id',a.id)
+   ]);
+   if(!await sessionValid(expected,epoch))return;
+   if(vaccines.error||encounters.error||documents.error||consents.error)throw Error('Unavailable');
+   const quarantined=(documents.data||[]).filter(x=>x.screening_status!=='cleared').length;
+   const active=(consents.data||[]).filter(x=>!x.revoked_at&&Date.parse(x.expires_at)>Date.now()).length;
+   detail.textContent='Vaccination records: '+(vaccines.count||0)+' · Veterinarian entries: '+(encounters.count||0)+
+    ' · Private file records: '+documents.data.length+(quarantined?' ('+quarantined+' awaiting scanner clearance)':'')+
+    ' · Active clinic consents: '+active+'.';
+  }catch{if(await sessionValid(expected,epoch))detail.textContent='Private health summary unavailable. Open your medical timeline to manage consent.';}
+ })();
+}
+function toolsForAnimal(card,a,healthId,existingPath,expected,epoch){
+ const toggle=node('button','Show private ID card');toggle.type='button';
+ const ticket=node('div');ticket.className='id-ticket';ticket.hidden=true;
+ const privacy=node('p','Private identification only. This QR contains an opaque animal ID, not owner contact details, an animal history or clinic access. Share only intentionally.');
+ privacy.className='identity-help';
+ const qr=node('img');qr.alt='Private Animal Health ID QR';qr.hidden=true;
+ const code=node('p',healthId);code.className='id';
+ const hide=node('button','Hide private ID card');hide.type='button';
+ ticket.append(privacy,qr,code,hide);
+ const print=node('button','Print private ID card');print.type='button';
+ print.onclick=async()=>{if(!ticket.hidden&&await sessionValid(expected,epoch))window.print();};ticket.append(print);
+ const download=node('button','Download private QR card');download.type='button';ticket.append(download);
+ download.onclick=async()=>{
+  if(ticket.hidden||!await sessionValid(expected,epoch))return;
+  const canvas=document.createElement('canvas');canvas.width=720;canvas.height=820;
+  const ctx=canvas.getContext('2d');if(!ctx)return;
+  const image=new Image();image.src=await QRCode.toDataURL('vfh-animal-id:v1:'+healthId,{width:540,margin:3,errorCorrectionLevel:'M'});
+  await image.decode();if(ticket.hidden||!await sessionValid(expected,epoch))return;
+  ctx.fillStyle='#ffffff';ctx.fillRect(0,0,720,820);ctx.fillStyle='#174c3a';ctx.textAlign='center';
+  ctx.font='bold 32px sans-serif';ctx.fillText('Veganfarm Health',360,60);
+  ctx.font='24px sans-serif';ctx.fillText('Private Animal Health ID',360,105);
+  ctx.drawImage(image,90,130,540,540);ctx.font='20px monospace';ctx.fillText(healthId,360,720);
+  ctx.font='19px sans-serif';ctx.fillText('Identification only — no medical access',360,770);
+  const link=node('a');link.download='veganfarm-animal-id.png';link.href=canvas.toDataURL('image/png');link.click();
+ };
+ card.append(toggle,ticket);
+ medicalForAnimal(card,a,expected,epoch);
+ const identity=node('section');identity.className='identity-editor';
+ const headingIdentity=node('h3','Animal identity details');
+ const summary=node('p');summary.className='identity-details';
+ function showIdentity(){
+  const age=a.date_of_birth?'Born: '+a.date_of_birth:
+   a.approximate_age_months!==null&&a.approximate_age_months!==undefined?'Approximate age: '+a.approximate_age_months+' months':'Age unknown';
+  summary.textContent='Breed: '+(a.breed||'Not recorded')+' · '+age+
+   '\\nSex: '+(a.sex||'Not recorded')+' · Identification: '+(a.identifying_marks||'Not recorded');
+ }
+ showIdentity();
+ const fields=node('div');fields.className='identity-editor-fields';
+ function addField(labelText,tag,type,value){
+  const label=node('label',labelText),input=node(tag);
+  if(type)input.type=type;
+  if(value!==undefined&&value!==null)input.value=String(value);
+  label.append(input);fields.append(label);return input;
+ }
+ const breed=addField('Breed (optional)', 'input','text',a.breed||'');breed.maxLength=80;breed.placeholder='Indie / mixed / unknown';
+ const age=addField('Approximate age in months (optional)', 'input','number',a.approximate_age_months);
+ age.min='0';age.max='600';age.step='1';age.placeholder='Unknown';
+ const dob=addField('Date of birth, if known (optional)', 'input','date',a.date_of_birth||'');
+ dob.max=new Date().toISOString().slice(0,10);
+ const sex=addField('Sex (optional)', 'select',null,a.sex||'');
+ for(const [value,label] of [['','Not recorded'],['male','Male'],['female','Female'],['unknown','Unknown']]){
+  const option=node('option',label);option.value=value;sex.append(option);
+ }
+ sex.value=a.sex||'';
+ const marks=addField('Identifying marks (optional)', 'textarea',null,a.identifying_marks||'');
+ marks.maxLength=240;marks.rows=2;marks.placeholder='e.g. white spot on left ear';
+ const saveIdentity=node('button','Save animal details');saveIdentity.type='button';
+ const identityStatus=node('p');identityStatus.setAttribute('role','status');
+ identityStatus.className='identity-help';
+ const tipAge=node('p','Use either a known birth date or an approximate age, not both. Unknown details may be left blank.');
+ tipAge.className='identity-help';
+ const auditButton=node('button','View private correction history');auditButton.type='button';
+ const auditHistory=node('div');auditHistory.setAttribute('aria-live','polite');
+ const auditNote=node('p','Corrections are permanently logged for transparency. Only the current owner may read this history.');
+ auditNote.className='identity-help';
+ identity.append(headingIdentity,summary,tipAge,fields,saveIdentity,identityStatus,auditNote,auditButton,auditHistory);card.append(identity);
+ auditButton.onclick=async()=>{
+  auditButton.disabled=true;auditHistory.replaceChildren(node('p','Verifying private correction history…'));
+  try{
+   if(!await sessionValid(expected,epoch))throw Error('Session expired.');
+   const history=await db.from('animal_identity_correction_audit')
+     .select('id,actor_id,corrected_at,previous_identity,corrected_identity')
+     .eq('animal_id',a.id).order('corrected_at',{ascending:false}).limit(25);
+   if(history.error)throw Error('Unable to retrieve private identity audit.');
+   if(!await sessionValid(expected,epoch))return;
+   auditHistory.replaceChildren();
+   if(!history.data.length)auditHistory.append(node('p','No recorded identity corrections.'));
+   for(const revision of history.data){
+    const before=revision.previous_identity||{},after=revision.corrected_identity||{};
+    const changed=Object.keys(after).filter(key=>JSON.stringify(before[key]??null)!==JSON.stringify(after[key]??null));
+    const item=node('article');item.className='identity-help';
+    item.append(node('strong',new Date(revision.corrected_at).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})+' IST'));
+    for(const key of changed)item.append(node('p',key.replaceAll('_',' ')+': '+String(before[key]??'not recorded')+' → '+String(after[key]??'not recorded')));
+    auditHistory.append(item);
+   }
+  }catch(err){auditHistory.replaceChildren(node('p',err.message||'Unable to load correction history.'));}
+  finally{auditButton.disabled=false;}
+ };
+ saveIdentity.onclick=async()=>{
+  saveIdentity.disabled=true;identityStatus.textContent='';
+  try{
+   const approximate=age.value.trim()===''?null:Number(age.value);
+   if(approximate!==null&&(!Number.isInteger(approximate)||approximate<0||approximate>600))throw Error('Approximate age must be 0–600 whole months.');
+   if(approximate!==null&&dob.value)throw Error('Choose an approximate age OR a known birth date.');
+   const cleanBreed=breed.value.trim(),cleanMarks=marks.value.trim();
+   if(cleanBreed.length>80||cleanMarks.length>240)throw Error('Animal details exceed the allowed length.');
+   if(!await sessionValid(expected,epoch))throw Error('Session changed. Sign in again.');
+   const payload={breed:cleanBreed||null,approximate_age_months:approximate,date_of_birth:dob.value||null,
+    sex:sex.value||null,identifying_marks:cleanMarks||null};
+   const response=await db.rpc('correct_animal_identity',{
+    p_animal:a.id,p_name:a.name,p_species:a.species,p_breed:payload.breed,
+    p_age_months:payload.approximate_age_months,p_dob:payload.date_of_birth,
+    p_sex:payload.sex,p_marks:payload.identifying_marks
+   });
+   if(response.error||response.data!==true)throw Error('Current-owner identity correction was denied.');
+   if(!await sessionValid(expected,epoch))return;
+   Object.assign(a,payload);showIdentity();identityStatus.textContent='Private animal details saved with permanent correction audit.';
+  }catch(err){identityStatus.textContent=err.message||'Unable to save animal details.';}
+  finally{saveIdentity.disabled=false;}
+ };
+ toggle.onclick=async()=>{
+  toggle.disabled=true;
+  try{
+   if(!await sessionValid(expected,epoch))throw Error('Sign in again to view your private ID.');
+   const result=await QRCode.toDataURL('vfh-animal-id:v1:'+healthId,{errorCorrectionLevel:'M',margin:3,width:240});
+   if(!await sessionValid(expected,epoch))return;
+   qr.src=result;qr.hidden=false;ticket.hidden=false;toggle.hidden=true;
+  }catch{say('Unable to open your private ID card.');}
+  finally{toggle.disabled=false;}
+ };
+ hide.onclick=()=>{ticket.hidden=true;qr.removeAttribute('src');qr.hidden=true;toggle.hidden=false;};
+ const photoWrap=node('div');photoWrap.className='identity-photo-controls';
+ const heading=node('h3','Private animal photograph');
+ const tip=node('p','Owner-only photo. PNG/JPEG, up to 2 MB. Not publicly visible or shared with clinics. Original image files are not medical evidence.');tip.className='identity-help';
+ const img=node('img');img.alt='Private identity photograph of '+a.name;img.className='identity-photo';img.hidden=true;
+ const input=document.createElement('input');input.type='file';input.accept='image/png,image/jpeg';
+ input.setAttribute('aria-label','Choose private photograph for '+a.name);
+ const save=node('button','Save private photo');save.type='button';
+ const result=node('p');result.setAttribute('role','status');result.className='identity-help';
+ photoWrap.append(heading,tip,img,input,save,result);card.append(photoWrap);
+ let currentPath=existingPath||'';
+ if(currentPath)renderPrivatePhoto(img,currentPath,expected,epoch,()=>currentPath===existingPath).catch(()=>{});
+ const remove=node('button','Remove private photo');remove.type='button';remove.disabled=!currentPath;
+ photoWrap.append(remove);
+ remove.onclick=async()=>{
+  remove.disabled=true;save.disabled=true;result.textContent='';
+  try{
+   if(!await sessionValid(expected,epoch))throw Error('Session changed. Sign in again.');
+   // Delete actual Storage bytes before unbinding metadata, so a failed API
+   // deletion leaves the original record available for a safe owner retry.
+   const oldPath=currentPath;
+   if(!oldPath)throw Error('No current private photograph.');
+   const deletion=await db.storage.from(bucket).remove([oldPath]);
+   if(deletion.error)throw Error('Private Storage cleanup failed. Photo remains linked; retry removal.');
+   if(!await sessionValid(expected,epoch))return;
+   const rpc=await db.rpc('clear_animal_identity_photo_if_path',{p_animal_id:a.id,p_expected_path:oldPath});
+   if(rpc.error)throw Error('Storage bytes removed, but identity metadata cleanup failed. Refresh and retry.');
+   if(rpc.data!==true)throw Error('Photo changed in another session. Refresh to view the current photograph.');
+   if(!await sessionValid(expected,epoch))return;
+   currentPath='';
+   if(img.src?.startsWith('blob:')){
+    URL.revokeObjectURL(img.src);
+    photoUrls=photoUrls.filter(u=>u!==img.src);
+   }
+   img.removeAttribute('src');img.hidden=true;input.value='';
+   result.textContent='Private photograph removed from animal identity and private Storage.';
+  }catch(err){result.textContent=err.message||'Photo could not be removed.';}
+  finally{save.disabled=false;remove.disabled=!currentPath;}
+ };
+ save.onclick=async()=>{
+  save.disabled=true;result.textContent='';
+  let freshPath=null;
+  try{
+   const file=input.files?.[0];
+   if(!file||!['image/png','image/jpeg'].includes(file.type)||file.size<1||file.size>2097152)
+    throw Error('Choose a valid PNG or JPEG file up to 2 MB.');
+   const bytes=new Uint8Array(await file.arrayBuffer());
+   const isPng=file.type==='image/png'&&bytes.length>=8&&[137,80,78,71,13,10,26,10].every((n,i)=>bytes[i]===n);
+   const isJpg=file.type==='image/jpeg'&&bytes.length>=3&&bytes[0]===255&&bytes[1]===216&&bytes[2]===255;
+   if(!isPng&&!isJpg)throw Error('Photo content does not match its declared image format.');
+   const decoded=await createImageBitmap(file);
+   const validSize=decoded.width>=1&&decoded.height>=1&&decoded.width<=4096&&decoded.height<=4096;
+   decoded.close();
+   if(!validSize)throw Error('Image dimensions must be within 4096 pixels.');
+   if(!await sessionValid(expected,epoch))throw Error('Your session changed.');
+   freshPath=expected+'/'+a.id+'/'+crypto.randomUUID()+(isPng?'.png':'.jpg');
+   const upload=await db.storage.from(bucket).upload(freshPath,file,{contentType:file.type,upsert:false});
+   if(upload.error)throw Error('Private photo upload was denied.');
+   if(!await sessionValid(expected,epoch))throw Error('Your session changed.');
+   const update=await db.rpc('set_animal_identity_photo',{
+    p_animal_id:a.id,p_storage_path:freshPath,p_content_type:file.type,p_file_size:file.size
+   });
+   if(update.error)throw Error('Private photo metadata could not be verified.');
+   // The RPC has now committed the new private Storage reference. Never delete
+   // that referenced object in a later preview/session/cleanup failure.
+   const committedPath=freshPath;
+   freshPath=null;
+   if(!await sessionValid(expected,epoch))return;
+   const previous=update.data||'';
+   currentPath=committedPath;remove.disabled=false;input.value='';
+   img.hidden=true;img.removeAttribute('src');
+   try{
+    await renderPrivatePhoto(img,currentPath,expected,epoch,()=>currentPath===committedPath);
+    result.textContent=img.hidden?'Private photo saved. Preview unavailable; refresh to view it.':'Private animal photograph saved.';
+   }catch{
+    result.textContent='Private photo saved. Preview unavailable; refresh to view it.';
+   }
+   if(previous&&previous!==committedPath){
+    const cleaned=await db.storage.from(bucket).remove([previous]);
+    if(cleaned.error&&await sessionValid(expected,epoch))result.textContent='Private photo saved. Earlier photo cleanup needs attention; refresh to retry.';
+   }
+  }catch(err){
+   result.textContent=err.message||'Photo could not be saved.';
+   if(freshPath)await db.storage.from(bucket).remove([freshPath]).catch(()=>{});
+  }finally{save.disabled=false;}
+ };
+}
+async function load(){
+ const epoch=++generation;forgetPhotos();
+ try{
+  const auth=await db.auth.getUser();if(auth.error||!auth.data?.user)throw Error('Sign in to view your animal health IDs.');
+  if(epoch!==generation)return;
+  owner=auth.data.user.id;
+  const expected=owner;
+  const [animals,ids,photos]=await Promise.all([
+   db.from('customer_animals').select('id,name,species,breed,approximate_age_months,date_of_birth,sex,identifying_marks').eq('user_id',owner).order('created_at',{ascending:false}),
+   db.from('animal_health_ids').select('animal_id,health_id'),
+   db.from('animal_identity_photos').select('animal_id,storage_path')
+  ]);
+  if(epoch!==generation)return;
+  if(animals.error||ids.error||photos.error)throw Error('Unable to retrieve your private animal IDs.');
+  const map=new Map((ids.data||[]).map(x=>[x.animal_id,x.health_id]));
+  const photoMap=new Map((photos.data||[]).map(x=>[x.animal_id,x.storage_path]));
+  e('animals').replaceChildren();
+  for(const a of animals.data||[]){
+   const card=document.createElement('section');card.className='card';card.dataset.animalId=a.id;
+   const title=document.createElement('h2');title.textContent=a.name+' · '+a.species;card.append(title);
+   const idText=document.createElement('p');idText.className='id';idText.textContent=map.get(a.id)||'Not assigned yet';card.append(idText);
+   if(!map.has(a.id)){
+    const button=document.createElement('button');button.textContent='Create permanent ID';
+    button.onclick=async()=>{button.disabled=true;
+     try{
+      const current=await db.auth.getUser();if(current.error||current.data?.user?.id!==owner)throw Error('Session expired.');
+      const result=await db.rpc('issue_animal_health_id',{p_animal_id:a.id});
+      if(result.error||!/^VFH-[A-F0-9]{32}$/.test(result.data||''))throw Error('ID could not be created.');
+      if(!await sessionValid(expected,epoch))return;
+      idText.textContent=result.data;button.remove();toolsForAnimal(card,a,result.data,photoMap.get(a.id),expected,epoch);say('Animal Health ID created securely.');
+     }catch(err){say(err.message);button.disabled=false;}
+    };card.append(button);
+   }
+   if(map.has(a.id))toolsForAnimal(card,a,map.get(a.id),photoMap.get(a.id),expected,epoch);
+   e('animals').append(card);
+  }
+  say(animals.data?.length?'Your animal IDs are private to your account.':'No animal records found. Add an animal from My Account first.');
+ }catch(err){if(epoch!==generation)return;forgetPhotos();e('animals').replaceChildren();say(err.message);}
+}
+db.auth.onAuthStateChange((event,session)=>{if(event==='SIGNED_OUT'||(event==='SIGNED_IN'&&owner&&session?.user?.id!==owner)){resetPrivate();say('Signed out or account changed.');}});
+load();
+</script><script type="module" src="assets/rescue-animal-id.js"></script></body></html>

@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
+<title>Private registered accounts | Veganfarm Health Admin</title>
+<link rel="stylesheet" href="assets/brand.css"><link rel="stylesheet" href="assets/feature19-site.css">
+<style>*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;background:#f8f4e8;color:#153d30;font:16px system-ui,sans-serif}main{max-width:1050px;margin:auto;padding:clamp(14px,4vw,36px)}section,article{background:white;border:1px solid #d8e4da;border-radius:16px;padding:clamp(14px,3vw,24px);margin:16px 0}h1{font-size:clamp(28px,5vw,42px)}form,label{display:grid;gap:8px}form{gap:15px}.fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}input,select,button{font:inherit;padding:12px;border:1px solid #9aafa1;border-radius:10px;width:100%;min-width:0}button{background:#153d30;color:#fff;cursor:pointer}button:disabled{opacity:.5;cursor:not-allowed}.pager{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.pager button{flex:1 1 140px}.pager span{flex:1 1 100px;text-align:center}.muted{color:#506657;line-height:1.55}.account{overflow-wrap:anywhere}.affiliation{border-left:3px solid #c5a66a;padding-left:12px;margin:8px 0}:focus-visible{outline:3px solid #c5a66a;outline-offset:3px}@media(max-width:700px){.fields{grid-template-columns:1fr}}@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}</style></head>
+<body><main><a href="admin-account-enforcement.html">← Account enforcement</a><h1>Registered account discovery</h1>
+<p class="muted">Private administrator-only directory. Shows genuine registered accounts with server-side role and restriction filters. Email and phone are never displayed. Search account UUID prefix. Exact confirmed email search is reserved for separately authorized senior administrators. No medical files or patient details are included.</p>
+<p id="status" role="status" aria-live="polite">Verifying administrator authorization…</p>
+<div id="workspace" hidden><section><form id="search"><label>Account UUID or authorized exact verified email<input id="query" maxlength="120" autocomplete="off" spellcheck="false" placeholder="UUID prefix; senior: exact verified email"></label>
+<div class="fields"><label>Account role<select id="role"><option value="">All roles</option><option value="administrator">Administrator</option><option value="clinic_staff">Assigned clinic staff</option><option value="professional_applicant">Professional applicant</option><option value="animal_owner">Animal owner</option><option value="other">Other registered account</option></select></label>
+<label>Account restriction<select id="restriction"><option value="">All states</option><option value="active">Active</option><option value="suspended">Suspended</option><option value="permanently_banned">Permanently banned</option></select></label><label>Records per page<input value="20 (server enforced)" disabled></label></div>
+<button id="submit" type="submit">Search authorized accounts</button></form></section>
+<section><h2>Account results</h2><p id="count" class="muted"></p><div id="results" aria-live="polite"></div>
+<div class="pager"><button id="previous" type="button">Previous 20</button><span id="page" aria-live="polite"></span><button id="next" type="button">Next 20</button></div></section>
+<p class="muted">Role classifications summarize available account records. A professional application is not proof of verified professional privileges. Account restriction changes require separate documented decisions through the enforcement workspace.</p></div></main>
+<script type="module">
+import{createClient}from'https://esm.sh/@supabase/supabase-js@2.49.4';
+const db=createClient('https://fkktmbffvwyhgcbppwtv.supabase.co','sb_publishable_26iFCMK3wBuxR1kguUBNdw_lrIx9Ed4');
+const e=id=>document.getElementById(id),make=(tag,value)=>{const n=document.createElement(tag);n.textContent=String(value);return n;};
+let owner=null,epoch=0,offset=0,term='',role='',restriction='';
+const say=s=>e('status').textContent=s;
+function clear(){epoch++;owner=null;offset=0;e('workspace').hidden=true;e('results').replaceChildren();e('count').textContent='';e('page').textContent='';e('query').value='';e('role').value='';e('restriction').value='';}
+async function authorize(g,id){
+ const u=await db.auth.getUser();if(g!==epoch)return false;
+ if(u.error||u.data.user?.id!==id){clear();throw Error('Session changed. Return to administrator sign-in.');}
+ const a=await db.rpc('check_health_admin');if(g!==epoch)return false;
+ if(a.error||a.data!==true){clear();throw Error('Administrator access unavailable or revoked.');}
+ return true;
+}
+async function load(){
+ const g=++epoch,id=owner;if(!id)return;
+ e('results').replaceChildren();e('next').disabled=true;e('previous').disabled=true;say('Verifying permissions and retrieving registered accounts…');
+ try{
+  if(!await authorize(g,id))return;
+  const r=await db.rpc('admin_search_registered_accounts',{p_query:term,p_role:role,p_status:restriction,p_offset:offset});
+  if(!await authorize(g,id))return;
+  if(r.error||!r.data||!Array.isArray(r.data.accounts))throw Error('Account search rejected. Check identifier and administrative permission.');
+  const total=Number(r.data.total)||0;const accounts=r.data.accounts;
+  for(const a of accounts){const card=make('article','');card.className='account';
+   card.append(make('h3','Account '+a.user_id),make('p','Primary role: '+String(a.primary_role).replaceAll('_',' ')),
+    make('p','Restriction: '+String(a.enforcement_status).replaceAll('_',' ')),
+    make('p','Created: '+new Date(a.created_at).toLocaleString('en-IN')),
+    make('p','Confirmed email: '+(a.email_confirmed?'Yes':'No')+' · Confirmed phone: '+(a.phone_confirmed?'Yes':'No')),
+    make('p','Professional applications: '+a.professional_applications+' · Active pending invitations: '+a.pending_invitations));
+   if(Array.isArray(a.staff))for(const s of a.staff){const affiliation=make('p',s.clinic_name+' · '+s.role.replaceAll('_',' ')+' · Clinic '+s.clinic_id);affiliation.className='affiliation';card.append(affiliation)}
+   const jump=make('a','Open enforcement decision');jump.href='admin-account-enforcement.html';jump.setAttribute('aria-label','Open account enforcement workspace for '+a.user_id);card.append(jump);
+   e('results').append(card);
+  }
+  if(!accounts.length)e('results').append(make('p','No registered accounts match these filters.'));
+  e('count').textContent=total+' server-matched accounts; '+accounts.length+' displayed on this page.';
+  e('page').textContent='Page '+(Math.floor(offset/20)+1)+' of '+Math.max(1,Math.ceil(total/20));
+  e('previous').disabled=offset===0;e('next').disabled=offset+20>=total;
+  say('Authorized registered-account search completed.');
+ }catch(err){if(g===epoch){e('results').replaceChildren();e('count').textContent='';say(err.message);}}
+}
+e('search').onsubmit=ev=>{ev.preventDefault();term=e('query').value.trim();role=e('role').value;restriction=e('restriction').value;offset=0;void load();};
+e('previous').onclick=()=>{offset=Math.max(0,offset-20);void load();};
+e('next').onclick=()=>{offset+=20;void load();};
+async function init(){clear();const g=epoch;try{const u=await db.auth.getUser();if(g!==epoch)return;if(u.error||!u.data.user)throw Error('Sign in through the Admin Command Centre.');
+ owner=u.data.user.id;if(!await authorize(g,owner))return;e('workspace').hidden=false;await load();
+ }catch(err){if(g===epoch){clear();say(err.message);}}}
+db.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT'){clear();say('Signed out.');}});
+window.addEventListener('pagehide',clear);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)void init()});
+void init();
+</script></body></html>

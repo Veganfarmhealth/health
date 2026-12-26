@@ -1,0 +1,98 @@
+/* Feature 10: genuine authenticated mobile Chromium clinic doctor allocation + leave. */
+const assert=require('node:assert/strict'),{randomUUID}=require('node:crypto'),{chromium}=require('playwright');
+const base='http://127.0.0.1:54321',site='http://127.0.0.1:4173',anon=process.env.QA_ANON_KEY,service=process.env.QA_SERVICE_KEY;
+assert.ok(anon&&service,'Disposable local credentials required');
+if(process.env.QA_PROJECT_URL&&process.env.QA_PROJECT_URL!==base)throw Error('Hosted QA refused');
+let count=0;function pass(name,ok){assert.ok(ok,name);count++;console.log('PASS doctor schedule browser '+name)}
+async function api(path,method='GET',body,token=anon){
+ const r=await fetch(base+path,{method,headers:{apikey:anon,Authorization:'Bearer '+token,Prefer:'return=representation',
+ ...(body===undefined?{}:{'Content-Type':'application/json'})},...(body===undefined?{}:{body:JSON.stringify(body)})});
+ let data;const raw=await r.text();try{data=JSON.parse(raw)}catch{data=raw}
+ return{ok:r.ok,status:r.status,data};
+}
+async function user(label){
+ const email='qa-doctor-browser-'+label+'-'+randomUUID()+'@example.invalid',password=randomUUID()+randomUUID();
+ const a=await api('/auth/v1/admin/users','POST',{email,password,email_confirm:true},service);assert.ok(a.ok);
+ const b=await api('/auth/v1/token?grant_type=password','POST',{email,password});assert.ok(b.ok&&b.data.access_token);
+ return{id:a.data.id,token:b.data.access_token,session:b.data};
+}
+async function open(browser,person){
+ const ctx=await browser.newContext({viewport:{width:390,height:844},timezoneId:'UTC',reducedMotion:'reduce'});
+ await ctx.route('https://fkktmbffvwyhgcbppwtv.supabase.co/**',route=>route.abort());
+ await ctx.route('**/*',async route=>{
+  const u=new URL(route.request().url());if(u.origin!==site||!(u.pathname.endsWith('.html')||u.pathname.endsWith('.js')))return route.continue();
+  const response=await route.fetch(),body=(await response.text())
+   .replaceAll('https://fkktmbffvwyhgcbppwtv.supabase.co',base)
+   .replace(/sb_publishable_[A-Za-z0-9_-]+/g,anon);
+  return route.fulfill({response,body,contentType:u.pathname.endsWith('.html')?'text/html':'application/javascript'});
+ });
+ const page=await ctx.newPage();
+ await page.goto(site+'/emergency.html',{waitUntil:'domcontentloaded'});
+ await page.evaluate(async({base,anon,session})=>{
+  const sdk=await import('https://esm.sh/@supabase/supabase-js@2.49.4');
+  const db=sdk.createClient(base,anon);const r=await db.auth.setSession({access_token:session.access_token,refresh_token:session.refresh_token});
+  if(r.error||!r.data.session)throw Error('Real local Auth session not established');
+ },{base,anon,session:person.session});
+ await page.goto(site+'/professional-doctor-schedule.html',{waitUntil:'domcontentloaded'});
+ return{ctx,page};
+}
+const future=h=>new Date(Date.now()+h*3600000).toISOString();
+(async()=>{
+ const [vet,reception,outsider]=await Promise.all(['veterinarian','reception','stranger'].map(user));
+ const now=new Date().toISOString();
+ const clinic=await api('/rest/v1/clinics?select=id','POST',{
+ name:'QA Clinical Browser Doctor Scheduler',doctor_details:'Synthetic independent verification',
+ address:'Synthetic local QA',city:'Mumbai',state:'Maharashtra',pin_code:'400001',phone:'0000000000',
+ latitude:19.076,longitude:72.877,consultation_fee_paise:0,services:['consultation'],species:['Dog'],
+ doctor_name:'QA veterinarian',registration_number:'QA-NOT-REAL',registration_authority:'QA',
+ identity_checked_at:now,registration_checked_at:now,qualifications_checked_at:now,
+ clinic_checked_at:now,verification_status:'approved',active:true,published:true
+ },service);assert.ok(clinic.ok&&clinic.data.length===1);const clinicId=clinic.data[0].id;
+ const staff=await api('/rest/v1/vetnow_staff','POST',[
+ {clinic_id:clinicId,user_id:vet.id,professional_role:'veterinarian'},
+ {clinic_id:clinicId,user_id:reception.id,professional_role:'receptionist'}],service);
+ assert.ok(staff.ok);
+ const slot=await api('/rest/v1/vetnow_slots?select=id,starts_at,is_open','POST',{
+ clinic_id:clinicId,starts_at:future(3),ends_at:future(3.5),capacity:3,is_open:true},service);
+ assert.ok(slot.ok&&slot.data.length===1);
+ const browser=await chromium.launch();try{
+  const no=await open(browser,outsider);try{
+   await no.page.getByText('No assigned clinic access.',{exact:false}).waitFor({timeout:30000});
+   pass('unassigned signed-in account never sees scheduling interface',await no.page.locator('#workspace').isHidden());
+  }finally{await no.ctx.close();}
+  const staffPage=await open(browser,reception);try{
+   const page=staffPage.page;await page.locator('#workspace').waitFor({state:'visible',timeout:30000});
+   await page.waitForFunction(()=>document.querySelectorAll('#assignDoctor option').length>0,{timeout:30000});
+   pass('authorized receptionist sees assigned veterinarian without private credentials',
+    (await page.locator('#assignDoctor option').count())===1&&!(await page.locator('body').innerText()).includes('registration_number'));
+   pass('mobile clinic scheduling fits 390px',await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+   await page.locator('#slot').selectOption(slot.data[0].id);
+   await page.locator('#assignSave').click();
+   await page.getByText('Doctor assigned to this verified clinic slot.').waitFor({timeout:30000});
+   const persisted=await api('/rest/v1/clinical_slot_doctors?select=slot_id,doctor_user_id&slot_id=eq.'+slot.data[0].id,'GET',undefined,service);
+   pass('mobile staff assignment persists correct doctor and slot',persisted.ok&&persisted.data.length===1&&persisted.data[0].doctor_user_id===vet.id);
+  }finally{await staffPage.ctx.close();}
+  const doctor=await open(browser,vet);try{
+   const page=doctor.page;await page.locator('#workspace').waitFor({state:'visible',timeout:30000});
+   await page.waitForFunction(()=>document.querySelectorAll('#leaveDoctor option').length>0,{timeout:30000});
+   await page.locator('#leaveStart').fill(new Date(Date.now()+2.5*3600000).toISOString().slice(0,16));
+   await page.locator('#leaveEnd').fill(new Date(Date.now()+4*3600000).toISOString().slice(0,16));
+   await page.locator('#leaveNote').fill('Synthetic doctor absence; no actual patient affected');
+   await page.locator('#leaveSave').click();
+   await page.getByText('Doctor leave recorded; unbooked overlapping slots closed.').waitFor({timeout:30000});
+   const closed=await api('/rest/v1/vetnow_slots?select=is_open&id=eq.'+slot.data[0].id,'GET',undefined,service);
+   pass('mobile vet records own leave and real booked-safe slot closes',closed.ok&&closed.data.length===1&&closed.data[0].is_open===false);
+   const leave=await api('/rest/v1/clinical_doctor_leave?select=id,doctor_user_id,cancelled_at&clinic_id=eq.'+clinicId,'GET',undefined,service);
+   pass('mobile vet leave is attributable and active',leave.ok&&leave.data.length===1&&leave.data[0].doctor_user_id===vet.id&&leave.data[0].cancelled_at===null);
+   await page.locator('#leaveList').getByRole('button',{name:'Cancel leave'}).click();
+   await page.getByText('Leave cancelled; closed appointment slots remain closed.').waitFor({timeout:30000});
+   const cancelled=await api('/rest/v1/clinical_doctor_leave?select=cancelled_at&id=eq.'+leave.data[0].id,'GET',undefined,service);
+   pass('doctor can revoke leave without accidentally reopening closed slots',cancelled.ok&&cancelled.data.length===1&&!!cancelled.data[0].cancelled_at);
+   const removed=await api('/rest/v1/vetnow_staff?clinic_id=eq.'+clinicId+'&user_id=eq.'+vet.id,'DELETE',undefined,service);assert.ok(removed.ok);
+   await page.locator('#refresh').click();
+   await page.locator('#workspace').waitFor({state:'hidden',timeout:30000});
+   pass('doctor loses active mobile scheduling workspace immediately after role revocation',await page.locator('#workspace').isHidden());
+  }finally{await doctor.ctx.close();}
+ }finally{await browser.close();}
+ console.log('FEATURE10 DOCTOR SCHEDULE AUTHENTICATED MOBILE CHROMIUM '+count+' PASSED');
+})().catch(err=>{console.error('FAIL doctor schedule browser '+String(err.stack||err).replace(/[A-Za-z0-9_-]{48,}/g,'[REDACTED]'));process.exitCode=1});

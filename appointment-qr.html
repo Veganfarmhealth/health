@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer"><title>Appointment arrival QR | Veganfarm Health</title>
+<script type="module" src="assets/auth-guard.js"></script>
+<style>html:not(.customer-ready) body{visibility:hidden}</style>
+<link rel="stylesheet" href="assets/brand.css">
+
+<style>
+*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;background:#f4f6f1;color:#173d30;font:16px system-ui,sans-serif}
+main{max-width:720px;margin:0 auto;padding:clamp(18px,4vw,35px)}.card{background:white;padding:24px;border:1px solid #dce5da;border-radius:18px;margin:18px 0}
+h1{font-size:clamp(26px,4vw,38px)}p{line-height:1.5}label{display:grid;gap:8px}
+select,button,textarea{font:inherit;border:1px solid #a9b8ad;border-radius:10px;padding:12px;width:100%;margin:8px 0}
+button{background:#154d39;color:white;cursor:pointer}button:disabled{opacity:.5}
+#qrImage{display:block;margin:18px auto;max-width:min(100%,320px);background:white;padding:8px;border:1px solid #e0e7e0;border-radius:12px}
+#code{resize:none;overflow-wrap:anywhere;font-family:monospace;font-size:12px}#expires{font-weight:700}
+:focus-visible{outline:3px solid #b28c40;outline-offset:2px}
+</style><link rel="stylesheet" href="assets/feature19-site.css"></head><body><main>
+<a href="account.html#appointments">← My Appointments</a>
+<h1>Secure appointment arrival QR</h1>
+<p>Generate a temporary QR for your confirmed veterinary appointment. Show it to an authorized clinic receptionist when you arrive. It contains no name, medical details or address.</p>
+<p id="status" role="status" aria-live="polite">Checking your appointments…</p>
+<div id="panel" hidden>
+<section class="card"><label>Your confirmed appointment<select id="appointment"></select></label>
+<button id="generate" type="button">Generate 10-minute arrival QR</button>
+<p>Only appointments near their scheduled time can receive a QR. Generating a new QR immediately invalidates the previous one.</p></section>
+<section id="ticket" class="card" hidden>
+<h2>Show this QR at reception</h2><img id="qrImage" alt="Private appointment arrival QR" hidden>
+<p id="qrError" hidden>QR image unavailable. You can still show the receptionist the one-time code below.</p>
+<label>One-time reception code<textarea id="code" rows="3" readonly spellcheck="false" aria-label="Private temporary reception code"></textarea></label>
+<button id="copy" type="button">Copy private code for receptionist</button>
+<p id="expires" role="status"></p>
+<p>Never send this code publicly. Reception staff must sign in and verify it; no appointment details can be read from the code itself.</p>
+</section></div>
+<p>Appointment booking remains free, with ₹0 platform fees and no advance. Consultation charges are paid directly to the clinic.</p>
+</main>
+<script type="module">
+import{createClient}from'https://esm.sh/@supabase/supabase-js@2.49.4';
+import QRCode from 'https://esm.sh/qrcode@1.5.4';
+const db=createClient('https://fkktmbffvwyhgcbppwtv.supabase.co','sb_publishable_26iFCMK3wBuxR1kguUBNdw_lrIx9Ed4');
+const e=id=>document.getElementById(id),say=s=>e('status').textContent=s;
+let userId=null,payload=null,expiresAt=0;
+function clear(){payload=null;expiresAt=0;e('ticket').hidden=true;e('code').value='';e('qrImage').hidden=true;e('qrImage').removeAttribute('src');}
+async function init(){
+ try{
+  const {data,error}=await db.auth.getUser();if(error||!data?.user)throw Error('Sign in to view your own appointments.');
+  userId=data.user.id;
+  const r=await db.from('appointment_requests').select('id,animal_name,requested_at,status')
+    .eq('user_id',userId).eq('status','confirmed').order('requested_at',{ascending:false}).limit(50);
+  if(r.error)throw Error('Appointments could not be loaded.');
+  for(const a of r.data||[]){const opt=document.createElement('option');opt.value=a.id;opt.textContent=(a.animal_name||'Animal')+' · '+new Date(a.requested_at).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'});e('appointment').append(opt);}
+  const chosen=new URLSearchParams(location.search).get('appointment');
+  if(chosen&&r.data?.some(a=>a.id===chosen))e('appointment').value=chosen;
+  e('panel').hidden=false;e('generate').disabled=!r.data?.length;
+  say(r.data?.length?'Choose a confirmed appointment.':'No confirmed appointments found.');
+ }catch(err){clear();e('panel').hidden=true;say(err.message);}
+}
+e('appointment').onchange=clear;
+e('generate').onclick=async()=>{
+ clear();e('generate').disabled=true;
+ try{
+  const identity=await db.auth.getUser();if(identity.error||identity.data?.user?.id!==userId)throw Error('Your session has expired. Sign in again.');
+  const id=e('appointment').value;if(!id)throw Error('Choose a confirmed appointment.');
+  const {data,error}=await db.rpc('issue_reception_qr',{p_appointment_id:id});
+  if(error||!/^vfh-reception:v1:[0-9a-f]{48}$/.test(data||''))throw Error('QR unavailable. Appointment must be confirmed and near its scheduled time.');
+  payload=data;expiresAt=Date.now()+10*60000;e('code').value=data;e('ticket').hidden=false;
+  try{e('qrImage').src=await QRCode.toDataURL(data,{errorCorrectionLevel:'M',margin:3,width:320});e('qrImage').hidden=false;}
+  catch{e('qrError').hidden=false;}
+  say('Temporary QR generated. Show it only to clinic reception.');
+ }catch(err){clear();say(err.message);}finally{e('generate').disabled=false;}
+};
+e('copy').onclick=async()=>{if(!payload||Date.now()>=expiresAt)return;try{await navigator.clipboard.writeText(payload);say('One-time code copied.');}catch{say('Copy is unavailable; show the code to your receptionist.');}};
+setInterval(()=>{if(!payload)return;const seconds=Math.max(0,Math.ceil((expiresAt-Date.now())/1000));
+ e('expires').textContent=seconds?'Code expires in '+Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0'):'Code expired. Generate another QR if needed.';
+ if(!seconds){clear();say('Your reception code expired. Generate a fresh one.');}
+},1000);
+db.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT'){userId=null;clear();e('panel').hidden=true;say('Signed out.');}});
+init();
+</script></body></html>

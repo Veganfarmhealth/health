@@ -1,0 +1,60 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="strict-origin"><title>My verified consultations and reviews | Veganfarm Health</title><link rel="stylesheet" href="assets/brand.css"><link rel="stylesheet" href="assets/feature19-site.css"><style>*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;background:#f8f4e8;color:#153d30;font:16px system-ui,sans-serif}main{max-width:960px;margin:auto;padding:clamp(16px,4vw,38px)}h1{font-size:clamp(30px,5vw,42px)}section,article{background:white;border:1px solid #d9e4d8;border-radius:18px;padding:clamp(16px,3vw,24px);margin:18px 0}form,label{display:grid;gap:9px}form{gap:14px}input,select,textarea,button{font:inherit;padding:12px;border:1px solid #9bb8a5;border-radius:10px;width:100%;min-width:0}textarea{min-height:100px}button{background:#153d30;color:white;cursor:pointer}button:disabled{opacity:.55;cursor:not-allowed}.muted{color:#526c5a;line-height:1.6}.entry{border-top:1px solid #dbe5d9;padding:14px 0;overflow-wrap:anywhere}.actions{display:flex;flex-wrap:wrap;gap:10px}.actions button{flex:1 1 180px}:focus-visible{outline:3px solid #c5a66a;outline-offset:3px}p{line-height:1.6;overflow-wrap:anywhere}@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}</style></head><body><main><a href="account.html">← My account</a><h1>Verified consultation reviews</h1><p class="muted">Only actual completed consultations from your own account can be reviewed. One review per appointment. Feedback is private until independently moderated. Do not include patient identifiers, medical records or contact details in public feedback.</p><p id="status" role="status" aria-live="polite">Verifying your private consultations…</p><div id="workspace" hidden><section><h2>Write an eligible review</h2><form id="form"><label>Completed consultation<select id="appointment" required></select></label><label>Experience rating<select id="rating" required><option value="">Choose one</option><option value="5">5 — Excellent experience</option><option value="4">4 — Good experience</option><option value="3">3 — Mixed experience</option><option value="2">2 — Poor experience</option><option value="1">1 — Very poor experience</option></select></label><label>Your factual experience (15–2000 characters)<textarea id="feedback" required minlength="15" maxlength="2000" placeholder="Describe your experience. Avoid private medical details."></textarea></label><button id="submit">Submit for independent review</button></form><p class="muted">Ratings reflect reported experiences, not veterinary competence. Reviews are moderated; your account identity is not published.</p></section><section><h2>My submitted reviews</h2><button id="refresh" type="button">Refresh private status</button><div id="history" aria-live="polite"></div></section></div></main>
+<script type="module">import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.49.4';const db=createClient('https://fkktmbffvwyhgcbppwtv.supabase.co','sb_publishable_26iFCMK3wBuxR1kguUBNdw_lrIx9Ed4');const e=id=>document.getElementById(id),el=(tag,t)=>{const n=document.createElement(tag);n.textContent=t;return n};
+let owner=null,generation=0,eligible=new Map(),busy=false;
+function clear(){generation++;owner=null;eligible.clear();e('workspace').hidden=true;e('history').replaceChildren();e('appointment').replaceChildren();e('form').reset();}
+const say=t=>e('status').textContent=t;
+async function check(g,id){const u=await db.auth.getUser();if(g!==generation)return false;if(u.error||u.data.user?.id!==id){clear();throw Error('Session ended. Sign in again.');}const s=await db.rpc('my_health_account_status');if(g!==generation)return false;if(s.error||s.data!=='active'){clear();throw Error('Account access is restricted or could not be verified.');}return true;}
+async function load(){
+ const g=++generation,id=owner;if(!id)return;
+ eligible.clear();e('appointment').replaceChildren();e('history').replaceChildren();e('submit').disabled=true;say('Loading completed consultations and your private reviews…');
+ try{
+  if(!await check(g,id))return;
+  const [appointments,reviews]=await Promise.all([
+   db.from('appointment_requests').select('id,clinic_id,requested_at,status').eq('user_id',id).eq('status','completed').order('requested_at',{ascending:false}).limit(100),
+   db.from('verified_consultation_reviews').select('id,appointment_id,rating,feedback,review_status,created_at').eq('author_id',id).order('created_at',{ascending:false}).limit(100)
+  ]);
+  if(!await check(g,id))return;
+  if(appointments.error||reviews.error)throw Error('Unable to load verified consultations securely.');
+  const ids=[...new Set(appointments.data.map(a=>a.clinic_id))];
+  const result=ids.length?await db.from('public_clinics').select('id,name').in('id',ids):{data:[],error:null};
+  if(!await check(g,id))return;
+  if(result.error)throw Error('Could not load clinic names.');
+  const names=new Map(result.data.map(c=>[c.id,c.name]));
+  const already=new Set(reviews.data.map(r=>r.appointment_id));
+  for(const a of appointments.data)if(!already.has(a.id)){
+   eligible.set(a.id,a);
+   const option=el('option',(names.get(a.clinic_id)||'Clinic no longer published')+' · '+new Date(a.requested_at).toLocaleDateString('en-IN',{timeZone:'Asia/Kolkata'}));
+   option.value=a.id;e('appointment').append(option);
+  }
+  if(!eligible.size)e('appointment').append(el('option','No unreviewed completed consultations'));
+  e('submit').disabled=!eligible.size;
+  if(!reviews.data.length)e('history').append(el('p','No consultation reviews submitted.'));
+  for(const r of reviews.data){const card=el('article','');card.className='entry';card.append(el('strong',r.rating+' / 5 · '+r.review_status.replaceAll('_',' ')),el('p',r.feedback),el('p','Submitted '+new Date(r.created_at).toLocaleDateString('en-IN')));e('history').append(card);}
+  say(eligible.size?'Completed consultations ready for review.':'No additional completed consultations available for review.');
+ }catch(err){if(g===generation){e('history').replaceChildren();say(err.message);}}
+}
+e('form').onsubmit=async ev=>{
+ ev.preventDefault();if(busy)return;const g=generation,id=owner,appointment=eligible.get(e('appointment').value);
+ if(!id||!appointment){say('Choose a completed consultation.');return;}
+ const rating=Number(e('rating').value),feedback=e('feedback').value.trim();
+ if(!Number.isInteger(rating)||rating<1||rating>5||feedback.length<15||feedback.length>2000){say('Choose a rating and write 15–2000 characters.');return;}
+ busy=true;e('submit').disabled=true;say('Submitting private verified feedback…');
+ try{
+  if(!await check(g,id))return;
+  const r=await db.from('verified_consultation_reviews').insert({appointment_id:appointment.id,clinic_id:appointment.clinic_id,author_id:id,rating,feedback});
+  if(!await check(g,id))return;
+  if(r.error)throw Error('Review rejected. Check completed appointment eligibility and duplicate submissions.');
+  e('form').reset();await load();say('Review submitted for independent moderation. No public publication yet.');
+ }catch(err){if(g===generation)say(err.message);}finally{busy=false;if(g===generation)e('submit').disabled=!eligible.size;}
+};
+e('refresh').onclick=load;
+async function init(){clear();const g=generation;try{const u=await db.auth.getUser();if(g!==generation)return;
+if(u.error||!u.data.user){location.replace('account.html?next=reviews.html');return;}
+owner=u.data.user.id;if(!await check(g,owner))return;e('workspace').hidden=false;await load();
+}catch(err){if(g===generation)say(err.message);}}
+db.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT'){clear();say('Signed out.');}});
+window.addEventListener('pagehide',clear);
+window.addEventListener('pageshow',ev=>{if(ev.persisted)void init();});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)void init();});
+init();
+</script></body></html>
