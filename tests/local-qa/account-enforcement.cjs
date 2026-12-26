@@ -84,10 +84,21 @@ const action=(actor,target,status,reason)=>rpc('decide_health_account_enforcemen
  const permanent=await action(senior,target,'permanently_banned','Independent senior review confirms a permanently banned account');
  pass('separately authorized senior administrator imposes permanent ban',permanent.ok&&permanent.data===true);
  pass('permanently banned token remains unable to read own records',(await readAnimals(target)).data?.length===0);
- const blockedDelete=await api('/rest/v1/customer_animals?id=eq.'+own.data[0].id,'DELETE',undefined,target.token);
- pass('previously issued banned JWT cannot delete preserved animal records',!blockedDelete.ok||blockedDelete.data?.length===0);
- const preserved=await api('/rest/v1/customer_animals?id=eq.'+own.data[0].id+'&select=id','GET',undefined,service);
- pass('permanent ban preserves medical ownership records',preserved.ok&&preserved.data?.length===1);
+ // A zero-row RLS DELETE can return 2xx, so assert the actual persisted
+ // record remains unchanged via service-role inspection rather than trusting
+ // the HTTP status or a possibly empty PostgREST representation.
+ const blockedDelete=await api('/rest/v1/customer_animals?id=eq.'+own.data[0].id+'&select=id','DELETE',undefined,target.token);
+ pass('banned JWT delete is rejected or affects zero visible rows',
+  !blockedDelete.ok||Array.isArray(blockedDelete.data)&&blockedDelete.data.length===0);
+ const preserved=await api('/rest/v1/customer_animals?id=eq.'+own.data[0].id+'&select=id,name,user_id','GET',undefined,service);
+ pass('permanent ban preserves original animal record and ownership',
+  preserved.ok&&preserved.data?.length===1&&
+  preserved.data[0].id===own.data[0].id&&
+  preserved.data[0].user_id===target.id&&
+  preserved.data[0].name==='Synthetic enforcement test animal');
+ const freshReadAfterDelete=await readAnimals(target);
+ pass('banned JWT remains denied read access after attempted delete',
+  freshReadAfterDelete.ok&&freshReadAfterDelete.data?.length===0);
  const prohibitedAdmin=await rpc('check_health_admin',{},target.token);
  pass('banned user cannot obtain platform administrator authorization',prohibitedAdmin.ok&&prohibitedAdmin.data===false);
  const immutableAudit=await api('/rest/v1/health_account_enforcement_audit?user_id=eq.'+target.id,'DELETE',undefined,admin.token);
