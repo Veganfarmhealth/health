@@ -30,7 +30,7 @@ async function load(){
  try{if(!await authorize(g,id))return;
   const res=await db.rpc('admin_professional_identity_cases',{p_status:filter,p_offset:offset});
   if(!await authorize(g,id))return;
-  if(res.error||!Array.isArray(res.data?.cases))throw Error('Independent senior authorization required; review cases unavailable.');
+  if(res.error||!Array.isArray(res.data?.cases)){e('workspace').hidden=true;throw Error('Independent senior authorization required; review cases unavailable.');}
   const count=Number(res.data.total)||0;
   for(const c of res.data.cases){const card=t('article','');card.className='review';
    card.append(t('h3','Case '+c.case_id),t('p','State: '+c.status.replaceAll('_',' ')),
@@ -76,7 +76,10 @@ e('contactForm').onsubmit=async ev=>{ev.preventDefault();const g=epoch,id=owner;
  }catch(err){if(g===epoch){e('matches').replaceChildren();e('contactStatus').textContent=err.message;}}};
 async function init(){clear();const g=epoch;try{const u=await db.auth.getUser();if(g!==epoch)return;
  if(u.error||!u.data.user)throw Error('Sign in through the administrator workspace.');
- owner=u.data.user.id;if(!await authorize(g,owner))return;e('workspace').hidden=false;await load();
+ owner=u.data.user.id;if(!await authorize(g,owner))return;
+ const senior=await db.rpc('admin_professional_identity_cases',{p_status:'pending',p_offset:0});
+ if(g!==epoch)return;if(senior.error||!senior.data||!Array.isArray(senior.data.cases))throw Error('Independent senior administrator authorization required.');
+ e('workspace').hidden=false;await load();
  }catch(err){if(g===epoch){clear();say(err.message);}}}
 db.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT'){clear();say('Signed out.')}});
 window.addEventListener('pagehide',clear);document.addEventListener('visibilitychange',()=>{if(!document.hidden)void init()});
