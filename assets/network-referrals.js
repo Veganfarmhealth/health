@@ -3,19 +3,23 @@ import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.49.4';
 const db=createClient('https://fkktmbffvwyhgcbppwtv.supabase.co','sb_publishable_26iFCMK3wBuxR1kguUBNdw_lrIx9Ed4');
 const el=id=>document.getElementById(id);
 const add=(tag,txt)=>{const n=document.createElement(tag);n.textContent=txt;return n};
-let userId=null,ready=false,destinations=new Map();
+let userId=null,ready=false,destinations=new Map(),generation=0;
 const status=t=>{el('referralStatus').textContent=t};
 function option(select,id,title){const item=add('option',title);item.value=id;select.append(item)}
 async function owner(){const auth=await db.auth.getUser();if(auth.error||!auth.data.user||auth.data.user.id!==userId)throw Error('Sign-in session expired.');return userId}
-function clear(){el('referralWorkspace').hidden=true;el('referralList').replaceChildren();userId=null;ready=false;destinations.clear()}
+function clear(){++generation;for(const id of ['refAnimal','refSource','refDestination'])el(id).replaceChildren();el('refReason').value='';el('refConsent').checked=false;el('referralWorkspace').hidden=true;el('referralList').replaceChildren();userId=null;ready=false;destinations.clear()}
 async function setup(){
+ const request=++generation;
  const auth=await db.auth.getUser();
+ if(request!==generation)return;
  if(auth.error||!auth.data?.user){clear();return}
  userId=auth.data.user.id;el('referralWorkspace').hidden=false;ready=true;
  try{await refresh()}catch{status('Unable to load your private referral options. Please try again.')}
 }
 async function refresh(){
+ const request=++generation,expected=userId;
  await owner();
+ if(request!==generation||expected!==userId)return;
  status('Loading approved clinics and your private referral records…');
  const [animals,consents,links,clinics,providers,referrals]=await Promise.all([
  db.from('customer_animals').select('id,name,species').eq('user_id',userId).order('created_at',{ascending:false}).limit(100),
@@ -25,6 +29,9 @@ async function refresh(){
  db.from('healthcare_network_providers').select('id,name,category').eq('approved',true).eq('published',true).eq('active',true).limit(200),
  db.from('healthcare_network_referrals').select('id,animal_id,source_clinic_id,destination_clinic_id,provider_id,reason,status,expires_at,revoked_at,created_at').eq('owner_id',userId).order('created_at',{ascending:false}).limit(100)
  ]);
+ if(request!==generation||expected!==userId)return;
+ await owner();
+ if(request!==generation||expected!==userId)return;
  if([animals,consents,links,clinics,providers,referrals].some(r=>r.error))throw Error('Private referral information is currently unavailable.');
  const mapClinics=new Map((clinics.data||[]).map(c=>[c.id,c]));
  const mapProviders=new Map((providers.data||[]).map(p=>[p.id,p]));
@@ -78,5 +85,8 @@ el('referralForm').onsubmit=async ev=>{
  }catch(err){status(err.message)}finally{button.disabled=false}
 };
 el('refRefresh').onclick=()=>refresh().catch(err=>status(err.message));
-db.auth.onAuthStateChange((event)=>{if(event==='SIGNED_OUT')clear();else if(event==='SIGNED_IN'&&!ready)void setup()});
+db.auth.onAuthStateChange((event,session)=>{if(event==='SIGNED_OUT'||!session){clear();return}if(session.user.id!==userId){clear();void setup()}else if(!ready)void setup()});
+window.addEventListener('pagehide',clear);
+window.addEventListener('pageshow',event=>{if(event.persisted)void setup()});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')clear();else void setup()});
 void setup();
