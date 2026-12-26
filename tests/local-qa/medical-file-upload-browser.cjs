@@ -96,7 +96,13 @@ async function main(){
    await page.locator('#medicalRefresh').click();
    await page.getByRole('button',{name:'Download privately'}).waitFor({state:'visible',timeout:30000});
    await page.waitForFunction(()=>{const b=[...document.querySelectorAll('button')].find(x=>x.textContent==='Download privately');return b&&!b.disabled;});
-   const downloadPromise=page.waitForEvent('download',{timeout:30000});
+   // The product intentionally asks the owner to confirm a private download.
+   // Playwright otherwise dismisses a JavaScript confirm by default.
+   page.once('dialog',dialog=>dialog.accept());
+   const downloadPromise=page.waitForEvent('download',{timeout:15000}).catch(async error=>{
+    const status=await page.locator('#medicalStatus').innerText();
+    throw Error('Medical owner download failed after consent: '+status+' ('+error.message+')');
+   });
    await page.getByRole('button',{name:'Download privately'}).click();
    const privateDownload=await downloadPromise;
    pass('cleared synthetic document downloads privately after owner authorization',privateDownload.suggestedFilename().includes('Synthetic medical test document'));
