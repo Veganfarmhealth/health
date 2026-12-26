@@ -55,6 +55,21 @@ async function pageFor(browser,who,filename,viewport){
  assert.ok(/^vfh-queue:v1:[0-9a-f]{48}$/.test(firstWalkin.receipt),'genuine private receipt fixture');
  const browser=await chromium.launch();
  try{
+  // Public kiosk is anonymous and uses a different browser context without Auth.
+  const kioskContext=await browser.newContext({viewport:{width:390,height:844},reducedMotion:'reduce'});
+  await kioskContext.route('https://fkktmbffvwyhgcbppwtv.supabase.co/**',route=>route.abort());
+  await kioskContext.route('**/*',async route=>{
+   const u=new URL(route.request().url());
+   if(u.origin!==app||!(u.pathname.endsWith('.html')||u.pathname.endsWith('.js')))return route.continue();
+   const response=await route.fetch();
+   const body=(await response.text()).replaceAll('https://fkktmbffvwyhgcbppwtv.supabase.co',base)
+    .replace(/sb_publishable_[A-Za-z0-9_-]+/g,anon);
+   return route.fulfill({response,body,contentType:u.pathname.endsWith('.html')?'text/html':'application/javascript'});
+  });
+  const kiosk=await kioskContext.newPage();
+  await kiosk.goto(app+'/queue-board.html?clinic='+a.id,{waitUntil:'domcontentloaded'});
+  await kiosk.getByText('has not enabled a public token board',{exact:false}).waitFor({timeout:30000});
+  pass('unauthenticated mobile kiosk initially hides all queue tokens',await kiosk.locator('#serving').isHidden());
   const pro=await pageFor(browser,staff,'professional-queue.html',{width:390,height:844});
   try{
    const page=pro.page;await page.locator('#panel').waitFor({state:'visible',timeout:30000});
@@ -62,11 +77,36 @@ async function pageFor(browser,who,filename,viewport){
    await page.locator('#clinic').selectOption(a.id);
    await page.waitForFunction(()=>document.querySelectorAll('#items article').length===2);
    pass('clinic A loads only its two queue entries',await page.locator('#items article').count()===2);
+   await page.locator('#boardToggle:not([disabled])').waitFor({timeout:30000});
+   page.once('dialog',dialog=>dialog.accept());
+   await page.locator('#boardToggle').click();
+   await page.getByText('Public board enabled',{exact:false}).waitFor({timeout:30000});
+   await kiosk.locator('#refresh').click();
+   await kiosk.getByText('No token has been called',{exact:false}).waitFor({timeout:30000});
+   pass('anonymous mobile board shows no fabricated queue token before call',await kiosk.locator('#serving').isHidden());
+
    await page.locator('#callNext').click();
    await page.getByText('Called token 1.',{exact:false}).waitFor({timeout:30000});
    const afterFirst=await api('/rest/v1/clinic_queue_entries?select=token_number,status&clinic_id=eq.'+a.id,'GET',undefined,staff.token);
    pass('call-next transitions earliest same-clinic waiting token through genuine queue RPC',
     afterFirst.ok&&afterFirst.data.some(x=>x.token_number===1&&x.status==='called')&&afterFirst.data.some(x=>x.token_number===2&&x.status==='waiting'));
+   await kiosk.locator('#refresh').click();
+   await kiosk.getByText('Latest published queue stage',{exact:false}).waitFor({timeout:30000});
+   pass('anonymous kiosk shows only real called token number',
+    await kiosk.locator('#number').innerText()==='1'&&await kiosk.locator('#serving').isVisible());
+   const kioskMarkup=await kiosk.locator('main').innerText();
+   pass('anonymous board does not display animal identifiers, visit data or receipts',
+    !kioskMarkup.includes('Synthetic A 1')&&!kioskMarkup.includes(firstWalkin.receipt)&&
+    !kioskMarkup.includes(staff.id)&&!kioskMarkup.includes(customer.id));
+   pass('anonymous board fits 390px mobile display',await kiosk.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+   const boardAxe=await new AxeBuilder({page:kiosk}).withTags(['wcag2a','wcag2aa','wcag21a','wcag21aa']).analyze();
+   pass('anonymous board has no serious or critical WCAG violations',!boardAxe.violations.some(v=>v.impact==='serious'||v.impact==='critical'));
+   page.once('dialog',dialog=>dialog.accept());
+   await page.locator('#boardToggle').click();
+   await page.getByText('Public board disabled',{exact:false}).waitFor({timeout:30000});
+   await kiosk.locator('#refresh').click();
+   await kiosk.getByText('has not enabled a public token board',{exact:false}).waitFor({timeout:30000});
+   pass('disabling public board hides previously published token',await kiosk.locator('#serving').isHidden());
    await page.locator('#callNext').click();
    await page.getByText('Called token 2.',{exact:false}).waitFor({timeout:30000});
    const afterSecond=await api('/rest/v1/clinic_queue_entries?select=token_number,status&clinic_id=eq.'+a.id,'GET',undefined,staff.token);
@@ -155,7 +195,7 @@ async function pageFor(browser,who,filename,viewport){
    await page.locator('#clinic').selectOption(a.id);
    await page.waitForFunction(()=>document.querySelectorAll('#items article').length===2);
    pass('remaining authorized clinic continues after other clinic revocation',await page.locator('#items article').count()===2);
-  }finally{await pro.context.close()}
+  }finally{await pro.context.close();await kioskContext.close()}
   const own=await pageFor(browser,customer,'queue-status.html',{width:390,height:844});
   try{
    const page=own.page;await page.locator('#panel').waitFor({state:'visible',timeout:30000});

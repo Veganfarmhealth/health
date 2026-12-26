@@ -32,7 +32,8 @@ function updateLinks(){const id=e('clinic').value;e('navSettings').href='profess
 
 let dashboardVersion=0;
 function indiaDay(now){const day=new Date(now.getTime()+19800000).toISOString().slice(0,10);const start=Date.parse(day+'T00:00:00+05:30');return [new Date(start).toISOString(),new Date(start+86400000).toISOString()];}
-const metricLabels=['Today’s appointments','Upcoming appointments','Pending requests','Confirmed appointments','Completed consultations','Cancelled appointments','Pending rescheduling','Available VetNow slots'];
+const metricLabels=['Today’s appointments','Upcoming appointments','Pending requests','Confirmed appointments','Completed consultations','Cancelled appointments','Pending rescheduling','Available VetNow slots','Assigned veterinarians'];
+const metricKeys=['today','upcoming','pending','confirmed','completed','cancelled','reschedules','slots','active_veterinarians'];
 async function loadDashboard(){
  const version=++dashboardVersion,id=e('clinic').value;const current=()=>version===dashboardVersion&&id===e('clinic').value&&permissions!==null;
  e('metrics').replaceChildren();e('activity').replaceChildren();e('dashboardStatus').textContent='Loading authorized clinic records…';e('dashboard').setAttribute('aria-busy','true');
@@ -40,23 +41,19 @@ async function loadDashboard(){
  const {data:auth,error:authError}=await db.auth.getUser();if(!current())return;if(authError||!auth?.user)throw Error('Session unavailable');
  const [admin,staff]=await Promise.all([db.rpc('check_health_admin'),db.from('vetnow_staff').select('clinic_id').eq('user_id',auth.user.id).eq('clinic_id',id).maybeSingle()]);
  if(!current())return;if(admin.error||staff.error||(!admin.data&&!staff.data))throw Error('Clinic access unavailable');
- const now=new Date(),[start,end]=indiaDay(now),iso=now.toISOString();
- const count=()=>db.from('appointment_requests').select('id',{count:'exact',head:true}).eq('clinic_id',id);
- const active=q=>q.in('status',['requested','confirmed']);
- const results=await Promise.all([
- count().gte('requested_at',start).lt('requested_at',end),
- active(count()).gte('requested_at',iso),
- count().eq('status','requested'),count().eq('status','confirmed'),count().eq('status','completed'),count().eq('status','cancelled'),
- active(count()).not('reschedule_target_slot_id','is',null),
- db.from('vetnow_staff_capacity').select('id',{count:'exact',head:true}).eq('clinic_id',id).eq('is_open',true).gt('remaining',0).gt('starts_at',iso),
- db.from('appointment_events').select('event_kind,new_status,occurred_at').eq('clinic_id',id).order('occurred_at',{ascending:false}).limit(10)
+ const now=new Date();
+ const [summary,activity]=await Promise.all([
+  db.rpc('professional_clinic_dashboard_summary',{p_clinic:id}),
+  db.from('appointment_events').select('event_kind,new_status,occurred_at').eq('clinic_id',id).order('occurred_at',{ascending:false}).limit(10)
  ]);
  if(!current())return;
- if(results.some(x=>x.error)||results.slice(0,8).some(x=>!Number.isInteger(x.count)))throw Error('Clinic data could not be retrieved');
+ if(summary.error||activity.error||!summary.data||
+    !metricKeys.every(k=>Number.isSafeInteger(summary.data[k])&&summary.data[k]>=0))
+  throw Error('Clinic statistics could not be verified');
  const [checkAdmin,checkStaff]=await Promise.all([db.rpc('check_health_admin'),db.from('vetnow_staff').select('clinic_id').eq('user_id',auth.user.id).eq('clinic_id',id).maybeSingle()]);
  if(!current())return;if(checkAdmin.error||checkStaff.error||(!checkAdmin.data&&!checkStaff.data))throw Error('Clinic access unavailable');
- metricLabels.forEach((label,i)=>{const card=document.createElement('div');card.className='metric';const title=document.createElement('span');title.textContent=label;const value=document.createElement('strong');value.textContent=String(results[i].count);card.append(title,value);e('metrics').append(card);});
- const rows=results[8].data;if(!Array.isArray(rows))throw Error('Activity unavailable');
+ metricLabels.forEach((label,i)=>{const card=document.createElement('div');card.className='metric';const title=document.createElement('span');title.textContent=label;const value=document.createElement('strong');value.textContent=String(summary.data[metricKeys[i]]);card.append(title,value);e('metrics').append(card);});
+ const rows=activity.data;if(!Array.isArray(rows))throw Error('Activity unavailable');
  if(!rows.length){const empty=document.createElement('li');empty.textContent='No appointment activity recorded for this clinic.';e('activity').append(empty);}
  for(const row of rows){const item=document.createElement('li');item.textContent=new Date(row.occurred_at).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})+' · '+row.event_kind.replaceAll('_',' ')+(row.new_status?' · '+row.new_status.replaceAll('_',' '):'');e('activity').append(item);}
  e('dashboardStatus').textContent='Updated '+now.toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})+' IST. Today includes all statuses; upcoming includes active requests and confirmations. Other status totals are all-time.';

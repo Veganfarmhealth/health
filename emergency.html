@@ -32,7 +32,7 @@ button#whatsapp,button#whatsapp:hover,button#whatsapp:focus-visible{background:#
 <label>Animal species<select id="species"><option>Dog</option><option>Cat</option><option>Cow</option><option>Buffalo</option><option>Goat</option><option>Bird</option><option>Horse</option><option>Other</option></select></label></div>
 <div class="cols"><label>City (manual fallback)<input id="city" maxlength="80" autocomplete="address-level2" placeholder="e.g. Mumbai"></label>
 <label>Indian PIN code (optional)<input id="pin" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" placeholder="e.g. 400001"></label></div>
-<button type="button" id="locate" class="secondary">Use approximate location (optional permission)</button>
+<label>State (optional)<input id="state" maxlength="80" autocomplete="address-level1"></label><button type="button" id="clearLocation" class="secondary">Clear GPS location</button><button type="button" id="locate" class="secondary">Use approximate location (optional permission)</button>
 <p id="locationStatus" role="status" aria-live="polite" class="muted">No location requested or saved.</p>
 <button id="search" type="submit">Find clinic contact numbers</button></form>
 <p id="status" class="status" role="status" aria-live="polite"></p>
@@ -57,9 +57,9 @@ const phone=v=>{const digits=String(v||'').replace(/\D/g,'');return digits.lengt
 const distance=(lat1,lon1,lat2,lon2)=>{const rad=Math.PI/180,dx=(lat2-lat1)*rad,dy=(lon2-lon1)*rad;
  const z=Math.sin(dx/2)**2+Math.cos(lat1*rad)*Math.cos(lat2*rad)*Math.sin(dy/2)**2;return 6371*2*Math.asin(Math.min(1,Math.sqrt(z)))};
 const distanceIfKnown=c=>c.latitude==null||c.longitude==null?Infinity:distance(privateCoords.lat,privateCoords.lon,Number(c.latitude),Number(c.longitude));
-async function findVerifiedTransport(request,city,pin,species){
+async function findVerifiedTransport(request,city,pin,species,state){
  const status=e('transportStatus'),results=e('transportResults');
- if(!city&&!pin){if(request===controller){results.replaceChildren();status.textContent='Enter a city or PIN to search verified animal ambulance and transport contacts. Approximate GPS cannot reliably locate transport profiles.';}return;}
+ if(!city&&!pin&&!state){if(request===controller){results.replaceChildren();status.textContent='Enter a city or PIN to search verified animal ambulance and transport contacts. Approximate GPS cannot reliably locate transport profiles.';}return;}
  if(request===controller){results.replaceChildren();status.textContent='Searching administrator-reviewed ambulance and transport profiles…';}
  try{
   let q=(await getPublicDirectory()).from('healthcare_network_providers')
@@ -67,7 +67,7 @@ async function findVerifiedTransport(request,city,pin,species){
    .in('category',['animal_ambulance','animal_transport'])
    .eq('approved',true).eq('published',true).eq('active',true)
    .contains('species',[species]).order('name').limit(100);
-  if(pin)q=q.eq('pin_code',pin);else q=q.ilike('city',city);
+  if(pin)q=q.eq('pin_code',pin);else if(city)q=q.ilike('city',city);if(state)q=q.ilike('state',state);
   const {data,error}=await q;
   if(request!==controller)return;
   if(error)throw Error('Transport directory unavailable. Call an emergency veterinary hospital directly.');
@@ -86,6 +86,7 @@ async function findVerifiedTransport(request,city,pin,species){
  }catch(err){if(request===controller){results.replaceChildren();status.textContent='Transport directory unavailable. Call an emergency veterinary hospital directly.';}}
 }
 function node(tag,value){const x=document.createElement(tag);x.textContent=value;return x}
+e('clearLocation').onclick=()=>{privateCoords=null;++locationRequest;++controller;e('quickHelp').disabled=false;e('search').disabled=false;e('results').replaceChildren();e('transportResults').replaceChildren();e('locationStatus').textContent='GPS cleared. Search manually or request location again.';e('status').textContent='Search again for current contacts.';e('transportStatus').textContent='Search again for transport contacts.';};
 e('locate').onclick=()=>{
  if(!navigator.geolocation){e('locationStatus').textContent='Location unavailable. Enter a city or PIN instead.';return;}
  e('locationStatus').textContent='Requesting permission once. No precise GPS location is stored by this page.';
@@ -100,7 +101,7 @@ e('locate').onclick=()=>{
 // Emergency shortcut: one explicit gesture, never automatic GPS or dispatch.
 e('quickHelp').onclick=()=>{
  const city=clean(e('city').value),pin=e('pin').value.trim(),button=e('quickHelp');
- if(city||pin){
+ if(city||pin||clean(e('state').value)){
   e('quickStatus').textContent='Searching with your entered city or PIN. Always call to confirm availability.';
   e('sosForm').requestSubmit();return;
  }
@@ -126,13 +127,13 @@ e('quickHelp').onclick=()=>{
 };
 e('sosForm').onsubmit=async ev=>{
  ev.preventDefault();const request=++controller,button=e('search');button.disabled=true;e('results').replaceChildren();e('transportResults').replaceChildren();e('transportStatus').textContent='';let transportTask=Promise.resolve();
- const city=clean(e('city').value),pin=e('pin').value.trim(),species=e('species').value,care=e('care').value;
+ const state=clean(e('state').value),city=clean(e('city').value),pin=e('pin').value.trim(),species=e('species').value,care=e('care').value;
  try{
   if(pin&&!/^[0-9]{6}$/.test(pin))throw Error('Enter a valid six-digit PIN or leave it empty.');
-  if(!city&&!pin&&!privateCoords)throw Error('Enter your city or PIN, or grant optional location permission.');
+  if(!city&&!pin&&!state&&!privateCoords)throw Error('Enter your city or PIN, or grant optional location permission.');
   e('status').textContent='Searching only verified profiles that declare emergency service…';
   // Independent search: transport may still appear even if the clinics endpoint fails.
-  transportTask=findVerifiedTransport(request,city,pin,species);
+  transportTask=findVerifiedTransport(request,city,pin,species,state);
   // No user GPS coordinates are stored or sent by default. If permitted, a coarse
   // 0.1-degree bounding box is sent to limit results; accurate sorting stays in memory.
   let q=(await getPublicDirectory()).from('clinics')
@@ -141,11 +142,11 @@ e('sosForm').onsubmit=async ev=>{
    .contains('services',['emergency']).limit(100);
   if(pin)q=q.eq('pin_code',pin);
   else if(city)q=q.ilike('city',city);
-  else if(privateCoords){
+  else if(privateCoords&&!state){
    const x=Math.round(privateCoords.lat*10)/10,y=Math.round(privateCoords.lon*10)/10;
    q=q.gte('latitude',x-0.8).lte('latitude',x+0.8).gte('longitude',y-0.8).lte('longitude',y+0.8);
   }
-  const {data,error}=await q;if(error)throw Error('Directory unavailable. Call a local veterinary hospital directly.');
+  if(state)q=q.ilike('state',state);const {data,error}=await q;if(error)throw Error('Directory unavailable. Call a local veterinary hospital directly.');
   if(request!==controller)return;
   const allowed=(data||[]).filter(c=>c.species?.includes(species));
   if(privateCoords)allowed.sort((a,b)=>distanceIfKnown(a)-distanceIfKnown(b));

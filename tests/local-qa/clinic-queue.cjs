@@ -27,6 +27,24 @@ const rpc=(name,args,token)=>req('/rest/v1/rpc/'+name,'POST',args,token);
   {clinic_id:a.id,user_id:staff.id,professional_role:'receptionist'},
   {clinic_id:b.id,user_id:foreign.id,professional_role:'receptionist'}],service);
  assert.ok(roles.ok);
+ // Public board is opt-in and must not disclose any queue before staff approval.
+ const boardArgs={p_clinic_id:a.id};
+ const closedBoard=await rpc('public_clinic_queue_board',boardArgs,anon);
+ pass('anonymous board is closed by default and reveals no clinic details',
+  closedBoard.ok&&closedBoard.data?.enabled===false&&Object.keys(closedBoard.data).length===1);
+ pass('visitor cannot enable clinic public board',
+  !(await rpc('set_clinic_queue_display',{...boardArgs,p_enabled:true},customer.token)).ok);
+ pass('foreign clinic staff cannot enable another clinic board',
+  !(await rpc('set_clinic_queue_display',{...boardArgs,p_enabled:true},foreign.token)).ok);
+ pass('anonymous cannot read private board setting',
+  !(await rpc('get_clinic_queue_display_enabled',boardArgs,anon)).ok);
+ const enableBoard=await rpc('set_clinic_queue_display',{...boardArgs,p_enabled:true},staff.token);
+ pass('authorized clinic receptionist can explicitly enable anonymous board',
+  enableBoard.ok&&enableBoard.data===true);
+ const emptyBoard=await rpc('public_clinic_queue_board',boardArgs,anon);
+ pass('enabled board does not fabricate a token or show patient identifiers',
+  emptyBoard.ok&&emptyBoard.data.enabled===true&&emptyBoard.data.token_number===null&&
+  !('appointment_id' in emptyBoard.data)&&!('receipt_hash' in emptyBoard.data)&&!('user_id' in emptyBoard.data));
  const appointmentTime=new Date(Date.now()+3600000).toISOString();
  const slotEnd=new Date(Date.now()+5400000).toISOString();
  const slot=await req('/rest/v1/vetnow_slots?select=*','POST',{clinic_id:a.id,starts_at:appointmentTime,ends_at:slotEnd,capacity:2,is_open:true},service);
@@ -84,6 +102,16 @@ const rpc=(name,args,token)=>req('/rest/v1/rpc/'+name,'POST',args,token);
  pass('concurrent same-version calls have exactly one winner',competing.filter(x=>x.ok&&x.data===1).length===1&&competing.filter(x=>!x.ok).length===3);
  const version=competing.find(x=>x.ok);
  pass('receptionist calls waiting token with optimistic version',version.ok&&version.data===1);
+ const publicCalled=await rpc('public_clinic_queue_board',boardArgs,anon);
+ pass('public token board reveals last called number without animal or owner information',
+  publicCalled.ok&&publicCalled.data.enabled===true&&publicCalled.data.token_number===1&&publicCalled.data.stage==='called'&&
+  Object.keys(publicCalled.data).every(x=>['enabled','clinic_name','token_number','stage'].includes(x)));
+ const disableBoard=await rpc('set_clinic_queue_display',{...boardArgs,p_enabled:false},staff.token);
+ pass('authorized clinic staff can immediately disable board',disableBoard.ok&&disableBoard.data===true);
+ const hiddenBoard=await rpc('public_clinic_queue_board',boardArgs,anon);
+ pass('disabled board no longer reveals previously called token',
+  hiddenBoard.ok&&hiddenBoard.data.enabled===false&&!('token_number' in hiddenBoard.data));
+
  pass('stale concurrent version is rejected',!(await rpc('transition_clinic_queue',{p_queue_id:qid,p_next_status:'in_consultation',p_version:0},staff.token)).ok);
  pass('customer cannot modify status',!(await rpc('transition_clinic_queue',{p_queue_id:qid,p_next_status:'in_consultation',p_version:1},customer.token)).ok);
  pass('foreign receptionist cannot modify status',!(await rpc('transition_clinic_queue',{p_queue_id:qid,p_next_status:'in_consultation',p_version:1},foreign.token)).ok);
@@ -139,9 +167,30 @@ const rpc=(name,args,token)=>req('/rest/v1/rpc/'+name,'POST',args,token);
  const recalled=await rpc('call_next_clinic_queue',callArgs,staff.token);
  pass('returned token is recalled without issuing another number',recalled.ok&&recalled.data?.called===true&&recalled.data.queue_id===w.data.queue_id&&recalled.data.token_number===2);
  pass('stale status cannot override restored token',!(await rpc('transition_clinic_queue',{p_queue_id:w.data.queue_id,p_next_status:'waiting',p_version:3},staff.token)).ok);
+ // New skipped-cancellation policy must be exercised with a genuinely called
+ // token; it must not be possible to cancel another clinic's visit or replay
+ // a stale status version, and cancellation must be terminal and audited.
+ const cancelTarget=await rpc('transition_clinic_queue',{p_queue_id:w.data.queue_id,p_next_status:'skipped',p_version:5},staff.token);
+ pass('recalled token can be marked skipped before cancellation',cancelTarget.ok&&cancelTarget.data===6);
+ pass('unassigned customer cannot cancel skipped token',
+  !(await rpc('transition_clinic_queue',{p_queue_id:w.data.queue_id,p_next_status:'cancelled',p_version:6},customer.token)).ok);
+ pass('other clinic staff cannot cancel skipped token',
+  !(await rpc('transition_clinic_queue',{p_queue_id:w.data.queue_id,p_next_status:'cancelled',p_version:6},foreign.token)).ok);
+ pass('wrong skipped token status version cannot cancel',
+  !(await rpc('transition_clinic_queue',{p_queue_id:w.data.queue_id,p_next_status:'cancelled',p_version:5},staff.token)).ok);
+ const cancelSkipped=await rpc('transition_clinic_queue',{p_queue_id:w.data.queue_id,p_next_status:'cancelled',p_version:6},staff.token);
+ pass('authorized staff cancel skipped token with one version increment',cancelSkipped.ok&&cancelSkipped.data===7);
+ pass('cancelled skipped token cannot return to waiting',
+  !(await rpc('transition_clinic_queue',{p_queue_id:w.data.queue_id,p_next_status:'waiting',p_version:7},staff.token)).ok);
+ const cancelledAudit=await req('/rest/v1/clinic_queue_audit?select=previous_status,next_status,actor_id&queue_id=eq.'+w.data.queue_id,'GET',undefined,staff.token);
+ pass('skipped cancellation is privately audited exactly once',
+  cancelledAudit.ok&&cancelledAudit.data.filter(x=>x.previous_status==='skipped'&&x.next_status==='cancelled'&&x.actor_id===staff.id).length===1);
  const revoke=await req('/rest/v1/vetnow_staff?clinic_id=eq.'+a.id+'&user_id=eq.'+staff.id,'DELETE',undefined,service);
  assert.ok(revoke.ok);
  pass('revoked staff cannot change queues',!(await rpc('transition_clinic_queue',{p_queue_id:w.data.queue_id,p_next_status:'called',p_version:1},staff.token)).ok);
  pass('revoked staff cannot register new arrivals',!(await rpc('register_clinic_queue',{p_clinic_id:a.id,p_walkin_id:randomUUID(),p_appointment_id:null},staff.token)).ok);
+ pass('revoked receptionist cannot reenable public waiting board',
+  !(await rpc('set_clinic_queue_display',{p_clinic_id:a.id,p_enabled:true},staff.token)).ok);
+
  console.log('FEATURE16 REAL CLINIC QUEUE TOTAL '+count+' PASSED; local Supabase concurrent registrations, no ETA claimed');
 })().catch(e=>{console.error('FAIL clinic queue '+String(e.message||e));process.exitCode=1});

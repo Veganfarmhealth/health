@@ -8,6 +8,8 @@ on:
       - 'supabase/migrations/20261221209000_animal_identity_private_photos.sql'
       - 'supabase/migrations/20261222110000_animal_identity_details_photo_removal.sql'
       - 'supabase/migrations/20261222150000_animal_photo_race_safe_cleanup.sql'
+      - 'supabase/migrations/20261227021000_clinical_a_animal_identity_corrections.sql'
+      - 'tests/local-qa/clinical-a-identity-corrections.cjs'
       - 'tests/local-qa/animal-health-id.cjs'
       - 'tests/local-qa/animal-health-id-browser.cjs'
       - '.github/workflows/feature12-animal-id-qa.yml'
@@ -38,13 +40,15 @@ jobs:
             sed -E 's/(eyJ[A-Za-z0-9_-]{20,}\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+)/[REDACTED_JWT]/g; s/(sb_secret_[A-Za-z0-9_-]+)/[REDACTED_SECRET]/g' /tmp/feature12-start.log | tail -n 50
             exit 1
           fi
-      - name: Apply base schema and Feature 12 isolated migration
+      - name: Replay Feature 12 and authenticated clinical dependencies in order
         run: |
-          PGPASSWORD=postgres psql -h 127.0.0.1 -p 54322 -U postgres -d postgres -v ON_ERROR_STOP=1 -f tests/local-qa/application-schema.sql >/tmp/feature12-base.log
-          PGPASSWORD=postgres psql -h 127.0.0.1 -p 54322 -U postgres -d postgres -v ON_ERROR_STOP=1 -f /tmp/legacy-migrations/20261220144500_animal_health_id_stage1a.sql
-          PGPASSWORD=postgres psql -h 127.0.0.1 -p 54322 -U postgres -d postgres -v ON_ERROR_STOP=1 -f /tmp/legacy-migrations/20261221209000_animal_identity_private_photos.sql
-          PGPASSWORD=postgres psql -h 127.0.0.1 -p 54322 -U postgres -d postgres -v ON_ERROR_STOP=1 -f /tmp/legacy-migrations/20261222110000_animal_identity_details_photo_removal.sql
-          PGPASSWORD=postgres psql -h 127.0.0.1 -p 54322 -U postgres -d postgres -v ON_ERROR_STOP=1 -f /tmp/legacy-migrations/20261222150000_animal_photo_race_safe_cleanup.sql
+          set -euo pipefail
+          export PGPASSWORD=postgres
+          psql -h 127.0.0.1 -p 54322 -U postgres -d postgres -v ON_ERROR_STOP=1 -f tests/local-qa/application-schema.sql >/tmp/feature12-base.log
+          for file in 20261220130000_reception_checkin_stage1.sql 20261220143000_reception_qr_stage1b.sql 20261220144500_animal_health_id_stage1a.sql 20261221160000_ai_rate_windows.sql 20261221170000_reception_walkins.sql 20261221180000_ownerless_rescue_identity.sql 20261221190000_private_medical_documents.sql 20261221193000_medical_storage_rls_fix.sql 20261221194500_medical_storage_select_compat.sql 20261221195500_medical_clinic_sharing.sql 20261221200000_live_clinic_queue.sql 20261221201000_clinical_timeline_recovery.sql 20261221202000_clinical_recovery_rls_correction.sql 20261221203000_healthcare_network.sql 20261221204000_healthcare_referrals.sql 20261221205000_healthcare_clinic_links.sql 20261221206000_destination_referral_inbox.sql 20261221207000_medical_caregiver_attachments.sql 20261221208000_network_provider_edit_privacy.sql 20261221209000_animal_identity_private_photos.sql 20261222110000_animal_identity_details_photo_removal.sql 20261222120000_owner_vaccination_records.sql 20261222130000_medical_quarantine_gate.sql 20261222131000_appointment_transition_hardening.sql 20261222140000_professional_staff_invitations.sql 20261222150000_animal_photo_race_safe_cleanup.sql 20261222160000_auto_queue_after_checkin.sql 20261225180000_remove_duplicate_appointment_slot_index.sql 20261226190000_atomic_call_next_clinic_queue.sql 20261226202000_owner_medical_download_authorization_audit.sql 20261226210000_professional_onboarding_applications.sql 20261226220000_onboarding_correction_review.sql 20261226230000_verified_professional_activation.sql 20261226231000_enforce_professional_activation_gate.sql 20261226232000_clinic_verification_access_revocation.sql 20261226233000_current_clinic_operational_gate.sql 20261226234000_account_enforcement_gate.sql 20261226235000_verified_consultation_reviews.sql 20261227010100_clinical_a_reception_lock_order.sql 20261227021000_clinical_a_animal_identity_corrections.sql 20261227022000_clinical_a_structured_prescriptions.sql 20261227023000_clinical_a_professional_dashboard.sql; do
+            psql -h 127.0.0.1 -p 54322 -U postgres -d postgres -v ON_ERROR_STOP=1 -f "/tmp/legacy-migrations/$file" >/dev/null
+            echo "Applied Animal Health ID dependency: $file"
+          done
       - name: Install Chromium for authenticated customer UI test
         run: |
           npm install --no-save --package-lock=false playwright@1.51.1
@@ -58,6 +62,7 @@ jobs:
           export QA_ANON_KEY="$ANON_KEY" QA_SERVICE_KEY="$SERVICE_ROLE_KEY"
           python3 -m http.server 4173 --bind 127.0.0.1 >/tmp/animal-id-web.log 2>&1 &
           node tests/local-qa/animal-health-id.cjs
+          node tests/local-qa/clinical-a-identity-corrections.cjs
           node tests/local-qa/animal-health-id-browser.cjs
       - name: Clean up local services
         if: always()

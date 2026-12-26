@@ -174,7 +174,33 @@ function toolsForAnimal(card,a,healthId,existingPath,expected,epoch){
  identityStatus.className='identity-help';
  const tipAge=node('p','Use either a known birth date or an approximate age, not both. Unknown details may be left blank.');
  tipAge.className='identity-help';
- identity.append(headingIdentity,summary,tipAge,fields,saveIdentity,identityStatus);card.append(identity);
+ const auditButton=node('button','View private correction history');auditButton.type='button';
+ const auditHistory=node('div');auditHistory.setAttribute('aria-live','polite');
+ const auditNote=node('p','Corrections are permanently logged for transparency. Only the current owner may read this history.');
+ auditNote.className='identity-help';
+ identity.append(headingIdentity,summary,tipAge,fields,saveIdentity,identityStatus,auditNote,auditButton,auditHistory);card.append(identity);
+ auditButton.onclick=async()=>{
+  auditButton.disabled=true;auditHistory.replaceChildren(node('p','Verifying private correction history…'));
+  try{
+   if(!await sessionValid(expected,epoch))throw Error('Session expired.');
+   const history=await db.from('animal_identity_correction_audit')
+     .select('id,actor_id,corrected_at,previous_identity,corrected_identity')
+     .eq('animal_id',a.id).order('corrected_at',{ascending:false}).limit(25);
+   if(history.error)throw Error('Unable to retrieve private identity audit.');
+   if(!await sessionValid(expected,epoch))return;
+   auditHistory.replaceChildren();
+   if(!history.data.length)auditHistory.append(node('p','No recorded identity corrections.'));
+   for(const revision of history.data){
+    const before=revision.previous_identity||{},after=revision.corrected_identity||{};
+    const changed=Object.keys(after).filter(key=>JSON.stringify(before[key]??null)!==JSON.stringify(after[key]??null));
+    const item=node('article');item.className='identity-help';
+    item.append(node('strong',new Date(revision.corrected_at).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})+' IST'));
+    for(const key of changed)item.append(node('p',key.replaceAll('_',' ')+': '+String(before[key]??'not recorded')+' → '+String(after[key]??'not recorded')));
+    auditHistory.append(item);
+   }
+  }catch(err){auditHistory.replaceChildren(node('p',err.message||'Unable to load correction history.'));}
+  finally{auditButton.disabled=false;}
+ };
  saveIdentity.onclick=async()=>{
   saveIdentity.disabled=true;identityStatus.textContent='';
   try{
@@ -186,11 +212,14 @@ function toolsForAnimal(card,a,healthId,existingPath,expected,epoch){
    if(!await sessionValid(expected,epoch))throw Error('Session changed. Sign in again.');
    const payload={breed:cleanBreed||null,approximate_age_months:approximate,date_of_birth:dob.value||null,
     sex:sex.value||null,identifying_marks:cleanMarks||null};
-   const response=await db.from('customer_animals').update(payload).eq('id',a.id).eq('user_id',expected)
-    .select('breed,approximate_age_months,date_of_birth,sex,identifying_marks').single();
-   if(response.error||!response.data)throw Error('Owner-only identity update was denied.');
+   const response=await db.rpc('correct_animal_identity',{
+    p_animal:a.id,p_name:a.name,p_species:a.species,p_breed:payload.breed,
+    p_age_months:payload.approximate_age_months,p_dob:payload.date_of_birth,
+    p_sex:payload.sex,p_marks:payload.identifying_marks
+   });
+   if(response.error||response.data!==true)throw Error('Current-owner identity correction was denied.');
    if(!await sessionValid(expected,epoch))return;
-   Object.assign(a,response.data);showIdentity();identityStatus.textContent='Private animal details saved.';
+   Object.assign(a,payload);showIdentity();identityStatus.textContent='Private animal details saved with permanent correction audit.';
   }catch(err){identityStatus.textContent=err.message||'Unable to save animal details.';}
   finally{saveIdentity.disabled=false;}
  };
