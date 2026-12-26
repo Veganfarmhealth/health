@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow"><meta name="referrer" content="strict-origin">
 <title>Account safety | Veganfarm Health Admin</title><link rel="stylesheet" href="assets/brand.css"><link rel="stylesheet" href="assets/feature19-site.css">
-<style>*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;background:#f8f4e8;color:#153d30;font:16px system-ui,sans-serif}main{max-width:1000px;margin:auto;padding:clamp(16px,4vw,38px)}h1{font-size:clamp(28px,5vw,42px)}section,article{background:white;border:1px solid #d4e1d6;border-radius:16px;padding:clamp(14px,3vw,24px);margin:18px 0}form,label{display:grid;gap:8px}form{gap:14px}input,select,textarea,button{font:inherit;padding:12px;border:1px solid #a1b6a7;border-radius:10px;width:100%;max-width:100%}textarea{min-height:110px}button{background:#153d30;color:white;cursor:pointer}button:disabled{opacity:.5}p{line-height:1.55;overflow-wrap:anywhere}.muted{color:#536e60}.audit{border-top:1px solid #dce7dc;padding:12px 0;overflow-wrap:anywhere}:focus-visible{outline:3px solid #c5a66a;outline-offset:3px}@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}</style>
+<style>*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;background:#f8f4e8;color:#153d30;font:16px system-ui,sans-serif}main{max-width:1000px;margin:auto;padding:clamp(16px,4vw,38px)}h1{font-size:clamp(28px,5vw,42px)}section,article{background:white;border:1px solid #d4e1d6;border-radius:16px;padding:clamp(14px,3vw,24px);margin:18px 0}form,label{display:grid;gap:8px}form{gap:14px}input,select,textarea,button{font:inherit;padding:12px;border:1px solid #a1b6a7;border-radius:10px;width:100%;max-width:100%}textarea{min-height:110px}button{background:#153d30;color:white;cursor:pointer}button:disabled{opacity:.5}.pager{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:14px}.pager button{width:auto;flex:1 1 155px}.pager span{flex:1 1 90px;text-align:center}.pager button:disabled{opacity:.45;cursor:not-allowed}p{line-height:1.55;overflow-wrap:anywhere}.muted{color:#536e60}.audit{border-top:1px solid #dce7dc;padding:12px 0;overflow-wrap:anywhere}:focus-visible{outline:3px solid #c5a66a;outline-offset:3px}@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}</style>
 </head><body><main><a href="admin.html">← Admin Command Centre</a><h1>Account safety &amp; enforcement</h1>
 <p class="muted">Restricted administrator workspace. Suspended and permanently banned accounts lose current platform database access; their clinic memberships and pending invitations are revoked. Restoration never restores professional access automatically.</p>
 <p id="status" role="status" aria-live="polite">Verifying administrator access…</p>
@@ -12,15 +12,50 @@
 <label>Decision<select id="action"><option value="suspended">Suspend account</option><option value="permanently_banned">Permanently ban (senior administrators only)</option><option value="active">Restore account access</option></select></label>
 <label>Private reason (15–2000 characters)<textarea id="reason" required minlength="15" maxlength="2000" placeholder="Record the verified grounds and continuity-of-care arrangements"></textarea></label>
 <button id="submit">Apply administrator decision</button></form></section>
-<section><h2>Restricted account decisions</h2><button id="refresh" type="button">Refresh authoritative records</button><div id="records" aria-live="polite"></div></section>
-<section><h2>Administrative audit</h2><div id="audit" aria-live="polite"></div></section></div>
+<section><h2>Restricted account decisions</h2><p class="muted">Search currently loaded, administrator-authorized enforcement records. This view is limited to the latest 100 decisions; it does not search all registered accounts.</p><label>Filter by account UUID or restriction status<input id="recordFilter" type="search" autocomplete="off" placeholder="Account UUID, suspended or permanently banned"></label><button id="refresh" type="button">Refresh authoritative records</button><p id="recordsCount" class="muted" role="status" aria-live="polite"></p><div id="records" aria-live="polite"></div><div class="pager"><button id="recordsPrevious" type="button">Previous decisions</button><span id="recordsPage" aria-live="polite"></span><button id="recordsNext" type="button">Next decisions</button></div></section>
+<section><h2>Administrative audit</h2><p class="muted">The latest 100 audit events; filtered and paginated locally after administrator authorization.</p><label>Filter audit by account UUID, reviewer UUID, or event status<input id="auditFilter" type="search" autocomplete="off" placeholder="Account, reviewer or status"></label><p id="auditCount" class="muted" role="status" aria-live="polite"></p><div id="audit" aria-live="polite"></div><div class="pager"><button id="auditPrevious" type="button">Previous audit events</button><span id="auditPage" aria-live="polite"></span><button id="auditNext" type="button">Next audit events</button></div></section></div>
 <p class="muted">Never use enforcement as an alternative to clinical continuity of care or legal due process. Account bans do not erase medical histories.</p></main>
 <script type="module">
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.49.4';
 const db=createClient('https://fkktmbffvwyhgcbppwtv.supabase.co','sb_publishable_26iFCMK3wBuxR1kguUBNdw_lrIx9Ed4');
 const e=id=>document.getElementById(id),text=(tag,content)=>{const n=document.createElement(tag);n.textContent=content;return n};
 let userId=null,epoch=0;
-function clear(){epoch++;userId=null;e('workspace').hidden=true;e('records').replaceChildren();e('audit').replaceChildren();e('decision').reset();}
+const pageSize=10;let recordRows=[],auditRows=[],recordPage=0,auditPage=0;
+function filterRows(rows,filter,values){const term=filter.trim().toLowerCase();return term?rows.filter(row=>values(row).some(value=>String(value??'').toLowerCase().includes(term))):rows;}
+function renderRecords(){
+ const all=filterRows(recordRows,e('recordFilter').value,row=>[row.user_id,row.enforcement_status,row.decided_by]),pages=Math.max(1,Math.ceil(all.length/pageSize));
+ recordPage=Math.max(0,Math.min(recordPage,pages-1));e('records').replaceChildren();
+ for(const v of all.slice(recordPage*pageSize,(recordPage+1)*pageSize)){
+  const n=text('article','');n.append(text('strong',v.enforcement_status.replaceAll('_',' ')),text('p','Account '+v.user_id),text('p','Updated '+new Date(v.updated_at).toLocaleString('en-IN')));e('records').append(n);
+ }
+ if(!all.length)e('records').append(text('p','No matching restricted-account decisions in the latest 100 records.'));
+ e('recordsCount').textContent=all.length+' matching decisions from '+recordRows.length+' loaded.';
+ e('recordsPage').textContent='Page '+(recordPage+1)+' of '+pages;
+ e('recordsPrevious').disabled=recordPage===0;e('recordsNext').disabled=recordPage>=pages-1;
+}
+function renderAudit(){
+ const all=filterRows(auditRows,e('auditFilter').value,row=>[row.user_id,row.actor_id,row.previous_status,row.next_status]),pages=Math.max(1,Math.ceil(all.length/pageSize));
+ auditPage=Math.max(0,Math.min(auditPage,pages-1));e('audit').replaceChildren();
+ for(const v of all.slice(auditPage*pageSize,(auditPage+1)*pageSize)){
+  const n=text('div','');n.className='audit';n.append(text('strong',v.previous_status.replaceAll('_',' ')+' → '+v.next_status.replaceAll('_',' ')),text('p','Account '+v.user_id+' · Reviewer '+v.actor_id),text('p',v.reason),text('p',new Date(v.occurred_at).toLocaleString('en-IN')));e('audit').append(n);
+ }
+ if(!all.length)e('audit').append(text('p','No matching audit records in the latest 100 events.'));
+ e('auditCount').textContent=all.length+' matching audit events from '+auditRows.length+' loaded.';
+ e('auditPage').textContent='Page '+(auditPage+1)+' of '+pages;
+ e('auditPrevious').disabled=auditPage===0;e('auditNext').disabled=auditPage>=pages-1;
+}
+function clear(){
+ epoch++;userId=null;recordRows=[];auditRows=[];recordPage=0;auditPage=0;
+ e('workspace').hidden=true;e('records').replaceChildren();e('audit').replaceChildren();
+ e('recordsCount').textContent='';e('auditCount').textContent='';
+ e('recordFilter').value='';e('auditFilter').value='';e('decision').reset();
+}
+e('recordFilter').addEventListener('input',()=>{recordPage=0;renderRecords()});
+e('auditFilter').addEventListener('input',()=>{auditPage=0;renderAudit()});
+e('recordsPrevious').onclick=()=>{recordPage--;renderRecords()};
+e('recordsNext').onclick=()=>{recordPage++;renderRecords()};
+e('auditPrevious').onclick=()=>{auditPage--;renderAudit()};
+e('auditNext').onclick=()=>{auditPage++;renderAudit()};
 const say=t=>e('status').textContent=t;
 async function authorize(g,owner){
  const u=await db.auth.getUser();if(g!==epoch)return false;
@@ -40,12 +75,10 @@ async function load(){
   ]);
   if(!await authorize(g,owner))return;
   if(records.error||audit.error)throw Error('Unable to load restricted account decisions.');
-  for(const v of records.data){const n=text('article','');n.append(text('strong',v.enforcement_status.replaceAll('_',' ')),text('p','Account '+v.user_id),text('p','Updated '+new Date(v.updated_at).toLocaleString('en-IN')));e('records').append(n);}
-  if(!records.data.length)e('records').append(text('p','No account restrictions recorded.'));
-  for(const v of audit.data){const n=text('div','');n.className='audit';n.append(text('strong',v.previous_status.replaceAll('_',' ')+' → '+v.next_status.replaceAll('_',' ')),text('p','Account '+v.user_id+' · Reviewer '+v.actor_id),text('p',v.reason),text('p',new Date(v.occurred_at).toLocaleString('en-IN')));e('audit').append(n);}
-  if(!audit.data.length)e('audit').append(text('p','No recorded enforcement decisions.'));
+  recordRows=records.data||[];auditRows=audit.data||[];
+  renderRecords();renderAudit();
   say('Showing database-authorized enforcement records.');
- }catch(err){if(g===epoch){e('records').replaceChildren();e('audit').replaceChildren();say(err.message);}}
+ }catch(err){if(g===epoch){recordRows=[];auditRows=[];renderRecords();renderAudit();say(err.message);}}
 }
 e('decision').onsubmit=async ev=>{
  ev.preventDefault();const g=epoch,owner=userId,button=e('submit');
