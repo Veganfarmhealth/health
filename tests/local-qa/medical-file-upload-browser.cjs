@@ -78,6 +78,35 @@ async function main(){
    pass('other account cannot download stored synthetic PDF bytes',!file.ok);
    pass('file safety warning does not claim malware scanning',(await page.locator('#medicalRecords').innerText()).includes('do not scan for malware'));
    pass('upload interface remains within mobile viewport',await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+   // Real local Auth + browser download authorization. A trusted scanner is NOT
+   // installed: this clearance is a synthetic service-role QA fixture only.
+   const pendingPermit=await api('/rest/v1/rpc/authorize_owner_medical_download','POST',
+    {p_document_id:saved.data[0].id},owner.token);
+   pass('pending medical document cannot obtain download authorization',!pendingPermit.ok);
+   const foreignPermit=await api('/rest/v1/rpc/authorize_owner_medical_download','POST',
+    {p_document_id:saved.data[0].id},foreign.token);
+   pass('other authenticated account cannot authorize document download',!foreignPermit.ok);
+   const auditEmpty=await api('/rest/v1/medical_document_download_authorizations?select=id','GET',undefined,owner.token);
+   pass('unauthorized or quarantined attempts create no success audit',auditEmpty.ok&&auditEmpty.data.length===0);
+   const qaClearAt=new Date().toISOString();
+   const syntheticClear=await api('/rest/v1/animal_medical_documents?id=eq.'+saved.data[0].id,
+    'PATCH',{screening_status:'cleared',scanner_evidence_id:'SYNTHETIC_QA_ONLY_NOT_A_SCAN',
+     screened_at:qaClearAt,cleared_at:qaClearAt},service);
+   assert.ok(syntheticClear.ok,'disposable QA service role clearance fixture required');
+   await page.locator('#medicalRefresh').click();
+   await page.getByRole('button',{name:'Download privately'}).waitFor({state:'visible',timeout:30000});
+   await page.waitForFunction(()=>{const b=[...document.querySelectorAll('button')].find(x=>x.textContent==='Download privately');return b&&!b.disabled;});
+   const downloadPromise=page.waitForEvent('download',{timeout:30000});
+   await page.getByRole('button',{name:'Download privately'}).click();
+   const privateDownload=await downloadPromise;
+   pass('cleared synthetic document downloads privately after owner authorization',privateDownload.suggestedFilename().includes('Synthetic medical test document'));
+   const ownerAudit=await api('/rest/v1/medical_document_download_authorizations?select=document_id,owner_user_id,action','GET',undefined,owner.token);
+   pass('owner download request persisted as database audit event',
+    ownerAudit.ok&&ownerAudit.data.length===1&&ownerAudit.data[0].document_id===saved.data[0].id
+    &&ownerAudit.data[0].owner_user_id===owner.id&&ownerAudit.data[0].action==='owner_download_authorized');
+   const foreignAudit=await api('/rest/v1/medical_document_download_authorizations?select=id','GET',undefined,foreign.token);
+   pass('other owner cannot enumerate private download audit',foreignAudit.ok&&foreignAudit.data.length===0);
+
    // Hold a genuine PostgREST private read, simulate leaving this authenticated
    // page, then release the response. No private data may be re-rendered.
    let releaseMedical,medicalSeen;

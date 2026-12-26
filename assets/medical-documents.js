@@ -61,7 +61,14 @@ async function listDocuments(){
     try{
      await authCheck();
      if(!confirm('Download a private document? File-format checks do not prove files are malware-free. Open only documents from trusted sources.'))return;
-     const {data:blob,error:failure}=await db.storage.from(bucket).download(file.storage_path);
+     // Log an owner-only authorization request before attempting private Storage
+     // download. This is NOT an audit of all direct Storage API egress.
+     const {data:permit,error:permissionError}=await db.rpc('authorize_owner_medical_download',{p_document_id:file.id});
+     if(!current(epoch,owner,request))return;
+     await authCheck();
+     if(!current(epoch,owner,request))return;
+     if(permissionError||!permit?.storage_path)throw Error('Private download authorization denied or safety review incomplete.');
+     const {data:blob,error:failure}=await db.storage.from(bucket).download(permit.storage_path);
      if(!current(epoch,owner,request))return;
      await authCheck();
      if(!current(epoch,owner,request))return;
