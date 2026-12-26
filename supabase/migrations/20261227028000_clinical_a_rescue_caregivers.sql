@@ -32,8 +32,7 @@ revoke all on function health_private.rescue_current_coordinator(uuid) from publ
 grant execute on function health_private.rescue_current_coordinator(uuid) to authenticated;
 create policy rescue_caregiver_coordinator_only on public.rescue_caregiver_grants
  for select to authenticated using(
-  health_private.rescue_current_coordinator(rescue_id)
-  and sponsor_id=(select auth.uid()));
+  health_private.rescue_current_coordinator(rescue_id));
 
 create table public.rescue_caregiver_audit(
  id bigint generated always as identity primary key,

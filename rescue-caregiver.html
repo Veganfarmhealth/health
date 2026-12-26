@@ -124,9 +124,11 @@ e('reportForm').onsubmit=async event=>{event.preventDefault();const btn=e('repor
  }catch(err){e('reportStatus').textContent=err.message}finally{btn.disabled=false}};
 e('refresh').onclick=refresh;
 async function init(){reset();const v=epoch;try{const r=await db.auth.getUser();if(v!==epoch)return;
- if(r.error||!r.data.user){e('status').textContent='Sign in through My account to manage rescue care.';return;}
+ if(r.error||!r.data.user){e('status').replaceChildren(node('a','Sign in to manage rescue care'));e('status').firstChild.href='account.html?next=rescue-caregiver.html';return;}
  uid=r.data.user.id;await refresh();}catch(err){if(v===epoch)e('status').textContent=err.message}}
 db.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT'){reset();e('status').textContent='Signed out.'}});
 window.addEventListener('pagehide',reset);window.addEventListener('pageshow',e=>{if(e.persisted)void init()});
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)void init()});init();
+// A tab switch never clears a partially completed invitation or observation form.
+// Sensitive RPC actions independently recheck current authentication and grant state.
+init();
 </script></body></html>
