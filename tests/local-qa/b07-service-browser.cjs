@@ -29,7 +29,7 @@ const browser=await chromium.launch();try{
  try{const p=privacy.page;await p.locator('#workspace').waitFor({state:'visible',timeout:25000});await p.locator('#details').fill('Please review my private synthetic data access request.');await p.locator('#submit').click();
   await p.getByText('Privacy request received: VFH-P-',{exact:false}).waitFor({timeout:25000});
   pass('privacy request persisted via authenticated customer form',await p.locator('#history article').count()===1);
-  await p.getByRole('button',{name:'Cancel this request'}).click();p.once('dialog',d=>d.accept());
+  p.once('dialog',d=>d.accept());await p.getByRole('button',{name:'Cancel this request'}).click();await p.getByText('Privacy request cancelled.',{exact:false}).waitFor({timeout:25000});pass('owner cancels pending request via authenticated browser',true);
  }finally{await privacy.ctx.close()}
  const adminSupport=await browse(browser,admin,'admin-support.html');
  try{const p=adminSupport.page;await p.locator('#workspace').waitFor({state:'visible',timeout:25000});pass('administrator can access support ticket queue',await p.locator('#results article').count()>=1);
