@@ -40,6 +40,8 @@ async function user(label){
  pass('anonymous cannot issue invitation',!(await rpc('issue_professional_invitation',args,anon)).ok);
  pass('administrator cannot invite own account',!(await rpc('issue_professional_invitation',{...args,p_user:admin.id},admin.token)).ok);
  pass('administrator cannot issue unsupported role',!(await rpc('issue_professional_invitation',{...args,p_role:'platform_admin'},admin.token)).ok);
+ pass('general invitation cannot bypass veterinarian review',!(await rpc('issue_professional_invitation',{...args,p_role:'veterinarian'},admin.token)).ok);
+ pass('general invitation cannot bypass clinic-owner review',!(await rpc('issue_professional_invitation',{...args,p_role:'clinic_owner'},admin.token)).ok);
  const issued=await rpc('issue_professional_invitation',args,admin.token);
  pass('administrator issues account-bound invitation',issued.ok&&/^[0-9a-f-]{36}$/i.test(issued.data));
  const invitation=issued.data;
@@ -56,9 +58,11 @@ async function user(label){
  pass('recipient accepts only matching account invitation',accepted.ok&&accepted.data===true);
  const staff=await req('/rest/v1/vetnow_staff?select=professional_role&clinic_id=eq.'+clinicId+'&user_id=eq.'+invitee.id,'GET',undefined,invitee.token);
  pass('acceptance creates clinic-scoped receptionist membership',staff.ok&&staff.data.length===1&&staff.data[0].professional_role==='receptionist');
+ const bypass=await req('/rest/v1/vetnow_staff?clinic_id=eq.'+clinicId+'&user_id=eq.'+invitee.id,'PATCH',{professional_role:'veterinarian'},admin.token);
+ pass('direct admin promotion cannot bypass veterinarian review',!bypass.ok);
  pass('invitation cannot be accepted twice',!(await rpc('accept_professional_invitation',{p_id:invitation},invitee.token)).ok);
  pass('outsider cannot revoke invitation',!(await rpc('revoke_professional_invitation',{p_id:invitation},outsider.token)).ok);
- const future=await rpc('issue_professional_invitation',{p_clinic:clinicId,p_user:other.id,p_role:'veterinarian'},admin.token);
+ const future=await rpc('issue_professional_invitation',{p_clinic:clinicId,p_user:other.id,p_role:'clinic_administrator'},admin.token);
  pass('administrator can invite a different confirmed account',future.ok&&/^[0-9a-f-]{36}$/i.test(future.data));
  pass('recipient cannot revoke invitation as administrator',!(await rpc('revoke_professional_invitation',{p_id:future.data},other.token)).ok);
  const revoked=await rpc('revoke_professional_invitation',{p_id:future.data},admin.token);

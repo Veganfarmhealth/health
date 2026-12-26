@@ -128,13 +128,19 @@ async function pageFor(browser,who,path,width=390){
  pass('unapproved correction application cannot issue professional invitation',
   !(await rpc('issue_reviewed_professional_invitation',{...activationArgs,p_application_id:correctionId},admin.token)).ok);
  const wrongClinic=await api('/rest/v1/clinics?select=*','POST',{
-  ...verifiedClinic.data[0],id:undefined,name:'QA UNRELATED VERIFIED CLINIC',
-  registration_number:'QA-DIFFERENT-NUMBER',doctor_name:'Other QA veterinarian'
+  name:'QA UNRELATED VERIFIED CLINIC',doctor_details:'Unrelated synthetic identity',
+  address:'Synthetic QA address',city:input.city,state:input.state,pin_code:input.pin_code,
+  phone:'0000000000',latitude:19.076,longitude:72.878,consultation_fee_paise:0,
+  services:['consultation'],species:['Dog'],doctor_name:'Other QA veterinarian',
+  registration_number:'QA-DIFFERENT-NUMBER',registration_authority:'Synthetic Independent Council',
+  qualifications:'Synthetic credentials for disposable testing',
+  identity_checked_at:verifiedAt,registration_checked_at:verifiedAt,
+  qualifications_checked_at:verifiedAt,clinic_checked_at:verifiedAt,
+  verification_status:'approved',active:true,published:true
  },service);
- // Identity mismatch must be rejected even for a separately verified clinic.
- if(wrongClinic.ok&&wrongClinic.data?.[0]?.id)
-  pass('reviewed registration cannot be assigned to unrelated clinic',
-   !(await rpc('issue_reviewed_professional_invitation',{...activationArgs,p_clinic_id:wrongClinic.data[0].id},admin.token)).ok);
+ assert.ok(wrongClinic.ok&&wrongClinic.data?.[0]?.id,'Unrelated verified clinic fixture must exist');
+ pass('reviewed registration cannot be assigned to unrelated clinic',
+  !(await rpc('issue_reviewed_professional_invitation',{...activationArgs,p_clinic_id:wrongClinic.data[0].id},admin.token)).ok);
  const invitationIssued=await rpc('issue_reviewed_professional_invitation',activationArgs,admin.token);
  pass('independent administrator issues verified application-bound invitation',
   invitationIssued.ok&&/^[0-9a-f-]{36}$/i.test(invitationIssued.data));
@@ -197,6 +203,33 @@ async function pageFor(browser,who,path,width=390){
     await page.getByText('QA Browser Clinic · approved',{exact:false}).waitFor({timeout:30000});
     pass('applicant browser retrieves approved decision through real RLS',
      (await page.locator('#history').innerText()).includes('Independent synthetic QA review'));
+    const browserClinic=await api('/rest/v1/clinics?select=*','POST',{
+     name:'QA Browser Clinic',doctor_details:'Synthetic browser veterinarian',
+     address:'Synthetic verified browser clinic',city:'Mumbai',state:'Maharashtra',pin_code:'400001',
+     phone:'0000000000',latitude:19.076,longitude:72.878,consultation_fee_paise:0,
+     services:['consultation'],species:['Dog'],doctor_name:'Synthetic Browser Vet',
+     registration_number:'SYNTHETIC-VET-NO-REG',registration_authority:'Synthetic Council for QA',
+     qualifications:'Synthetic browser-only qualifications',
+     identity_checked_at:verifiedAt,registration_checked_at:verifiedAt,
+     qualifications_checked_at:verifiedAt,clinic_checked_at:verifiedAt,
+     verification_status:'approved',active:true,published:true
+    },service);
+    assert.ok(browserClinic.ok&&browserClinic.data?.length===1,'Browser activation verified-clinic fixture');
+    await reviewPage.locator('#refresh').click();
+    const approvedCard=reviewPage.locator('#approved article').filter({hasText:'QA Browser Clinic'});
+    await approvedCard.getByRole('button',{name:'Send verified professional invitation'}).waitFor({timeout:30000});
+    pass('administrator browser shows verified applicant-to-clinic activation',
+     await approvedCard.getByText('SYNTHETIC-VET-NO-REG',{exact:false}).isVisible());
+    reviewPage.once('dialog',dialog=>dialog.accept());
+    await approvedCard.getByRole('button',{name:'Send verified professional invitation'}).click();
+    await reviewPage.getByText('Account-bound professional invitation sent.',{exact:false}).waitFor({timeout:30000});
+    const browserInvite=await api('/rest/v1/professional_staff_invitations?select=id,onboarding_application_id,accepted_at&user_id=eq.'+browserApplicant.id,
+      'GET',undefined,browserApplicant.token);
+    pass('browser-issued activation is visible privately only to intended applicant',
+     browserInvite.ok&&browserInvite.data.length===1&&browserInvite.data[0].onboarding_application_id);
+    pass('browser-issued invitation does not grant immediate professional role',
+     (await api('/rest/v1/vetnow_staff?select=user_id&user_id=eq.'+browserApplicant.id,'GET',undefined,service)).data?.length===0);
+
    }finally{await adminBrowser.ctx.close()}
    const denied=await pageFor(browser,visitor,'admin-professional-applications.html');
    try{
