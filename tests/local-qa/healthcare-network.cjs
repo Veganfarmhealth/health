@@ -30,7 +30,10 @@ const rpc=(name,args,token)=>request('/rest/v1/rpc/'+name,'POST',args,token);
  const before=await request('/rest/v1/healthcare_network_providers?select=id','GET',undefined,anon);
  ok('unreviewed providers do not appear publicly',before.ok&&before.data.length===0);
  const adminRead=await request('/rest/v1/healthcare_network_providers?select=id','GET',undefined,admin.token);
- ok('administrator can inspect pending review entries',adminRead.ok&&adminRead.data.length===9);
+ ok('administrator can inspect all nine pending review entries created by this test',
+  adminRead.ok&&Array.isArray(adminRead.data)&&
+  ids.every(id=>adminRead.data.some(row=>row.id===id))&&
+  new Set(adminRead.data.filter(row=>ids.includes(row.id)).map(row=>row.id)).size===9);
  ok('anonymous cannot approve a provider',!(await rpc('network_review_provider',{p_id:ids[0],p_approve:true,p_note:'Synthetic reviewed evidence'},anon)).ok);
  ok('unrelated customer cannot approve a provider',!(await rpc('network_review_provider',{p_id:ids[0],p_approve:true,p_note:'Synthetic reviewed evidence'},outsider.token)).ok);
  ok('empty verification reason cannot be approved',!(await rpc('network_review_provider',{p_id:ids[0],p_approve:true,p_note:''},admin.token)).ok);
