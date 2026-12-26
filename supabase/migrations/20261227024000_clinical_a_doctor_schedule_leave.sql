@@ -66,6 +66,10 @@ begin
     not health_private.can_operate(p_clinic,'schedule') then
   raise exception 'Currently authorized clinic scheduler required';
  end if;
+ -- Serialize all doctor allocations and leave decisions for this clinic, even
+ -- if a slot has not yet been linked to any doctor. Always acquire before row locks.
+ perform pg_catalog.pg_advisory_xact_lock(
+  pg_catalog.hashtextextended(p_clinic::text,41074));
  select * into slot from public.vetnow_slots
   where id=p_slot and clinic_id=p_clinic for update;
  if not found or slot.starts_at<=now() or slot.is_open is distinct from true
@@ -125,7 +129,11 @@ begin
       and s.professional_role in ('clinic_owner','clinic_administrator','legacy_staff')) then
   raise exception 'Only the doctor or authorized clinic manager may request leave';
  end if;
- -- Advisory lock serializes overlapping requests, including new intervals.
+ -- One clinic-wide advisory lock prevents a new doctor allocation racing
+ -- against leave approval before its assignment row becomes visible.
+ perform pg_catalog.pg_advisory_xact_lock(
+  pg_catalog.hashtextextended(p_clinic::text,41074));
+ -- Doctor-specific advisory lock additionally prevents duplicate overlapping leave.
  perform pg_catalog.pg_advisory_xact_lock(
   pg_catalog.hashtextextended(p_clinic::text||':'||p_doctor::text,41073));
  if exists(select 1 from public.clinical_doctor_leave l

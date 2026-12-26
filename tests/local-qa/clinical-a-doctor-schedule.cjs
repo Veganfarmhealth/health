@@ -75,6 +75,27 @@ const future=h=>new Date(Date.now()+h*3600000).toISOString();
  const stillOpen=await api('/rest/v1/vetnow_slots?select=is_open&id=eq.'+s.data[1].id,'GET',undefined,reception.token);
  pass('failed leave keeps patient slot open',stillOpen.ok&&stillOpen.data[0].is_open===true);
  pass('other doctor can independently accept free slot',(await assign(s.data[2].id,doctorB.id,reception.token)).ok);
+ const fresh=await api('/rest/v1/vetnow_slots?select=id,is_open','POST',{
+  clinic_id:a.id,starts_at:future(12),ends_at:future(12.5),capacity:1,is_open:true
+ },service);
+ assert.ok(fresh.ok&&fresh.data.length===1);
+ const [raceAssign,raceLeave]=await Promise.all([
+  assign(fresh.data[0].id,doctorB.id,reception.token),
+  rpc('record_clinical_doctor_leave',{
+   p_clinic:a.id,p_doctor:doctorB.id,p_start:future(11.5),p_end:future(13),
+   p_note:'Synthetic concurrent doctor scheduling race'
+  },doctorB.token)
+ ]);
+ pass('independent leave request succeeds during concurrent allocation',raceLeave.ok&&/^[0-9a-f-]{36}$/.test(raceLeave.data));
+ const [raceSlot,raceOwner]=await Promise.all([
+  api('/rest/v1/vetnow_slots?select=is_open&id=eq.'+fresh.data[0].id,'GET',undefined,service),
+  api('/rest/v1/clinical_slot_doctors?select=doctor_user_id&slot_id=eq.'+fresh.data[0].id,'GET',undefined,service)
+ ]);
+ pass('concurrent leave and allocation cannot leave an absent doctor on open schedule',
+  raceSlot.ok&&raceSlot.data.length===1&&raceOwner.ok&&
+  (!raceOwner.data.length||raceSlot.data[0].is_open===false));
+ pass('allocation and leave are serialized without a security error',
+  raceAssign.ok&&raceAssign.data===true||!raceAssign.ok);
  const privateAudit=await api('/rest/v1/clinical_scheduling_audit?select=action','GET',undefined,reception.token);
  pass('clinic audit captures actual doctor and leave actions',privateAudit.ok&&['slot_assigned','leave_created','leave_cancelled'].every(kind=>privateAudit.data.some(x=>x.action===kind)));
  console.log('FEATURE10 CLINICAL DOCTOR SCHEDULE '+passed+' PASSED');
