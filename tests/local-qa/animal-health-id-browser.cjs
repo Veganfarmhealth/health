@@ -91,7 +91,7 @@ async function main(){
    await detail.getByLabel('Sex (optional)').selectOption('female');
    await detail.getByLabel('Identifying marks (optional)').fill('White patch on right ear');
    await detail.getByRole('button',{name:'Save animal details'}).click();
-   await detail.getByText('Private animal details saved.').waitFor({timeout:30000});
+   await detail.getByText('Private animal details saved with permanent correction audit.').waitFor({timeout:30000});
    pass('owner saves optional structured identification fields',await detail.locator('.identity-details').innerText().then(s=>s.includes('Indie')&&s.includes('18 months')&&s.includes('White patch')));
    await detail.getByRole('button',{name:'View private correction history'}).click();
    await detail.getByText('identifying marks: not recorded → White patch on right ear',{exact:false}).waitFor({timeout:30000});
