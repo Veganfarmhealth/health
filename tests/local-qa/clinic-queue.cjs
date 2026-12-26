@@ -139,6 +139,24 @@ const rpc=(name,args,token)=>req('/rest/v1/rpc/'+name,'POST',args,token);
  const recalled=await rpc('call_next_clinic_queue',callArgs,staff.token);
  pass('returned token is recalled without issuing another number',recalled.ok&&recalled.data?.called===true&&recalled.data.queue_id===w.data.queue_id&&recalled.data.token_number===2);
  pass('stale status cannot override restored token',!(await rpc('transition_clinic_queue',{p_queue_id:w.data.queue_id,p_next_status:'waiting',p_version:3},staff.token)).ok);
+ // New skipped-cancellation policy must be exercised with a genuinely called
+ // token; it must not be possible to cancel another clinic's visit or replay
+ // a stale status version, and cancellation must be terminal and audited.
+ const cancelTarget=await rpc('transition_clinic_queue',{p_queue_id:w.data.queue_id,p_next_status:'skipped',p_version:5},staff.token);
+ pass('recalled token can be marked skipped before cancellation',cancelTarget.ok&&cancelTarget.data===6);
+ pass('unassigned customer cannot cancel skipped token',
+  !(await rpc('transition_clinic_queue',{p_queue_id:w.data.queue_id,p_next_status:'cancelled',p_version:6},customer.token)).ok);
+ pass('other clinic staff cannot cancel skipped token',
+  !(await rpc('transition_clinic_queue',{p_queue_id:w.data.queue_id,p_next_status:'cancelled',p_version:6},foreign.token)).ok);
+ pass('wrong skipped token status version cannot cancel',
+  !(await rpc('transition_clinic_queue',{p_queue_id:w.data.queue_id,p_next_status:'cancelled',p_version:5},staff.token)).ok);
+ const cancelSkipped=await rpc('transition_clinic_queue',{p_queue_id:w.data.queue_id,p_next_status:'cancelled',p_version:6},staff.token);
+ pass('authorized staff cancel skipped token with one version increment',cancelSkipped.ok&&cancelSkipped.data===7);
+ pass('cancelled skipped token cannot return to waiting',
+  !(await rpc('transition_clinic_queue',{p_queue_id:w.data.queue_id,p_next_status:'waiting',p_version:7},staff.token)).ok);
+ const cancelledAudit=await req('/rest/v1/clinic_queue_audit?select=previous_status,next_status,actor_id&queue_id=eq.'+w.data.queue_id,'GET',undefined,staff.token);
+ pass('skipped cancellation is privately audited exactly once',
+  cancelledAudit.ok&&cancelledAudit.data.filter(x=>x.previous_status==='skipped'&&x.next_status==='cancelled'&&x.actor_id===staff.id).length===1);
  const revoke=await req('/rest/v1/vetnow_staff?clinic_id=eq.'+a.id+'&user_id=eq.'+staff.id,'DELETE',undefined,service);
  assert.ok(revoke.ok);
  pass('revoked staff cannot change queues',!(await rpc('transition_clinic_queue',{p_queue_id:w.data.queue_id,p_next_status:'called',p_version:1},staff.token)).ok);
