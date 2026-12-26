@@ -62,6 +62,19 @@ async function pageFor(browser,who,filename,viewport){
    await page.locator('#clinic').selectOption(a.id);
    await page.waitForFunction(()=>document.querySelectorAll('#items article').length===2);
    pass('clinic A loads only its two queue entries',await page.locator('#items article').count()===2);
+   await page.locator('#callNext').click();
+   await page.getByText('Called token 1.',{exact:false}).waitFor({timeout:30000});
+   const afterFirst=await api('/rest/v1/clinic_queue_entries?select=token_number,status&clinic_id=eq.'+a.id,'GET',undefined,staff.token);
+   pass('call-next transitions earliest same-clinic waiting token through genuine queue RPC',
+    afterFirst.ok&&afterFirst.data.some(x=>x.token_number===1&&x.status==='called')&&afterFirst.data.some(x=>x.token_number===2&&x.status==='waiting'));
+   await page.locator('#callNext').click();
+   await page.getByText('Called token 2.',{exact:false}).waitFor({timeout:30000});
+   const afterSecond=await api('/rest/v1/clinic_queue_entries?select=token_number,status&clinic_id=eq.'+a.id,'GET',undefined,staff.token);
+   pass('call-next advances to remaining waiting token without recalling already-called token',
+    afterSecond.ok&&afterSecond.data.length===2&&afterSecond.data.every(x=>x.status==='called'));
+   await page.locator('#callNext').click();
+   await page.getByText('No waiting tokens for this clinic today.',{exact:false}).waitFor({timeout:30000});
+   pass('empty call-next does not create synthetic queue entries',await page.locator('#items article').count()===2);
    await page.locator('#clinic').selectOption(b.id);
    await page.waitForFunction(()=>document.querySelectorAll('#items article').length===1);
    pass('switching clinics clears former clinic queue data',await page.locator('#items article').count()===1);
