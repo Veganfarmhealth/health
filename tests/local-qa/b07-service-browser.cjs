@@ -36,7 +36,7 @@ const browser=await chromium.launch();try{
   p.once('dialog',d=>d.accept());await p.getByRole('button',{name:'Cancel this request'}).click();await p.getByText('Privacy request cancelled.',{exact:false}).waitFor({timeout:25000});pass('owner cancels pending request via authenticated browser',true);
  }finally{await privacy.ctx.close()}
  const adminSupport=await browse(browser,admin,'admin-support.html');
- try{const p=adminSupport.page;await p.locator('#workspace').waitFor({state:'visible',timeout:25000});await p.locator('#results article').first().waitFor({state:'visible',timeout:25000});
+ try{const p=adminSupport.page;try{await p.locator('#workspace').waitFor({state:'visible',timeout:25000})}catch(err){throw Error('Support administrator initialization: '+(await p.locator('#status').innerText())+' '+err.message)};await p.locator('#results article').first().waitFor({state:'visible',timeout:25000});
   pass('administrator can access support ticket queue',await p.locator('#results article').count()>=1);
   await p.locator('#results article button').first().click();await p.locator('#case').waitFor({state:'visible',timeout:25000});
   await p.locator('#nextState').selectOption('pending');await p.locator('#note').fill('Synthetic independent private support decision for authenticated browser regression.');await p.locator('#decision button').click();
