@@ -70,6 +70,7 @@ jobs:
           node tests/local-qa/professional-staff-invitations.cjs
           node tests/local-qa/clinical-a-professional-dashboard.cjs
           node tests/local-qa/clinical-a-doctor-schedule.cjs
+          node tests/local-qa/clinical-a-doctor-schedule-browser.cjs
           node tests/local-qa/account-enforcement.cjs
           node tests/local-qa/verified-reviews.cjs
           node tests/local-qa/professional-onboarding-browser.cjs
