@@ -49,8 +49,16 @@ async function user(label){
  pass('server counts change after genuine clinic confirmation',updated.ok&&updated.data.pending===0&&updated.data.confirmed===1&&updated.data.upcoming===1);
  const otherCount=await rpc('professional_clinic_dashboard_summary',{p_clinic:b.id},foreign.token);
  pass('other clinic aggregate cannot include a foreign patient',otherCount.ok&&otherCount.data.confirmed===0);
- const revoke=await api('/rest/v1/clinics?id=eq.'+a.id,'PATCH',{active:false},service);
- assert.ok(revoke.ok);
+ // Changing clinic verification is a privileged workflow and must use an
+ // authenticated platform administrator. A service-key PATCH is intentionally
+ // rejected by the verified-clinic mutation audit/authorization trigger.
+ const admin=await user('admin');const adminRole=await api('/rest/v1/admin_users','POST',{user_id:admin.id},service);
+ assert.ok(adminRole.ok,'Synthetic platform administrator provisioned for clinic suspension');
+ const prohibited=await api('/rest/v1/clinics?id=eq.'+a.id,'PATCH',{active:false},owner.token);
+ pass('ordinary customer cannot suspend a verified clinic',!prohibited.ok||prohibited.data?.length===0);
+ const revoke=await api('/rest/v1/clinics?id=eq.'+a.id+'&select=id,active','PATCH',{active:false},admin.token);
+ assert.ok(revoke.ok&&Array.isArray(revoke.data)&&revoke.data.length===1&&revoke.data[0].active===false,
+   'Authorized admin must suspend synthetic clinic via real review controls: '+JSON.stringify(revoke.data));
  pass('verification withdrawal blocks old veterinarian session',!(await rpc('professional_clinic_dashboard_summary',{p_clinic:a.id},vet.token)).ok);
  pass('verification withdrawal blocks old receptionist session',!(await rpc('professional_clinic_dashboard_summary',{p_clinic:a.id},reception.token)).ok);
  console.log('FEATURE10 DASHBOARD TOTAL '+n+' PASSED');
