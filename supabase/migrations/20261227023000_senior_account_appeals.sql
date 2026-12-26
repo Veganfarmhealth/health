@@ -35,7 +35,7 @@ revoke all on health_private.health_account_appeal_audit from public,anon,authen
 
 create function public.submit_health_account_appeal(p_reason text)
 returns uuid language plpgsql security definer set search_path='' as $body$
-declare state text;id uuid;actor uuid:=(select auth.uid());
+declare state text;new_id uuid;actor uuid:=(select auth.uid());
 begin
  if actor is null then raise exception 'Authenticated account required';end if;
  if p_reason is null or char_length(btrim(p_reason)) not between 30 and 2000
@@ -51,9 +51,9 @@ begin
  if exists(select 1 from health_private.health_account_appeals a
     where a.user_id=actor and a.submitted_at>now()-interval '14 days')
  then raise exception 'Appeal cooldown active; contact support for urgent care continuity';end if;
- insert into health_private.health_account_appeals(user_id,appealed_status,reason)
- values(actor,state,btrim(p_reason)) returning health_private.health_account_appeals.id into id;
- return id;
+ insert into health_private.health_account_appeals as a(user_id,appealed_status,reason)
+ values(actor,state,btrim(p_reason)) returning a.id into new_id;
+ return new_id;
 end $body$;
 revoke all on function public.submit_health_account_appeal(text) from public,anon;
 grant execute on function public.submit_health_account_appeal(text) to authenticated;
