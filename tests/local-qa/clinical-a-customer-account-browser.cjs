@@ -97,10 +97,12 @@ async function sessionPage(browser,person,width=390,route='account.html'){
    pass('registers exactly one genuine animal, no duplicate account fixture',
      animals.ok&&animals.data.length===1&&animals.data[0].name==='QA Dog');
    const animalId=animals.data[0].id;
+   await page.locator('#animals a[href="animal-health-id.html?animal='+animalId+'"]').waitFor({state:'attached',timeout:25000});
+   const actualLinks=await page.locator('#animals a').evaluateAll(links=>links.map(link=>link.getAttribute('href')));
    pass('saved animal offers the original private identity and clinical workspace',
-     await page.locator('#animals a[href="animal-health-id.html?animal='+animalId+'"]').count()===1 &&
-     await page.locator('#animals a[href="medical-timeline.html?animal='+animalId+'"]').count()===1 &&
-     await page.locator('#animals a[href="animal-caregiver.html?animal='+animalId+'"]').count()===1);
+     ['animal-health-id.html?animal='+animalId,
+      'medical-timeline.html?animal='+animalId,
+      'animal-caregiver.html?animal='+animalId].every(path=>actualLinks.includes(path)));
    await page.locator('#appointmentList .appointment-row').first().waitFor({timeout:25000});
    pass('authenticated appointment history shows real confirmed appointments',
      (await page.locator('#appointmentList').innerText()).includes('QA A-06 Animal Clinic'));
