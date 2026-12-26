@@ -48,14 +48,21 @@ async function refresh(){
    clearSession();throw Error('Session ended. Sign in again.');
   }
   if(u.data.user?.id!==owner){clearSession();throw Error('Session ended. Sign in again.');}
-  const {data,error}=await db.from('clinic_queue_entries').select('id,token_number,queue_date,status,emergency_priority,created_at').order('created_at',{ascending:false}).limit(40);
+  const [queue,positions]=await Promise.all([
+   db.from('clinic_queue_entries').select('id,token_number,queue_date,status,emergency_priority,created_at').order('created_at',{ascending:false}).limit(40),
+   db.rpc('my_clinic_queue_positions')
+  ]);
+  const {data,error}=queue;
   if(generation!==epoch||sequence!==request)return;
   if(error){e('items').replaceChildren();throw Error('Unable to load private queue status.');}
+  const rank=new Map((positions.error?[]:(positions.data||[])).map(x=>[x.queue_id,x.waiting_position]));
   e('items').replaceChildren();
   if(!data.length)e('items').append(text('p','No checked-in appointments in a clinic queue yet.'));
   for(const q of data){const row=text('div','');row.className='row';
    row.append(text('strong','Token '+q.token_number+' · '+q.status.replaceAll('_',' ')));
    row.append(text('p','Clinic date '+q.queue_date+(q.emergency_priority?' · Clinic-assigned emergency priority':'')));
+   if(q.status==='waiting'&&Number.isInteger(rank.get(q.id)))row.append(text('p','Current waiting position: '+rank.get(q.id)+' · Order may change with clinic-assigned emergency priority.'));
+   else if(q.status==='waiting'&&positions.error)row.append(text('p','Waiting position unavailable; refresh after reconnecting. No ETA can be estimated.'));
    e('items').append(row);
   }e('status').textContent='Private queue status refreshed.';
  }catch(err){if(generation===epoch&&sequence===request&&owner===uid)e('status').textContent=err.message;}
