@@ -1,0 +1,112 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
+<title>Doctor scheduling &amp; leave | Veganfarm Health Pro</title><link rel="stylesheet" href="assets/brand.css"><link rel="stylesheet" href="assets/feature19-site.css">
+<style>*{box-sizing:border-box}body{margin:0;background:#f8f4e8;color:#153d30;font:16px system-ui,sans-serif}main{max-width:1060px;margin:auto;padding:clamp(16px,4vw,36px)}.card{background:#fff;border:1px solid #d6e2d8;border-radius:16px;padding:clamp(14px,3vw,24px);margin:16px 0}h1{font-size:clamp(26px,5vw,38px)}h2{font-size:clamp(20px,3vw,24px)}form{display:grid;gap:14px}label{display:grid;gap:7px;font-weight:650}input,select,textarea,button{padding:12px;font:inherit;border-radius:9px;border:1px solid #93ae9f;min-width:0;max-width:100%;width:100%;color:#153d30}button{background:#153d30;color:white;cursor:pointer}button:disabled{opacity:.55}p{line-height:1.55}.muted{color:#536b5a}.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:18px}.entry{border-top:1px solid #dde8dc;padding:12px 0;overflow-wrap:anywhere}.entry button{margin-top:8px}:focus-visible{outline:3px solid #c5a66a;outline-offset:3px}[hidden]{display:none!important}@media print{form,button{display:none}}</style>
+</head><body><main><a href="pro.html">← Health Pro dashboard</a><h1>Doctor scheduling and leave</h1>
+<p class="muted">Manage actual assigned veterinarians at an independently verified clinic. Existing patient bookings are never silently cancelled or reassigned. Staff and doctor names remain private to authorized clinic accounts.</p>
+<p id="status" role="status" aria-live="polite">Verifying your professional clinic access…</p>
+<div id="workspace" hidden>
+<section class="card"><label>Verified clinic<select id="clinic"></select></label><p id="clinicStatus" class="muted"></p><button id="refresh" type="button">Recheck access and refresh</button></section>
+<div class="cols"><section class="card"><h2>Assign a doctor to an open slot</h2><form id="assignForm">
+<label>Current assigned veterinarian<select id="assignDoctor" required></select></label>
+<label>Upcoming clinic slot<select id="slot" required></select></label>
+<button id="assignSave" type="submit">Assign clinic doctor</button></form><p id="assignStatus" role="status"></p></section>
+<section class="card"><h2>Doctor leave</h2><form id="leaveForm">
+<label>Assigned veterinarian<select id="leaveDoctor" required></select></label>
+<label>Leave begins<input id="leaveStart" type="datetime-local" required></label>
+<label>Leave ends<input id="leaveEnd" type="datetime-local" required></label>
+<label>Private reason (optional)<textarea id="leaveNote" maxlength="300" rows="2" placeholder="Clinic-only planning note"></textarea></label>
+<button id="leaveSave" type="submit">Record leave and close unbooked slots</button></form><p id="leaveStatus" role="status"></p></section></div>
+<section class="card"><h2>Assigned doctor sessions</h2><div id="assignments" aria-live="polite"></div></section>
+<section class="card"><h2>Leave records</h2><p class="muted">Cancelling leave will not automatically reopen slots; the clinic must review availability before reopening them.</p><div id="leaveList" aria-live="polite"></div></section>
+</div><p class="muted">All operations are server-authorized, clinic-specific, and audited. Leave that overlaps booked appointments is rejected.</p>
+</main><script type="module">
+import{createClient}from'https://esm.sh/@supabase/supabase-js@2.49.4';
+const db=createClient('https://fkktmbffvwyhgcbppwtv.supabase.co','sb_publishable_26iFCMK3wBuxR1kguUBNdw_lrIx9Ed4');
+const e=id=>document.getElementById(id),node=(tag,s)=>{const n=document.createElement(tag);n.textContent=s;return n};
+let uid=null,epoch=0,clinicRoles=new Map(),admin=false,doctors=new Map();
+const format=d=>new Date(d).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',dateStyle:'medium',timeStyle:'short'});
+function reset(){++epoch;uid=null;admin=false;clinicRoles.clear();doctors.clear();e('workspace').hidden=true;for(const k of ['clinic','assignDoctor','leaveDoctor','slot','assignments','leaveList'])e(k).replaceChildren()}
+async function current(expected,token,clinic){
+ const u=await db.auth.getUser();if(token!==epoch||!uid||u.error||u.data.user?.id!==expected){reset();throw Error('Professional session ended or changed. Sign in again.')}
+ const [status,role,verified]=await Promise.all([
+  db.rpc('my_health_account_status'),db.from('vetnow_staff').select('clinic_id,professional_role').eq('user_id',uid).eq('clinic_id',clinic).maybeSingle(),
+  db.from('clinics').select('id').eq('id',clinic).eq('active',true).eq('published',true).eq('verification_status','approved').maybeSingle()
+ ]);
+ if(token!==epoch)return false;
+ if(status.error||status.data!=='active'||role.error||verified.error||!verified.data||(!admin&&!role.data)){
+  reset();throw Error('Clinic verification, account status or current staff access unavailable.');
+ }
+ return true;
+}
+function options(el,rows,getValue,getLabel){el.replaceChildren();for(const row of rows){const o=node('option',getLabel(row));o.value=getValue(row);el.append(o)}}
+async function refresh(){
+ const g=++epoch,id=e('clinic').value,who=uid;if(!id||!who)return;
+ e('assignments').replaceChildren();e('leaveList').replaceChildren();
+ e('clinicStatus').textContent='Rechecking clinic access…';
+ try{
+  if(!await current(who,g,id))return;
+  const [vets,slots,assignments,leaves]=await Promise.all([
+   db.rpc('clinical_doctor_roster',{p_clinic:id}),
+   db.from('vetnow_slots').select('id,starts_at,ends_at,is_open').eq('clinic_id',id).gt('starts_at',new Date().toISOString()).order('starts_at').limit(100),
+   db.from('clinical_slot_doctors').select('slot_id,doctor_user_id').eq('clinic_id',id).limit(100),
+   db.from('clinical_doctor_leave').select('id,doctor_user_id,starts_at,ends_at,cancelled_at').eq('clinic_id',id).order('starts_at',{ascending:false}).limit(100)
+  ]);
+  if(g!==epoch)return;
+  if([vets,slots,assignments,leaves].some(r=>r.error))throw Error('Unable to retrieve private scheduling information.');
+  if(!await current(who,g,id))return;
+  doctors=new Map(vets.data.map(d=>[d.doctor_id,d.doctor_label]));
+  options(e('assignDoctor'),vets.data,d=>d.doctor_id,d=>d.doctor_label);
+  options(e('leaveDoctor'),vets.data,d=>d.doctor_id,d=>d.doctor_label);
+  options(e('slot'),slots.data.filter(s=>s.is_open),d=>d.id,d=>format(d.starts_at)+' – '+format(d.ends_at));
+  const slotNames=new Map(slots.data.map(s=>[s.id,format(s.starts_at)]));
+  if(!assignments.data.length)e('assignments').append(node('p','No doctor-specific slot assignments yet.'));
+  for(const assignment of assignments.data){const row=node('p',(doctors.get(assignment.doctor_user_id)||'Assigned clinician')+' · '+(slotNames.get(assignment.slot_id)||'Earlier scheduled slot'));row.className='entry';e('assignments').append(row)}
+  if(!leaves.data.length)e('leaveList').append(node('p','No doctor leave recorded.'));
+  for(const leave of leaves.data){const row=node('div','');row.className='entry';row.append(node('strong',doctors.get(leave.doctor_user_id)||'Assigned clinician'),node('p',format(leave.starts_at)+' – '+format(leave.ends_at)+' · '+(leave.cancelled_at?'Cancelled':'Active')));
+   if(!leave.cancelled_at){const btn=node('button','Cancel leave');btn.type='button';btn.onclick=async()=>{btn.disabled=true;try{if(!await current(who,g,id))return;const r=await db.rpc('cancel_clinical_doctor_leave',{p_id:leave.id});if(r.error||r.data!==true)throw Error('Current clinic permission does not allow cancellation.');e('leaveStatus').textContent='Leave cancelled; closed appointment slots remain closed.';await refresh();}catch(err){e('leaveStatus').textContent=err.message;btn.disabled=false}};row.append(btn)}e('leaveList').append(row)}
+  e('clinicStatus').textContent=vets.data.length+' assigned veterinarian(s) · '+slots.data.length+' upcoming slots, '+leaves.data.filter(l=>!l.cancelled_at).length+' active leave records.';
+  e('assignSave').disabled=!vets.data.length||!slots.data.some(s=>s.is_open);
+  e('leaveSave').disabled=!vets.data.length;
+ }catch(err){if(g===epoch){e('clinicStatus').textContent=err.message;e('assignments').replaceChildren();e('leaveList').replaceChildren()}}
+}
+async function init(){
+ reset();let g=epoch;try{
+  const u=await db.auth.getUser();if(g!==epoch)return;if(u.error||!u.data.user)throw Error('Sign in through Health Pro to manage your clinic.');
+  uid=u.data.user.id;
+  const [flag,role,account]=await Promise.all([db.rpc('check_health_admin'),db.from('vetnow_staff').select('clinic_id,professional_role').eq('user_id',uid),db.rpc('my_health_account_status')]);
+  if(g!==epoch)return;if(flag.error||role.error||account.error||account.data!=='active')throw Error('Active professional account validation failed.');
+  admin=flag.data===true;clinicRoles=new Map(role.data.map(r=>[r.clinic_id,r.professional_role]));
+  if(!admin&&!clinicRoles.size)throw Error('No assigned clinic access.');
+  let q=db.from('clinics').select('id,name,city').eq('active',true).eq('published',true).eq('verification_status','approved').order('name');
+  if(!admin)q=q.in('id',[...clinicRoles.keys()]);
+  const clinics=await q;if(g!==epoch)return;if(clinics.error||!clinics.data.length)throw Error('No active verified assigned clinic.');
+  options(e('clinic'),clinics.data,d=>d.id,d=>d.name+' · '+d.city);
+  const hinted=new URLSearchParams(location.search).get('clinic');if(hinted&&clinics.data.some(x=>x.id===hinted))e('clinic').value=hinted;
+  e('workspace').hidden=false;e('status').textContent='Authenticated clinic scheduling ready.';await refresh();
+ }catch(err){if(g===epoch)e('status').textContent=err.message}
+}
+e('assignForm').onsubmit=async ev=>{
+ ev.preventDefault();const btn=e('assignSave'),g=epoch,who=uid,id=e('clinic').value;btn.disabled=true;
+ try{if(!await current(who,g,id))return;
+  const r=await db.rpc('assign_clinical_slot_doctor',{p_clinic:id,p_slot:e('slot').value,p_doctor:e('assignDoctor').value});
+  if(r.error||r.data!==true)throw Error('Doctor assignment rejected: slot may be booked, closed or overlap leave.');
+  e('assignStatus').textContent='Doctor assigned to this verified clinic slot.';await refresh();
+ }catch(err){e('assignStatus').textContent=err.message}finally{btn.disabled=false}
+};
+e('leaveForm').onsubmit=async ev=>{
+ ev.preventDefault();const btn=e('leaveSave'),g=epoch,who=uid,id=e('clinic').value;btn.disabled=true;
+ try{const start=new Date(e('leaveStart').value),end=new Date(e('leaveEnd').value);
+  if(!Number.isFinite(start.getTime())||!Number.isFinite(end.getTime())||start<=new Date()||end<=start)throw Error('Select a future leave interval.');
+  if(!await current(who,g,id))return;
+  const r=await db.rpc('record_clinical_doctor_leave',{p_clinic:id,p_doctor:e('leaveDoctor').value,p_start:start.toISOString(),p_end:end.toISOString(),p_note:e('leaveNote').value.trim()||null});
+  if(r.error||!r.data)throw Error('Leave rejected: another booking, overlapping leave or insufficient clinic permission.');
+  e('leaveForm').reset();e('leaveStatus').textContent='Doctor leave recorded; unbooked overlapping slots closed.';await refresh();
+ }catch(err){e('leaveStatus').textContent=err.message}finally{btn.disabled=false}
+};
+e('clinic').onchange=refresh;e('refresh').onclick=refresh;
+db.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT'){reset();e('status').textContent='Signed out.'}});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)void init()});
+window.addEventListener('pageshow',ev=>{if(ev.persisted)void init()});
+window.addEventListener('pagehide',reset);
+init();
+</script></body></html>
