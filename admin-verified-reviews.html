@@ -41,7 +41,32 @@ async function load(){
    bar.append(button);
   }card.append(bar);e('pending').append(card);
  }
- for(const r of reports.data){const card=el('div','');card.className='entry';card.append(el('strong','Reported review '+r.review_id),el('p',r.reason),el('p',new Date(r.reported_at).toLocaleString('en-IN')));e('reports').append(card);}
+ const reportIds=[...new Set(reports.data.map(r=>r.review_id))];
+ const reportsReviews=reportIds.length?await db.from('verified_consultation_reviews').select('id,review_status').in('id',reportIds):{data:[],error:null};
+ if(!await check(g,id))return;
+ if(reportsReviews.error)throw Error('Unable to verify the reported review statuses.');
+ const states=new Map(reportsReviews.data.map(r=>[r.id,r.review_status]));
+ for(const r of reports.data){
+  const card=el('article','');card.className='entry';
+  card.append(el('strong','Reported review '+r.review_id),el('p',r.reason),el('p','Review status: '+(states.get(r.review_id)||'Unavailable')),el('p',new Date(r.reported_at).toLocaleString('en-IN')));
+  if(states.get(r.review_id)==='published'){
+   const note=el('textarea','');note.minLength=15;note.maxLength=2000;note.placeholder='Private grounds for removing this published review';
+   note.setAttribute('aria-label','Moderation reason for reported review');
+   const flag=el('button','Flag reported review and remove public visibility');flag.type='button';
+   flag.onclick=async()=>{
+    if(note.value.trim().length<15){say('Provide a substantive privacy or accuracy reason.');return;}
+    if(!confirm('Flag this published review and remove public visibility?'))return;
+    flag.disabled=true;
+    try{if(!await check(g,id))return;
+     const decision=await db.rpc('moderate_verified_consultation_review',{p_review:r.review_id,p_decision:'flagged',p_reason:note.value.trim()});
+     if(!await check(g,id))return;
+     if(decision.error||decision.data!==true)throw Error('Report decision rejected; the review may already have changed.');
+     await load();say('Reported review was flagged and removed from public display.');
+    }catch(err){if(g===generation){say(err.message);flag.disabled=false;}}
+   };card.append(note,flag);
+  }
+  e('reports').append(card);
+ }
  if(!reports.data.length)e('reports').append(el('p','No review reports.'));
  say('Private review moderation queue loaded.');
  }catch(err){if(g===generation){e('pending').replaceChildren();say(err.message);}}

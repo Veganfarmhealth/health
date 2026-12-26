@@ -158,6 +158,15 @@ function completedFixture(id){
     await pending.getByRole('button',{name:'Publish verified review'}).click();
     await adminView.page.getByText('Independent moderation decision recorded.',{exact:false}).waitFor({timeout:30000});
     pass('administrator browser approves private completed-consultation feedback',await pending.count()===0);
+    const reported=adminView.page.locator('#reports article').filter({hasText:reviewId});
+    await reported.waitFor({state:'visible',timeout:30000});
+    await reported.locator('textarea').fill('Independent browser moderation confirms report requires privacy review');
+    adminView.page.once('dialog',d=>d.accept());
+    await reported.getByRole('button',{name:'Flag reported review and remove public visibility'}).click();
+    await adminView.page.getByText('Reported review was flagged and removed from public display.',{exact:false}).waitFor({timeout:30000});
+    const hiddenAgain=await api('/rest/v1/public_consultation_reviews?select=review_id&review_id=eq.'+reviewId,'GET',undefined,anon);
+    pass('administrator browser can unpublish reported review through moderation RPC',hiddenAgain.ok&&hiddenAgain.data.length===0);
+
    }finally{await adminView.ctx.close();}
   }finally{await ownerView.ctx.close();}
   const vetView=await browse(browser,vet,'professional-reviews.html',390);
