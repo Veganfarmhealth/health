@@ -23,6 +23,8 @@ on:
       - 'tests/local-qa/privacy-requests.cjs'
       - 'privacy-requests.html'
       - 'admin-privacy-requests.html'
+      - 'admin.html'
+      - 'tests/local-qa/b07-service-browser.cjs'
       - 'supabase/migrations/20261227024500_storage_enforcement_existing_jwt.sql'
       - 'tests/local-qa/account-storage-enforcement.cjs'
       - 'supabase/migrations/20261227015500_professional_identity_human_review.sql'
@@ -88,6 +90,19 @@ jobs:
           node tests/local-qa/support-centre.cjs
           node --check tests/local-qa/privacy-requests.cjs
           node tests/local-qa/privacy-requests.cjs
+      - name: Authenticated support and privacy browser regressions
+        run: |
+          set -euo pipefail
+          set +x
+          eval "$(supabase status -o env)"
+          echo "::add-mask::$ANON_KEY"
+          echo "::add-mask::$SERVICE_ROLE_KEY"
+          export QA_ANON_KEY="$ANON_KEY" QA_SERVICE_KEY="$SERVICE_ROLE_KEY"
+          npm install --no-save --package-lock=false playwright@1.51.1
+          npx playwright install --with-deps chromium
+          python3 -m http.server 4173 --bind 127.0.0.1 >/tmp/b07-services-web.log 2>&1 &
+          node --check tests/local-qa/b07-service-browser.cjs
+          node tests/local-qa/b07-service-browser.cjs
       - name: Stop disposable services
         if: always()
         run: supabase stop --no-backup >/tmp/b05-stop.log 2>&1
