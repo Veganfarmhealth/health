@@ -144,6 +144,8 @@ async function sessionPage(browser,person,width=390,route='account.html'){
   owner.session=fresh.data;
   const returning=await sessionPage(browser,owner,390,'account.html#profile');
   try{
+   await returning.page.waitForFunction(()=>document.querySelector('#profile [name=full_name]')?.value==='Synthetic QA Owner' &&
+     document.querySelector('#profile [name=city]')?.value==='Mumbai',{timeout:25000});
    pass('profile persists after signing out and signing back in',
      await returning.page.locator('#profile [name=full_name]').inputValue()==='Synthetic QA Owner' &&
      await returning.page.locator('#profile [name=city]').inputValue()==='Mumbai');
