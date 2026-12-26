@@ -11,6 +11,7 @@ await ctx.route('**/*',async route=>{const url=new URL(route.request().url());if
 const page=await ctx.newPage();if(who){await page.goto(site+'/emergency.html',{waitUntil:'domcontentloaded'});await page.evaluate(async({base,anon,session})=>{const{createClient}=await import('https://esm.sh/@supabase/supabase-js@2.49.4');const client=createClient(base,anon);const r=await client.auth.setSession({access_token:session.access_token,refresh_token:session.refresh_token});if(r.error||!r.data.session)throw Error('Local authenticated session unavailable')},{base,anon,session:who.session})}
 await page.goto(site+'/'+path,{waitUntil:'domcontentloaded'});return{ctx,page}}
 (async()=>{const [admin,customer,outsider]=await Promise.all(['admin','customer','outsider'].map(user));assert.ok((await api('/rest/v1/admin_users','POST',{user_id:admin.id},service)).ok);
+const adminAuth=await api('/rest/v1/rpc/check_health_admin','POST',{},admin.token);pass('synthetic administrator session passes genuine platform RPC',adminAuth.ok&&adminAuth.data===true);
 const browser=await chromium.launch();try{
  const owner=await browse(browser,customer,'support.html');
  try{const p=owner.page;await p.locator('#workspace').waitFor({state:'visible',timeout:25000});
@@ -35,8 +36,8 @@ const browser=await chromium.launch();try{
   pass('privacy request persisted via authenticated customer form',await p.locator('#history article').count()===1);
   p.once('dialog',d=>d.accept());await p.getByRole('button',{name:'Cancel this request'}).click();await p.getByText('Privacy request cancelled.',{exact:false}).waitFor({timeout:25000});pass('owner cancels pending request via authenticated browser',true);
  }finally{await privacy.ctx.close()}
- const adminSupport=await browse(browser,admin,'admin-support.html');
- try{const p=adminSupport.page;try{await p.locator('#workspace').waitFor({state:'visible',timeout:25000})}catch(err){throw Error('Support administrator initialization: '+(await p.locator('#status').innerText())+' '+err.message)};await p.locator('#results article').first().waitFor({state:'visible',timeout:25000});
+ const adminSupport=await browse(browser,admin,'admin-support.html');const adminErrors=[];adminSupport.page.on('pageerror',e=>adminErrors.push(String(e)));
+ try{const p=adminSupport.page;try{await p.locator('#workspace').waitFor({state:'visible',timeout:25000})}catch(err){throw Error('Support administrator initialization: '+(await p.locator('#status').innerText())+' | errors='+adminErrors.join(' | ')+' | url='+p.url()+' '+err.message)};await p.locator('#results article').first().waitFor({state:'visible',timeout:25000});
   pass('administrator can access support ticket queue',await p.locator('#results article').count()>=1);
   await p.locator('#results article button').first().click();await p.locator('#case').waitFor({state:'visible',timeout:25000});
   await p.locator('#nextState').selectOption('pending');await p.locator('#note').fill('Synthetic independent private support decision for authenticated browser regression.');await p.locator('#decision button').click();
