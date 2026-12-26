@@ -57,10 +57,18 @@ async function sessionPage(browser,person,animal){
     await page.locator('#photoStage').selectOption(stage);
     await page.locator('#photoNote').fill('Synthetic '+stage+' visual observation only');
     await page.locator('#photoFile').setInputFiles({name:'synthetic-'+stage+'.png',mimeType:'image/png',buffer:png});
+    const expectedBefore=stage==='after'?2:1;
+    await page.locator('#photoStatus').evaluate(el=>{el.textContent='';});
     await page.locator('#photoSubmit').click();
     await page.locator('#photoStatus').getByText('Your private recovery photograph was saved with an audit record.').waitFor({timeout:30000});
+    await page.waitForFunction(async ({base,anon,token,animal,expectedBefore})=>{
+      const response=await fetch(base+'/rest/v1/animal_recovery_photos?select=id,stage&animal_id=eq.'+animal,
+        {headers:{apikey:anon,Authorization:'Bearer '+token}});
+      if(!response.ok)return false;
+      const rows=await response.json();return rows.length>=expectedBefore;
+    },{base,anon,token:owner.token,animal,expectedBefore},{timeout:30000});
     const rows=await api('/rest/v1/animal_recovery_photos?select=id,stage&animal_id=eq.'+animal,'GET',undefined,owner.token);
-    pass('mobile owner uploads '+stage+' photo to real private Storage',rows.ok&&rows.data.some(x=>x.stage===stage));
+    pass('mobile owner uploads '+stage+' photo to real private Storage',rows.ok&&rows.data.length>=expectedBefore&&rows.data.some(x=>x.stage===stage));
    }
    pass('exactly two genuine private Storage upload requests',postCount===2);
    const rows=await api('/rest/v1/animal_recovery_photos?select=id,stage,storage_path&animal_id=eq.'+animal,'GET',undefined,owner.token);
