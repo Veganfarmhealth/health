@@ -31,11 +31,13 @@
 <label>Notes (optional)<textarea name="notes" maxlength="1000"></textarea></label>
 <button type="submit" id="animalSave">Add animal</button></form>
 <p id="animalStatus" role="status" aria-live="polite"></p>
-<div id="animals" aria-live="polite">Loading your saved animals…</div></section></main><script src="assets/appointment-card.js"></script><script type="module">import{createClient}from'https://esm.sh/@supabase/supabase-js@2.49.4';const db=createClient('https://fkktmbffvwyhgcbppwtv.supabase.co','sb_publishable_26iFCMK3wBuxR1kguUBNdw_lrIx9Ed4');const e=id=>document.getElementById(id),msg=t=>e('status').textContent=t;let user,accountName='',appointmentEpoch=0;const sectionParam=new URLSearchParams(location.search).get('section');
+<div id="animals" aria-live="polite">Loading your saved animals…</div></section></main><script src="assets/appointment-card.js"></script><script type="module">import{createClient}from'https://esm.sh/@supabase/supabase-js@2.49.4';const db=createClient('https://fkktmbffvwyhgcbppwtv.supabase.co','sb_publishable_26iFCMK3wBuxR1kguUBNdw_lrIx9Ed4');const e=id=>document.getElementById(id),msg=t=>e('status').textContent=t;let user,accountName='',appointmentEpoch=0,ownerAnimalNames=new Map();const appointmentAnimalHint=new URLSearchParams(location.search).get('animal');
+const sectionParam=new URLSearchParams(location.search).get('section');
 const allowedSections=new Set(['appointments','profile','profileSection','animals','medicalRecords','settings']);
 const section=allowedSections.has(sectionParam)?sectionParam:(allowedSections.has(location.hash.slice(1))?location.hash.slice(1):null);
 const next=new URLSearchParams(location.search).get('next');const safeNext=next&&/^(?:index\.html|doctor\.html|appointment\.html|health-guide\.html|booking\.html|pricing\.html|animal-health-id\.html|appointment-qr\.html|queue-status\.html|reviews\.html|caregiver-medical\.html|medical-timeline\.html|healthcare-network\.html)(?:[?#][^\r\n]*)?$/.test(next)?next:null;const callback=new URL('account.html',location.href);if(safeNext)callback.searchParams.set('next',safeNext);
-else if(section)callback.searchParams.set('section',section); e('emailLogin').onsubmit=async ev=>{ev.preventDefault();const button=ev.target.querySelector('button');button.disabled=true;try{const{error}=await db.auth.signInWithOtp({email:ev.target.elements.email.value.trim(),options:{emailRedirectTo:callback.href}});msg(error?error.message:'Check your inbox for your secure sign-in link.');}catch(err){msg('Unable to send login link. Please try again.');}finally{button.disabled=false;}}; e('google').onclick=async()=>{const{error}=await db.auth.signInWithOAuth({provider:'google',options:{redirectTo:callback.href}});if(error)msg('Google sign-in is not available yet. Please use email sign-in.');};e('logout').onclick=async()=>{const{error}=await db.auth.signOut();if(error){msg(error.message);return;}location.replace('account.html');};db.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT'){e('account').hidden=true;e('login').hidden=false;location.replace('account.html');}});async function animals(){
+else if(section)callback.searchParams.set('section',section);
+if(appointmentAnimalHint&&/^[0-9a-f-]{36}$/i.test(appointmentAnimalHint))callback.searchParams.set('animal',appointmentAnimalHint); e('emailLogin').onsubmit=async ev=>{ev.preventDefault();const button=ev.target.querySelector('button');button.disabled=true;try{const{error}=await db.auth.signInWithOtp({email:ev.target.elements.email.value.trim(),options:{emailRedirectTo:callback.href}});msg(error?error.message:'Check your inbox for your secure sign-in link.');}catch(err){msg('Unable to send login link. Please try again.');}finally{button.disabled=false;}}; e('google').onclick=async()=>{const{error}=await db.auth.signInWithOAuth({provider:'google',options:{redirectTo:callback.href}});if(error)msg('Google sign-in is not available yet. Please use email sign-in.');};e('logout').onclick=async()=>{const{error}=await db.auth.signOut();if(error){msg(error.message);return;}location.replace('account.html');};db.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT'){e('account').hidden=true;e('login').hidden=false;location.replace('account.html');}});async function animals(){
  const target=e('animals'),who=user?.id;
  target.replaceChildren();target.textContent='Loading your saved animals…';
  if(!who)return;
@@ -48,6 +50,7 @@ else if(section)callback.searchParams.set('section',section); e('emailLogin').on
   if(user?.id!==who)return;if(error)throw Error('Unable to load your private animal records.');
   target.replaceChildren();
   if(!data.length){target.textContent='No animals saved yet. Register your animal using the form above.';return;}
+  ownerAnimalNames=new Map(data.map(x=>[x.id,x.name]));
   const addLink=(box,label,href)=>{const a=document.createElement('a');a.textContent=label;a.href=href;a.className='animal-action';box.append(a)};
   for(const a of data){
    const row=document.createElement('article');row.className='appointment-row';
@@ -62,7 +65,7 @@ else if(section)callback.searchParams.set('section',section); e('emailLogin').on
    addLink(links,'Vaccinations, medical timeline and recovery','medical-timeline.html?animal='+encodeURIComponent(a.id));
    addLink(links,'Caregiver permissions','animal-caregiver.html?animal='+encodeURIComponent(a.id));
    addLink(links,'Medical documents','account.html#medicalRecords');
-   addLink(links,'My appointment history','account.html#appointments');
+   addLink(links,'Appointments linked to this animal','account.html?animal='+encodeURIComponent(a.id)+'#appointments');
    row.append(links);target.append(row);
   }
  }catch(err){if(user?.id===who)target.textContent=err.message||'Unable to load saved animals.';}
@@ -74,13 +77,22 @@ async function appointments(){
  const identity=await db.auth.getUser();
  if(v!==appointmentEpoch||who!==user?.id)return;
  if(identity.error||identity.data.user?.id!==who){target.textContent='Sign in again to view appointments.';return;}
- const{data,error}=await db.from('appointment_requests')
- .select('id,animal_name,reason,requested_at,slot_id,clinic_id,status,status_note,rescue_case,rescue_species,reschedule_target_slot_id,reschedule_requested_at')
- .eq('user_id',who).order('requested_at',{ascending:false}).limit(150);
+ let appointmentQuery=db.from('appointment_requests')
+ .select('id,animal_id,animal_name,reason,requested_at,slot_id,clinic_id,status,status_note,rescue_case,rescue_species,reschedule_target_slot_id,reschedule_requested_at')
+ .eq('user_id',who);
+ const filteredAnimal=appointmentAnimalHint&&ownerAnimalNames.has(appointmentAnimalHint)?appointmentAnimalHint:null;
+ if(filteredAnimal)appointmentQuery=appointmentQuery.eq('animal_id',filteredAnimal);
+ const{data,error}=await appointmentQuery.order('requested_at',{ascending:false}).limit(150);
  if(v!==appointmentEpoch||who!==user?.id)return;
  target.replaceChildren();
  if(error){target.textContent='Unable to load your appointments. Retry after checking your connection.';return;}
- if(!data?.length){target.textContent='No appointment requests yet. Find a verified clinic to request a free booking.';return;}
+ if(filteredAnimal){
+  const filter=text=>{const p=document.createElement('p');p.textContent=text;return p};
+  const h=filter('Appointments explicitly linked to '+ownerAnimalNames.get(filteredAnimal)+'. Historical name-only bookings are not automatically linked.');
+  target.append(h);
+  const all=document.createElement('a');all.href='account.html#appointments';all.textContent='View all my appointments';target.append(all);
+ }
+ if(!data?.length){target.append(document.createTextNode(filteredAnimal?' No appointments explicitly linked to this animal yet.':'No appointment requests yet. Find a verified clinic to request a free booking.'));return;}
  const ids=[...new Set(data.map(x=>x.clinic_id))];
  const{data:listed}=await db.from('public_clinics').select('id,name,doctor_details,address,city,state,pin_code,phone,consultation_fee_paise').in('id',ids);
  const clinics=new Map((listed||[]).map(c=>[c.id,c]));
@@ -100,7 +112,7 @@ async function appointments(){
  const pHeading=document.createElement('h3');pHeading.textContent='History';
  target.append(uHeading,upcoming,pHeading,past);
  let u=0,p=0;
- const makeButton=(label,handler)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=handler;return b;};
+ const makeButton=(label,handler)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=async()=>{if(b.disabled)return;b.disabled=true;try{await handler()}finally{if(b.isConnected)b.disabled=false}};return b;};
  for(const a of data){
   const clinic=clinics.get(a.clinic_id)||{name:'Clinic details unavailable'};
   const container=document.createElement('article');container.className='appointment-row';
@@ -117,7 +129,8 @@ async function appointments(){
   if(a.reschedule_target_slot_id){const msgRow=document.createElement('p');msgRow.textContent='Reschedule requested on '+VFAppointment.ist(a.reschedule_requested_at)+'. Existing appointment time remains reserved until clinic approval.';container.append(msgRow);}
   const actions=document.createElement('div');actions.className='appointment-actions';
   const card={appointment:a,clinic,customerName:accountName||user.email||'Customer',feeLabel:Number.isInteger(clinic.consultation_fee_paise)?'Clinic-listed ₹'+(clinic.consultation_fee_paise/100).toLocaleString('en-IN')+' (not a guaranteed final bill)':'Verify current consultation estimate with clinic'};
-  if(a.status==='confirmed'&&!checkedIn){
+  const nearDate=new Date(a.requested_at).getTime();
+ if(a.status==='confirmed'&&!checkedIn&&nearDate>=Date.now()-24*3600000&&nearDate<=Date.now()+6*3600000){
    const qr=document.createElement('a');qr.href='appointment-qr.html?appointment='+encodeURIComponent(a.id);qr.textContent='Show secure arrival QR';actions.append(qr);
  }
  if(checkedIn){const link=document.createElement('a');link.href='queue-status.html';link.textContent='Check queue status';actions.append(link)}
