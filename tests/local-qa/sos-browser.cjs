@@ -11,7 +11,7 @@ async function api(path,method,body){
 }
 (async()=>{
  const now=new Date().toISOString();
- const clinic=(name,services,species,approved,published)=>({name,doctor_details:'Synthetic emergency listing',address:'QA Avenue',city:'Mumbai',state:'Maharashtra',pin_code:'400001',phone:'9876543210',latitude:19.07,longitude:72.88,consultation_fee_paise:0,services,species,doctor_name:'QA Doctor',registration_number:'QA-ONLY',registration_authority:'QA',identity_checked_at:now,registration_checked_at:now,qualifications_checked_at:now,clinic_checked_at:now,verification_status:approved?'approved':'pending',active:true,published});
+ const clinic=(name,services,species,approved,published)=>({name,doctor_details:'Synthetic emergency listing',address:'QA Avenue',city:'Mumbai',state:'Maharashtra',pin_code:'400001',phone:'02223456789',latitude:19.07,longitude:72.88,consultation_fee_paise:0,services,species,doctor_name:'QA Doctor',registration_number:'QA-ONLY',registration_authority:'QA',identity_checked_at:now,registration_checked_at:now,qualifications_checked_at:now,clinic_checked_at:now,verification_status:approved?'approved':'pending',active:true,published});
  const seeded=await api('/rest/v1/clinics?select=*','POST',[
  clinic('QA Emergency Dog Hospital',['emergency','consultation'],['Dog'],true,true),
  clinic('QA Non Emergency Clinic',['consultation'],['Dog'],true,true),
@@ -59,7 +59,7 @@ async function api(path,method,body){
    const results=await page.locator('#results').innerText();
    pass('only approved matching emergency species appears '+viewport.width,results.includes('QA Emergency Dog Hospital')&&!results.includes('QA Non Emergency Clinic')&&!results.includes('QA Cat Emergency Clinic')&&!results.includes('QA Unpublished Emergency'));
    pass('no response time or dispatch promised '+viewport.width,results.includes('Availability NOT confirmed')&&!results.includes('minutes away'));
-   pass('real clickable call link appears '+viewport.width,(await page.locator('#results a[href^="tel:"]').count())===1);
+   pass('Indian landline has international callable format '+viewport.width,(await page.locator('#results a[href="tel:+912223456789"]').count())===1);
    pass('grounded directions link appears '+viewport.width,(await page.locator('#results a[href^="https://www.google.com/maps/search/"]').count())===1);
    await page.locator('#whatsapp').click();
    pass('WhatsApp manual action requires click '+viewport.width,(await page.evaluate(()=>window.__manualShare?.[0]||'')).startsWith('https://wa.me/?text='));
@@ -94,6 +94,9 @@ async function api(path,method,body){
    console.log('SOS AXE '+viewport.width+' '+JSON.stringify(axe.violations.map(x=>({id:x.id,impact:x.impact,targets:x.nodes.slice(0,5).map(n=>n.target.join(' '))}))));
    pass('public SOS has no severe axe issues '+viewport.width,blocking.length===0);
    pass('public SOS has no horizontal overflow '+viewport.width,await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+   await page.evaluate(()=>window.dispatchEvent(new Event('pagehide')));
+   pass('page exit clears stale emergency contacts '+viewport.width,(await page.locator('#results article,#transportResults article').count())===0);
+   pass('page exit resets search control '+viewport.width,await page.locator('#search').isEnabled());
    await context.close();
   }
  }finally{await browser.close()}

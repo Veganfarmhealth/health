@@ -47,9 +47,9 @@ button#whatsapp,button#whatsapp:hover,button#whatsapp:focus-visible{background:#
 <script type="module">
 let db=null;
 async function getPublicDirectory(){if(db)return db;const {createClient}=await import('https://esm.sh/@supabase/supabase-js@2.49.4');db=createClient('https://fkktmbffvwyhgcbppwtv.supabase.co','sb_publishable_26iFCMK3wBuxR1kguUBNdw_lrIx9Ed4',{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});return db;}
-const e=id=>document.getElementById(id);let privateCoords=null,controller=0;
+const e=id=>document.getElementById(id);let privateCoords=null,controller=0,locationRequest=0;
 const clean=v=>v.trim().replace(/[^\p{L}\p{N} .-]/gu,'').slice(0,80);
-const phone=v=>{const digits=String(v||'').replace(/\D/g,'');return digits.length===10&&/^[6-9]/.test(digits)?'+91'+digits:digits.length===12&&digits.startsWith('91')?('+'+digits):null};
+const phone=v=>{const digits=String(v||'').replace(/\D/g,'');return digits.length===10&&/^[1-9]/.test(digits)?'+91'+digits:digits.length===12&&/^91[1-9]/.test(digits)?('+'+digits):digits.length===11&&/^0[1-9]/.test(digits)?'+91'+digits.slice(1):null};
 const distance=(lat1,lon1,lat2,lon2)=>{const rad=Math.PI/180,dx=(lat2-lat1)*rad,dy=(lon2-lon1)*rad;
  const z=Math.sin(dx/2)**2+Math.cos(lat1*rad)*Math.cos(lat2*rad)*Math.sin(dy/2)**2;return 6371*2*Math.asin(Math.min(1,Math.sqrt(z)))};
 const distanceIfKnown=c=>c.latitude==null||c.longitude==null?Infinity:distance(privateCoords.lat,privateCoords.lon,Number(c.latitude),Number(c.longitude));
@@ -85,10 +85,12 @@ function node(tag,value){const x=document.createElement(tag);x.textContent=value
 e('locate').onclick=()=>{
  if(!navigator.geolocation){e('locationStatus').textContent='Location unavailable. Enter a city or PIN instead.';return;}
  e('locationStatus').textContent='Requesting permission once. No precise GPS location is stored by this page.';
+ const request=++locationRequest;
  navigator.geolocation.getCurrentPosition(position=>{
+  if(request!==locationRequest)return;
   privateCoords={lat:position.coords.latitude,lon:position.coords.longitude};
   e('locationStatus').textContent='Approximate search enabled for this page only. You can still enter a city or PIN.';
- },()=>{privateCoords=null;e('locationStatus').textContent='Location permission unavailable or denied. Use city or PIN instead.';},
+ },()=>{if(request!==locationRequest)return;privateCoords=null;e('locationStatus').textContent='Location permission unavailable or denied. Use city or PIN instead.';},
  {enableHighAccuracy:false,timeout:7500,maximumAge:0});
 };
 e('sosForm').onsubmit=async ev=>{
@@ -138,5 +140,5 @@ e('whatsapp').onclick=()=>{
  const msg='Urgent veterinary help requested for '+species+' ('+care+') in '+city+'. Please confirm if your clinic can provide emergency care. This is a manual inquiry, not a dispatch.';
  window.open('https://wa.me/?text='+encodeURIComponent(msg),'_blank','noopener,noreferrer');
 };
-window.addEventListener('pagehide',()=>{privateCoords=null;});
+window.addEventListener('pagehide',()=>{privateCoords=null;++controller;++locationRequest;e('results').replaceChildren();e('transportResults').replaceChildren();e('search').disabled=false;e('status').textContent='Search again for current directory contacts.';e('transportStatus').textContent='Search again for transport contacts.';e('locationStatus').textContent='Location cleared. Enter a city or PIN, or request location again.';});
 </script></body></html>
