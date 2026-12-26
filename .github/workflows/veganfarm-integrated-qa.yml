@@ -78,6 +78,7 @@ jobs:
           node tests/local-qa/portal-browser.cjs
           node tests/local-qa/cross-feature-journey.cjs
           node tests/local-qa/full-customer-reception.cjs
+          node tests/local-qa/clinical-a-customer-account-browser.cjs
           node tests/feature19-authenticated.cjs
           node tests/local-qa/feature19-axe-auth.cjs
           node tests/feature19-booking-authenticated.cjs
