@@ -8,7 +8,7 @@ import{createClient}from'https://esm.sh/@supabase/supabase-js@2.49.4';
 const db=createClient('https://fkktmbffvwyhgcbppwtv.supabase.co','sb_publishable_26iFCMK3wBuxR1kguUBNdw_lrIx9Ed4'),e=id=>document.getElementById(id),say=x=>e('status').textContent=x;
 let uid=null,epoch=0;
 function clear(){epoch++;uid=null;e('workspace').hidden=true;e('requests').replaceChildren();}
-async function check(g,owner){const u=await db.auth.getUser();if(g!==epoch)return false;if(u.error||u.data.user?.id!==owner){clear();throw Error('Admin session ended.');}const a=await db.rpc('check_health_admin');if(g!==epoch)return false;if(a.error||a.data!==true){clear();throw Error('Platform administrator access required.');}return true;}
+async function check(g,owner){const u=await db.auth.getUser();if(g!==epoch)return false;if(u.error||u.data.user?.id!==owner){clear();say('Admin session ended.');throw Error('Admin session ended.');}const a=await db.rpc('check_health_admin');if(g!==epoch)return false;if(a.error||a.data!==true){clear();say('Platform administrator access required.');throw Error('Platform administrator access required.');}return true;}
 function node(tag,value){const x=document.createElement(tag);x.textContent=value;return x;}
 async function load(){const g=++epoch,owner=uid;e('requests').replaceChildren();try{
  if(!owner||!await check(g,owner))return;
