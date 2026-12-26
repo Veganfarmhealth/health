@@ -87,7 +87,14 @@ async function open(browser,person){
     await own.page.locator('#refresh').click();
     await own.page.locator('#ownerGrants').getByRole('button',{name:'Revoke caregiver permission'}).waitFor({timeout:30000});
     await own.page.locator('#ownerGrants').getByRole('button',{name:'Revoke caregiver permission'}).click();
-    await own.page.getByText('Caregiver permission revoked.').waitFor({timeout:30000});
+    await own.page.locator('#inviteStatus').filter({hasText:/\\S/}).waitFor({timeout:30000});
+    const revokeStatus=await own.page.locator('#inviteStatus').innerText();
+    assert.equal(revokeStatus,'Caregiver permission revoked.',
+      'Owner revocation must complete in the active mobile page; actual status: '+revokeStatus);
+    const revokedOwnerRow=await req('/rest/v1/animal_caregiver_grants?select=revoked_at&animal_id=eq.'+aid,
+      'GET',undefined,owner.token);
+    pass('mobile owner revokes actual caregiver grant via authorized RPC',
+      revokedOwnerRow.ok&&revokedOwnerRow.data.length===1&&!!revokedOwnerRow.data[0].revoked_at);
     await car.page.locator('#refresh').click();
     await car.page.locator('#caregiverArea').waitFor({state:'hidden',timeout:30000});
     pass('owner revocation immediately removes caregiver form from an active mobile session',

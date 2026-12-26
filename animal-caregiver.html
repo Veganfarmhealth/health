@@ -46,6 +46,10 @@ async function verify(who,v){
 function showOptions(select,data,fn){select.replaceChildren();for(const item of data){const option=element('option',fn(item));option.value=item.id;select.append(option)}}
 async function refresh(){
  const who=uid,v=++version;if(!who)return;
+ // Remove old capability buttons before async revalidation: an obsolete
+ // "revoke" action must never be clickable with a stale permission snapshot.
+ e('ownerGrants').replaceChildren();e('caregiverGrants').replaceChildren();
+ e('status').textContent='Rechecking current caregiver permissions…';
  try{
   if(!await verify(who,v))return;
   const [mine,inbox]=await Promise.all([
