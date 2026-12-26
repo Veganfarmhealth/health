@@ -5,7 +5,9 @@ import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.49.4';
 import {verifyMedicalFile} from './medical-file-validation.mjs';
 const db=createClient('https://fkktmbffvwyhgcbppwtv.supabase.co','sb_publishable_26iFCMK3wBuxR1kguUBNdw_lrIx9Ed4');
 const bucket='vfh-medical-private', e=id=>document.getElementById(id);
-let uid=null,ownerAnimals=new Map();
+let uid=null,ownerAnimals=new Map(),sessionEpoch=0,documentRequest=0;
+function current(epoch,owner,request){return epoch===sessionEpoch&&uid===owner&&(request===undefined||request===documentRequest)}
+function clearPrivate(){++sessionEpoch;++documentRequest;uid=null;ownerAnimals.clear();e('medicalRecords').hidden=true;e('medicalList').replaceChildren();e('medicalAnimal').replaceChildren();e('medicalUpload').reset();e('medicalStatus').textContent='Sign in to manage private documents.';}
 function say(text){e('medicalStatus').textContent=text}
 async function authCheck(){
  const {data,error}=await db.auth.getUser();
@@ -14,9 +16,14 @@ async function authCheck(){
 }
 function docElement(tag,text){const node=document.createElement(tag);node.textContent=text;return node;}
 async function loadAnimals(){
+ const epoch=sessionEpoch,owner=uid;
  await authCheck();
+ if(!current(epoch,owner))return;
  const {data,error}=await db.from('customer_animals')
   .select('id,name,species').eq('user_id',uid).order('created_at',{ascending:false}).limit(100);
+ if(!current(epoch,owner))return;
+ await authCheck();
+ if(!current(epoch,owner))return;
  if(error)throw Error('Unable to load animals for private records.');
  ownerAnimals=new Map((data||[]).map(a=>[a.id,a]));
  const previous=e('medicalAnimal').value;
@@ -29,6 +36,7 @@ async function loadAnimals(){
  await listDocuments();
 }
 async function listDocuments(){
+ const epoch=sessionEpoch,owner=uid,request=++documentRequest;
  const animal=e('medicalAnimal').value;
  e('medicalList').replaceChildren();if(!ownerAnimals.has(animal))return;
  try{
@@ -36,6 +44,9 @@ async function listDocuments(){
   const {data,error}=await db.from('animal_medical_documents')
    .select('id,storage_path,display_name,document_kind,content_type,created_at,file_size_bytes,screening_status')
    .eq('user_id',uid).eq('animal_id',animal).order('created_at',{ascending:false}).limit(100);
+  if(!current(epoch,owner,request))return;
+  await authCheck();
+  if(!current(epoch,owner,request))return;
   if(error)throw Error('Private documents unavailable.');
   if(!data?.length)e('medicalList').append(docElement('p','No private documents for this animal.'));
   for(const file of data||[]){
@@ -137,9 +148,13 @@ async function listDocuments(){
    shareWrap.append(shareButton,shareStatus,currentGrants);
    card.append(download,remove,shareWrap);e('medicalList').append(card);
    await loadGrants();
+   if(!current(epoch,owner,request))return;
   }
   say('Private records loaded. Only your signed-in account can access these documents.');
- }catch(err){say(err.message);}
+ }catch(err){if(current(epoch,owner,request)){
+   e('medicalList').replaceChildren();
+   say(err.message);
+  }}
 }
 e('medicalAnimal').onchange=listDocuments;
 e('medicalRefresh').onclick=()=>loadAnimals().catch(err=>say(err.message));
@@ -173,16 +188,18 @@ e('medicalUpload').onsubmit=async event=>{
  }catch(err){say(err.message);}finally{submit.disabled=!ownerAnimals.size;}
 };
 async function init(){
+ const epoch=sessionEpoch;
  try{
   const {data,error}=await db.auth.getUser();
-  if(error||!data?.user)return;
+  if(epoch!==sessionEpoch||error||!data?.user)return;
   uid=data.user.id;e('medicalRecords').hidden=false;await loadAnimals();
- }catch(err){say(err.message);}
+ }catch(err){if(epoch===sessionEpoch)say(err.message);}
 }
-db.auth.onAuthStateChange(event=>{
- if(event==='SIGNED_OUT'){
-  uid=null;ownerAnimals.clear();e('medicalRecords').hidden=true;
-  e('medicalList').replaceChildren();e('medicalUpload').reset();
- }
+db.auth.onAuthStateChange((event,session)=>{
+ if(event==='SIGNED_OUT'||!session?.user){clearPrivate();return;}
+ if(uid&&session.user.id!==uid){clearPrivate();void init();}
 });
+window.addEventListener('pagehide',clearPrivate);
+window.addEventListener('pageshow',event=>{if(event.persisted)void init();});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)clearPrivate();else void init();});
 init();
