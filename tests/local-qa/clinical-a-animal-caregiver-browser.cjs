@@ -87,7 +87,7 @@ async function open(browser,person){
     await own.page.locator('#refresh').click();
     await own.page.locator('#ownerGrants').getByRole('button',{name:'Revoke caregiver permission'}).waitFor({timeout:30000});
     await own.page.locator('#ownerGrants').getByRole('button',{name:'Revoke caregiver permission'}).click();
-    await own.page.locator('#inviteStatus').filter({hasText:/\\S/}).waitFor({timeout:30000});
+    await own.page.locator('#inviteStatus').filter({hasText:/\S/}).waitFor({timeout:30000});
     const revokeStatus=await own.page.locator('#inviteStatus').innerText();
     assert.equal(revokeStatus,'Caregiver permission revoked.',
       'Owner revocation must complete in the active mobile page; actual status: '+revokeStatus);
