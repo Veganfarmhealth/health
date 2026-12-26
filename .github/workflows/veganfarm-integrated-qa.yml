@@ -105,6 +105,7 @@ jobs:
           node tests/local-qa/clinical-recovery.cjs
           node tests/local-qa/clinical-a-structured-prescriptions.cjs
           node tests/local-qa/clinical-a-recovery-photos.cjs
+          node tests/local-qa/clinical-a-recovery-photo-browser.cjs
           node tests/local-qa/professional-clinical-browser.cjs
           node tests/local-qa/healthcare-network.cjs
           node tests/local-qa/provider-edit-privacy.cjs
