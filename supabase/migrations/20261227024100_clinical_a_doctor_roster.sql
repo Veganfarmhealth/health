@@ -16,7 +16,7 @@ language sql stable security definer set search_path='' as $body$
   and health_private.can_operate(p_clinic,'schedule')
   and exists(select 1 from public.clinics c where c.id=p_clinic
     and c.active and c.published and c.verification_status='approved')
- order by doctor_label,doctor_id
+ order by doctor_label,s.user_id
  limit 100;
 $body$;
 revoke all on function public.clinical_doctor_roster(uuid) from public,anon;
