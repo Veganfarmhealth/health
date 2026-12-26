@@ -27,7 +27,24 @@ const t=await req('/auth/v1/token?grant_type=password','POST',{email,password});
  const upload=await req(object,'POST',pdf,owner.token,'application/pdf');
  pass('active owner can upload synthetic private medical object through actual Storage API',upload.ok);
  const download='/storage/v1/object/authenticated/vfh-medical-private/'+path;
- pass('active owner can retrieve their private Storage object',(await req(download,'GET',undefined,owner.token)).ok);
+ // Quarantine is intentionally fail-closed. Upload alone must never allow
+ // medical byte download without independently trusted scanner clearance.
+ const quarantined=await req(download,'GET',undefined,owner.token);
+ pass('newly uploaded pending medical file cannot be downloaded before trusted screening',!quarantined.ok);
+ const metadata=await req('/rest/v1/animal_medical_documents?select=id','POST',{
+  user_id:owner.id,animal_id:animal.data[0].id,storage_path:path,
+  document_kind:'report',display_name:'Synthetic local scanner test only',
+  content_type:'application/pdf',file_size_bytes:pdf.length
+ },owner.token);
+ assert.ok(metadata.ok&&metadata.data?.length===1,'Genuine owner metadata remains pending');
+ const screenedAt=new Date().toISOString();
+ const scanner=await req('/rest/v1/animal_medical_documents?id=eq.'+metadata.data[0].id,'PATCH',{
+  screening_status:'cleared',scanner_evidence_id:'SYNTHETIC-LOCAL-QA-'+randomUUID(),
+  screened_at:screenedAt,cleared_at:screenedAt
+ },service);
+ pass('trusted local service-role fixture records explicit synthetic scanner clearance',scanner.ok);
+ const cleared=await req(download,'GET',undefined,owner.token);
+ pass('active owner can retrieve independently cleared private Storage object',cleared.ok);
  pass('unrelated account cannot download private Storage object',
   !(await req(download,'GET',undefined,outsider.token)).ok);
  pass('anonymous cannot download private Storage object',
