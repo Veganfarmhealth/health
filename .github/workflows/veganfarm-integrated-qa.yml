@@ -96,6 +96,7 @@ jobs:
           node tests/local-qa/medical-sharing.cjs
           node tests/local-qa/medical-caregiver.cjs
           node tests/local-qa/clinical-recovery.cjs
+          node tests/local-qa/professional-clinical-browser.cjs
           node tests/local-qa/healthcare-network.cjs
           node tests/local-qa/provider-edit-privacy.cjs
           node tests/local-qa/provider-edit-browser.cjs

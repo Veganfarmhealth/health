@@ -9,7 +9,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 <p class="note">Clinical records are authored by a verified assigned veterinarian. Recovery observations are reported by you; they are not diagnoses. Emergency symptoms require immediate veterinary care. This page does not generate prescriptions.</p>
 <p id="status" role="status" aria-live="polite">Verifying your private animal records…</p>
 <div id="panel" hidden>
-<section class="card"><h2>Select your animal</h2><label>My animal<select id="animal"></select></label></section>
+<section class="card"><h2>Select your animal</h2><label>My animal<select id="animal"></select></label><p class="note">Share the private identifier of this animal only with a veterinarian you have independently authorized for clinical care.</p><p>Private animal reference: <code id="selectedAnimalId"></code></p><button id="copyAnimalId" type="button">Copy animal reference securely</button></section>
 <section class="card"><h2>Authorize a veterinary clinic</h2><p class="note">Only a verified clinic and its currently assigned veterinarian will be able to review and write clinical records for the selected animal during the period you choose. This is separate from sharing individual file documents.</p>
 <form id="consentForm"><label>Verified clinic<select id="clinic" required></select></label><label>Duration<select id="duration"><option value="1">1 hour</option><option value="24">24 hours</option><option value="72">72 hours</option><option value="168">7 days</option></select></label>
 <button type="submit">Authorize clinical care</button></form><p id="consentStatus" role="status" aria-live="polite"></p><div id="grants"></div></section>
@@ -90,7 +90,9 @@ async function refresh(){
  div.append(btn)}e('grants').append(div)}
  e('status').textContent='Your private medical history is current.';
 }
-e('animal').onchange=()=>refresh().catch(err=>e('status').textContent=err.message);
+function showAnimalReference(){e('selectedAnimalId').textContent=animals.has(e('animal').value)?e('animal').value:'No authorized animal';}
+e('copyAnimalId').onclick=async()=>{if(!animals.has(e('animal').value))return;try{await auth();await navigator.clipboard.writeText(e('animal').value);e('status').textContent='Private animal reference copied. Share only with an authorized veterinarian.';}catch{e('status').textContent='Clipboard access unavailable. Select the reference to copy manually.';}};
+e('animal').onchange=()=>{showAnimalReference();refresh().catch(err=>e('status').textContent=err.message)};
 e('consentForm').onsubmit=async ev=>{ev.preventDefault();
  try{await auth();if(!confirm('Allow assigned veterinarians at this selected verified clinic to access and author clinical records for the chosen time?'))return;
  const r=await db.rpc('authorize_animal_clinical_care',{p_animal:e('animal').value,p_clinic:e('clinic').value,p_hours:Number(e('duration').value)});
@@ -112,6 +114,7 @@ async function init(){try{const u=await db.auth.getUser();if(u.error||!u.data.us
  // is independently enforced by this authenticated owned-animal response.
  const requestedAnimal=new URLSearchParams(location.search).get('animal');
  if(requestedAnimal&&animals.has(requestedAnimal))e('animal').value=requestedAnimal;
+ showAnimalReference();
  for(const c of clinics.data||[]){const o=text('option',c.name+' · '+c.city);o.value=c.id;e('clinic').append(o)}
  if(!clinics.data.length)e('consentForm').hidden=true;
  e('panel').hidden=false;await refresh();

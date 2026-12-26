@@ -1,0 +1,97 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="strict-origin"><meta name="robots" content="noindex,follow"><title>Veterinarian clinical records | Veganfarm Health Pro</title><link rel="stylesheet" href="assets/brand.css"><link rel="stylesheet" href="assets/feature19-site.css"><style>*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;background:#f8f4e8;color:#153d30;font:16px system-ui,sans-serif}main{max-width:960px;margin:auto;padding:clamp(16px,4vw,36px)}section,article{background:#fff;border:1px solid #d5e3d7;border-radius:16px;padding:clamp(14px,3vw,24px);margin:18px 0}h1{font-size:clamp(28px,5vw,40px)}form,label{display:grid;gap:9px}form{gap:15px}input,select,textarea,button{width:100%;max-width:100%;min-width:0;border:1px solid #9db4a6;padding:12px;border-radius:9px;font:inherit}textarea{min-height:130px}button{background:#153d30;color:#fff;cursor:pointer}button:disabled{opacity:.5}.muted{color:#526b5a;line-height:1.55}.item{border-top:1px solid #dbe6d9;padding:12px 0;overflow-wrap:anywhere}:focus-visible{outline:3px solid #c5a66a;outline-offset:3px}@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}</style></head><body><main><a href="pro.html">← Professional dashboard</a><h1>Veterinarian-authored clinical records</h1><p class="muted">Only a currently assigned veterinarian at an independently verified clinic may create clinical entries after explicit, unexpired animal-owner consent. All clinical notes are authored by a human veterinarian. This tool does not diagnose, recommend medicine or issue an automated prescription.</p><p id="status" role="status" aria-live="polite">Verifying professional credentials…</p><div id="workspace" hidden><section><h2>Choose assigned clinic and authorized animal</h2><form id="lookup"><label>Verified assigned clinic<select id="clinic"></select></label><label>Owner-provided private animal identifier<input id="animal" required maxlength="36" autocomplete="off" spellcheck="false" placeholder="Animal UUID"></label><button type="submit" id="verify">Verify current owner consent</button></form><p id="access" role="status" aria-live="polite"></p></section><div id="clinical" hidden><section><h2>Record an actual veterinary encounter</h2><form id="entry"><label>Clinical entry type<select id="kind"><option value="consultation">Consultation</option><option value="treatment">Treatment</option><option value="prescription">Veterinarian-authored prescription note</option><option value="vaccination">Vaccination</option><option value="diagnostic">Diagnostic result</option><option value="surgery">Surgery</option><option value="hospitalization">Hospitalization</option><option value="follow_up">Follow-up</option></select></label><label>Veterinarian-authored clinical note (10–2500 characters)<textarea id="note" required minlength="10" maxlength="2500" placeholder="Record only clinically verified observations or decisions. Do not copy untrusted AI advice."></textarea></label><label>Optional follow-up appointment/reminder time<input id="followup" type="datetime-local"></label><button type="submit" id="save">Save attributable clinical entry</button></form><p id="saved" role="status" aria-live="polite"></p></section><section><h2>Authorized clinical timeline</h2><p class="muted">These records are private to the animal owner and currently authorized veterinary professionals. Revocation blocks future clinical access; prior lawful copies cannot be recalled.</p><button type="button" id="refresh">Recheck consent and reload</button><div id="timeline" aria-live="polite"></div></section></div></div><p class="muted">For emergencies, use <a href="emergency.html">SOS guidance</a> and contact the actual facility; record entry is not emergency dispatch. Booking remains free with no advance or platform commission.</p></main>
+<script type="module">
+import{createClient}from'https://esm.sh/@supabase/supabase-js@2.49.4';
+const db=createClient('https://fkktmbffvwyhgcbppwtv.supabase.co','sb_publishable_26iFCMK3wBuxR1kguUBNdw_lrIx9Ed4');
+const e=id=>document.getElementById(id),node=(tag,text)=>{const n=document.createElement(tag);n.textContent=text;return n};
+let uid=null,generation=0,allowed=new Set(),selected=null;
+const uuid=s=>/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(s);
+const say=s=>e('status').textContent=s;
+function clear(){generation++;uid=null;allowed.clear();selected=null;e('workspace').hidden=true;e('clinical').hidden=true;e('timeline').replaceChildren();e('clinic').replaceChildren();e('note').value='';e('access').textContent='';e('saved').textContent='';}
+async function authorize(g,who,clinic){
+ const u=await db.auth.getUser();if(g!==generation)return false;
+ if(u.error||u.data.user?.id!==who){clear();throw Error('Professional session changed. Sign in again.');}
+ if(!allowed.has(clinic)||e('clinic').value!==clinic)throw Error('Select an assigned verified clinic.');
+ const [role,verified]=await Promise.all([
+  db.from('vetnow_staff').select('clinic_id').eq('clinic_id',clinic).eq('user_id',who).eq('professional_role','veterinarian').maybeSingle(),
+  db.from('clinics').select('id').eq('id',clinic).eq('active',true).eq('published',true).eq('verification_status','approved').maybeSingle()
+ ]);
+ if(g!==generation)return false;
+ if(role.error||verified.error||!role.data||!verified.data){selected=null;e('clinical').hidden=true;e('timeline').replaceChildren();throw Error('Current veterinarian assignment or clinic verification unavailable.');}
+ return true;
+}
+async function verify(){
+ const g=++generation,who=uid,clinic=e('clinic').value,animal=e('animal').value.trim();
+ selected=null;e('clinical').hidden=true;e('timeline').replaceChildren();e('saved').textContent='';
+ if(!who||!uuid(animal)){e('access').textContent='Enter a valid private animal identifier.';return;}
+ e('access').textContent='Rechecking independent clinic assignment and owner consent…';
+ try{
+  if(!await authorize(g,who,clinic))return;
+  const r=await db.rpc('vfh_vet_has_care_consent',{p_animal:animal,p_clinic:clinic});
+  if(g!==generation)return;
+  if(r.error||r.data!==true)throw Error('Owner clinical consent is missing, expired or revoked. Request consent from the current animal owner.');
+  if(!await authorize(g,who,clinic))return;
+  selected={animal,clinic};e('clinical').hidden=false;e('access').textContent='Current animal-owner consent confirmed for this assigned clinic.';
+  await load();
+ }catch(err){if(g===generation){selected=null;e('clinical').hidden=true;e('timeline').replaceChildren();e('access').textContent=err.message;}}
+}
+async function load(){
+ const g=generation,who=uid,p=selected;if(!p)return;
+ e('timeline').replaceChildren();
+ try{
+  if(!await authorize(g,who,p.clinic))return;
+  const consent=await db.rpc('vfh_vet_has_care_consent',{p_animal:p.animal,p_clinic:p.clinic});
+  if(g!==generation)return;
+  if(consent.error||consent.data!==true)throw Error('Owner consent revoked or expired.');
+  const items=await db.from('animal_clinical_timeline').select('id,encounter_kind,clinical_note,follow_up_at,created_at').eq('animal_id',p.animal).eq('clinic_id',p.clinic).order('created_at',{ascending:false}).limit(100);
+  if(!await authorize(g,who,p.clinic))return;
+  if(items.error)throw Error('Unable to retrieve authorized clinical timeline.');
+  if(!items.data.length)e('timeline').append(node('p','No veterinarian-authored records for this clinic yet.'));
+  for(const x of items.data){
+   const row=node('article','');row.className='item';
+   row.append(node('strong',x.encounter_kind.replaceAll('_',' ')+' · '+new Date(x.created_at).toLocaleString('en-IN')),
+    node('p',x.clinical_note));
+   if(x.follow_up_at)row.append(node('p','Follow-up: '+new Date(x.follow_up_at).toLocaleString('en-IN')));
+   e('timeline').append(row);
+  }
+  say('Authorized clinical history loaded. No public or cross-clinic records displayed.');
+ }catch(err){if(g===generation){e('timeline').replaceChildren();e('clinical').hidden=true;selected=null;e('access').textContent=err.message;}}
+}
+e('lookup').onsubmit=event=>{event.preventDefault();void verify();};
+e('clinic').onchange=()=>{generation++;selected=null;e('clinical').hidden=true;e('timeline').replaceChildren();e('access').textContent='Clinic changed. Verify owner consent again.';};
+e('animal').oninput=()=>{generation++;selected=null;e('clinical').hidden=true;e('timeline').replaceChildren();e('access').textContent='Animal identifier changed. Verify current consent again.';};
+e('refresh').onclick=load;
+e('entry').onsubmit=async event=>{
+ event.preventDefault();const g=generation,who=uid,p=selected,button=e('save');
+ if(!p)return;
+ const note=e('note').value.trim(),kind=e('kind').value,raw=e('followup').value;
+ if(note.length<10||note.length>2500){e('saved').textContent='Enter 10–2500 characters of genuine clinician-authored notes.';return;}
+ let followup=null;
+ if(raw){const d=new Date(raw);if(!Number.isFinite(d.getTime())||d.getTime()<=Date.now()){e('saved').textContent='Follow-up must be a valid future date.';return;}followup=d.toISOString();}
+ button.disabled=true;e('saved').textContent='Verifying clinical consent before saving…';
+ try{
+  if(!await authorize(g,who,p.clinic))return;
+  const r=await db.rpc('record_veterinary_encounter',{p_animal:p.animal,p_clinic:p.clinic,p_kind:kind,p_note:note,p_follow_up:followup});
+  if(g!==generation)return;
+  if(r.error||!r.data)throw Error('The clinical record was rejected. Consent may have expired or role was revoked.');
+  e('note').value='';e('followup').value='';await load();e('saved').textContent='Veterinarian-authored clinical entry saved to the private animal timeline.';
+ }catch(err){if(g===generation)e('saved').textContent=err.message;}finally{button.disabled=false;}
+};
+async function init(){
+ clear();const g=generation;try{
+  const u=await db.auth.getUser();if(g!==generation)return;if(u.error||!u.data.user)throw Error('Sign in through Veganfarm Health Pro.');
+  uid=u.data.user.id;
+  const roles=await db.from('vetnow_staff').select('clinic_id').eq('user_id',uid).eq('professional_role','veterinarian').limit(100);
+  if(g!==generation)return;if(roles.error||!roles.data?.length)throw Error('No assigned veterinarian role.');
+  const clinics=await db.from('clinics').select('id,name,city').in('id',roles.data.map(x=>x.clinic_id)).eq('active',true).eq('published',true).eq('verification_status','approved').order('name');
+  if(g!==generation)return;if(clinics.error||!clinics.data?.length)throw Error('No independently verified clinic assigned.');
+  allowed=new Set(clinics.data.map(x=>x.id));
+  for(const clinic of clinics.data){const o=node('option',clinic.name+' · '+clinic.city);o.value=clinic.id;e('clinic').append(o);}
+  e('workspace').hidden=false;say('Vet role verified. Enter the animal ID privately supplied by the current consenting owner.');
+ }catch(err){if(g===generation){e('workspace').hidden=true;say(err.message);}}
+}
+db.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT'){clear();say('Signed out.');}});
+window.addEventListener('pagehide',clear);
+window.addEventListener('pageshow',event=>{if(event.persisted)void init();});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)void init();});
+init();
+</script></body></html>
