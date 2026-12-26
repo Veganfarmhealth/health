@@ -85,7 +85,8 @@ async function user(name){const email='qa-caregiver-animal-'+name+'-'+randomUUID
   'GET',undefined,owner.token);const pendingId=pending.data.find(g=>g.accepted_at===null)?.id;
  assert.ok(pendingId);
  const expires=await req('/rest/v1/animal_caregiver_grants?id=eq.'+pendingId,'PATCH',
- {expires_at:new Date(Date.now()-10000).toISOString()},service);
+ {created_at:new Date(Date.now()-2*3600000).toISOString(),
+  expires_at:new Date(Date.now()-3600000).toISOString()},service);
  assert.ok(expires.ok);
  pass('expired pending invitation cannot be accepted',!(await rpc('accept_animal_caregiver_invitation',{p_token:secondInvitation.data,p_confirm:true},second.token)).ok);
  const reader=await req('/rest/v1/animal_caregiver_audit?select=id','GET',undefined,outsider.token);

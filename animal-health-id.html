@@ -92,8 +92,9 @@ function medicalForAnimal(card,a,expected,epoch){
  const link=node('a','Manage clinic consent, vaccinations and clinical timeline');
  link.href='medical-timeline.html?animal='+encodeURIComponent(a.id);
  const files=node('a','Manage private medical documents');files.href='account.html#medicalRecords';
- const disclaimer=node('p','Clinical access requires your explicit, revocable consent. Private files are shared separately; quarantined documents cannot be downloaded.');disclaimer.className='identity-help';
- section.append(title,detail,link,node('p',''),files,disclaimer);card.append(section);
+ const caregivers=node('a','Manage animal caregiver permissions');caregivers.href='animal-caregiver.html?animal='+encodeURIComponent(a.id);
+ const disclaimer=node('p','Clinical access requires your explicit, revocable consent. Caregiver permissions are separate and never grant access to medical files or prescriptions.');disclaimer.className='identity-help';
+ section.append(title,detail,link,node('p',''),files,node('p',''),caregivers,disclaimer);card.append(section);
  void (async()=>{
   try{
    if(!await sessionValid(expected,epoch))return;
