@@ -74,7 +74,11 @@ async function pageFor(browser,who,filename,viewport){
     afterSecond.ok&&afterSecond.data.length===2&&afterSecond.data.every(x=>x.status==='called'));
    await page.locator('#callNext').click();
    await page.getByText('No waiting tokens for this clinic today.',{exact:false}).waitFor({timeout:30000});
-   pass('empty call-next does not create synthetic queue entries',await page.locator('#items article').count()===2);
+   // The empty result triggers an asynchronous secure refresh. Verify the
+   // settled view, not the transient cleared list during that refresh.
+   await page.waitForFunction(()=>document.querySelectorAll('#items article').length===2,{timeout:30000});
+   const stillTwo=await api('/rest/v1/clinic_queue_entries?select=id,token_number&clinic_id=eq.'+a.id,'GET',undefined,staff.token);
+   pass('empty call-next does not create synthetic queue entries',stillTwo.ok&&stillTwo.data.length===2&&await page.locator('#items article').count()===2);
    await page.locator('#clinic').selectOption(b.id);
    await page.waitForFunction(()=>document.querySelectorAll('#items article').length===1);
    pass('switching clinics clears former clinic queue data',await page.locator('#items article').count()===1);
