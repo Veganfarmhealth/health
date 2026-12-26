@@ -1,16 +1,16 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,follow"><meta name="referrer" content="strict-origin">
 <title>Professional onboarding review | Veganfarm Health</title><link rel="stylesheet" href="assets/brand.css"><link rel="stylesheet" href="assets/feature19-site.css">
-<style>*{box-sizing:border-box}[hidden]{display:none!important}body{background:#f8f4e8;color:#153d30;margin:0;font:16px system-ui,sans-serif}main{max-width:950px;margin:auto;padding:clamp(16px,4vw,38px)}article,.card{background:#fff;border:1px solid #d3e2d8;border-radius:16px;padding:clamp(16px,3vw,25px);margin:16px 0}button{background:#153d30;color:white;border:1px solid #153d30;border-radius:9px;padding:12px;font:inherit;cursor:pointer;min-height:44px}button:disabled{opacity:.5;cursor:not-allowed}.actions{display:flex;gap:10px;flex-wrap:wrap}p{line-height:1.55;overflow-wrap:anywhere}.muted{color:#4c6859}textarea{width:100%;min-height:100px;border:1px solid #9cb3a3;border-radius:9px;font:inherit;padding:12px}:focus-visible{outline:3px solid #c5a66a;outline-offset:3px}</style>
+<style>*{box-sizing:border-box}[hidden]{display:none!important}body{background:#f8f4e8;color:#153d30;margin:0;font:16px system-ui,sans-serif}main{max-width:950px;margin:auto;padding:clamp(16px,4vw,38px)}article,.card{background:#fff;border:1px solid #d3e2d8;border-radius:16px;padding:clamp(16px,3vw,25px);margin:16px 0}select{font:inherit;padding:12px;border:1px solid #9cb3a3;border-radius:9px;max-width:100%;width:100%;background:#fff;color:#153d30}button{background:#153d30;color:white;border:1px solid #153d30;border-radius:9px;padding:12px;font:inherit;cursor:pointer;min-height:44px}button:disabled{opacity:.5;cursor:not-allowed}.actions{display:flex;gap:10px;flex-wrap:wrap}p{line-height:1.55;overflow-wrap:anywhere}.muted{color:#4c6859}textarea{width:100%;min-height:100px;border:1px solid #9cb3a3;border-radius:9px;font:inherit;padding:12px}:focus-visible{outline:3px solid #c5a66a;outline-offset:3px}</style>
 </head><body><main><a href="admin.html">← Doctor management</a><h1>Professional onboarding review</h1><p class="muted">Restricted to platform administrators. Verify applicant registration and clinic claims independently before any approval. Approval records a decision only: it never creates vetnow_staff access, Trust Passport verification, or a public clinic.</p>
-<p id="status" role="status" aria-live="polite">Checking administrator authorization…</p><section id="workspace" hidden><button id="refresh" type="button">Refresh pending applications</button><div id="requests"></div><p class="muted">After a legitimate approval, register and independently verify the actual clinic in Doctor Management, then invite the confirmed account through Professional Team. Never auto-approve or auto-publish.</p></section></main>
+<p id="status" role="status" aria-live="polite">Checking administrator authorization…</p><section id="workspace" hidden><button id="refresh" type="button">Refresh pending applications</button><div id="requests"></div><h2>Activate approved applications</h2><p class="muted">An approved application never grants clinic access. Select an independently verified and published clinic with a matching veterinary registration, then send a private account-bound invitation. The recipient must accept it.</p><div id="approved"></div><p class="muted">After a legitimate approval, register and independently verify the actual clinic in Doctor Management, then invite the confirmed account through Professional Team. Never auto-approve or auto-publish.</p></section></main>
 <script type="module">
 import{createClient}from'https://esm.sh/@supabase/supabase-js@2.49.4';
 const db=createClient('https://fkktmbffvwyhgcbppwtv.supabase.co','sb_publishable_26iFCMK3wBuxR1kguUBNdw_lrIx9Ed4'),e=id=>document.getElementById(id),say=x=>e('status').textContent=x;
 let uid=null,epoch=0;
-function clear(){epoch++;uid=null;e('workspace').hidden=true;e('requests').replaceChildren();}
+function clear(){epoch++;uid=null;e('workspace').hidden=true;e('requests').replaceChildren();e('approved').replaceChildren();}
 async function check(g,owner){const u=await db.auth.getUser();if(g!==epoch)return false;if(u.error||u.data.user?.id!==owner){clear();say('Admin session ended.');throw Error('Admin session ended.');}const a=await db.rpc('check_health_admin');if(g!==epoch)return false;if(a.error||a.data!==true){clear();say('Platform administrator access required.');throw Error('Platform administrator access required.');}return true;}
 function node(tag,value){const x=document.createElement(tag);x.textContent=value;return x;}
-async function load(){const g=++epoch,owner=uid;e('requests').replaceChildren();try{
+async function load(){const g=++epoch,owner=uid;e('requests').replaceChildren();e('approved').replaceChildren();try{
  if(!owner||!await check(g,owner))return;
  const {data,error}=await db.from('professional_onboarding_applications').select('id,applicant_id,requested_role,professional_name,registration_number,registration_authority,clinic_name,city,state,pin_code,submitted_at').eq('status','pending').order('submitted_at',{ascending:true}).limit(100);
  if(!await check(g,owner))return;if(error)throw Error('Could not load pending applications.');
@@ -27,7 +27,59 @@ async function load(){const g=++epoch,owner=uid;e('requests').replaceChildren();
  card.append(actions);e('requests').append(card);
  }
  if(!data.length)e('requests').append(node('p','No pending professional applications.'));
- say('Pending applications loaded. Verify all credentials independently.');
+
+ const approvedQuery=await db.from('professional_onboarding_applications')
+  .select('id,applicant_id,requested_role,professional_name,registration_number,registration_authority,clinic_name,city,state,pin_code,reviewed_at')
+  .eq('status','approved').order('reviewed_at',{ascending:false}).limit(100);
+ if(!await check(g,owner))return;
+ if(approvedQuery.error)throw Error('Unable to load independently approved applicants.');
+ const clinicsQuery=await db.from('clinics')
+  .select('id,name,city,state,pin_code,registration_number,registration_authority')
+  .eq('active',true).eq('published',true).eq('verification_status','approved').order('name').limit(250);
+ if(!await check(g,owner))return;
+ if(clinicsQuery.error)throw Error('Unable to load verified clinics.');
+ const invitations=await db.from('professional_staff_invitations')
+  .select('onboarding_application_id,clinic_id,accepted_at,revoked_at,expires_at')
+  .not('onboarding_application_id','is',null).limit(500);
+ if(!await check(g,owner))return;
+ if(invitations.error)throw Error('Unable to inspect professional invitations.');
+ const normalize=value=>String(value||'').trim().toLocaleLowerCase('en');
+ for(const applicant of approvedQuery.data){
+  const entry=node('article','');
+  entry.append(node('h3',applicant.professional_name+' · '+applicant.requested_role.replaceAll('_',' ')));
+  entry.append(node('p','Application: '+applicant.clinic_name+' · '+applicant.city+', '+applicant.state+' '+applicant.pin_code));
+  entry.append(node('p','Registered professional identifier: '+applicant.registration_number+' · '+applicant.registration_authority));
+  const eligible=clinicsQuery.data.filter(clinic=>
+   normalize(clinic.name)===normalize(applicant.clinic_name)&&
+   normalize(clinic.city)===normalize(applicant.city)&&
+   normalize(clinic.state)===normalize(applicant.state)&&
+   clinic.pin_code===applicant.pin_code&&
+   normalize(clinic.registration_number)===normalize(applicant.registration_number)&&
+   normalize(clinic.registration_authority)===normalize(applicant.registration_authority));
+  const active=invitations.data.find(i=>i.onboarding_application_id===applicant.id&&
+   (i.accepted_at||(!i.revoked_at&&Date.parse(i.expires_at)>Date.now())));
+  if(active){entry.append(node('p',active.accepted_at?'Invitation accepted. Clinic access is managed in Professional Team.':'Invitation awaiting account acceptance.'));e('approved').append(entry);continue;}
+  if(!eligible.length){entry.append(node('p','No independently verified clinic matches this application. Verify and publish the actual clinic before issuing access.'));e('approved').append(entry);continue;}
+  const label=node('label','Verified clinic matching the reviewed registration');
+  const select=node('select','');select.setAttribute('aria-label','Verified clinic for '+applicant.professional_name);
+  for(const clinic of eligible){const option=node('option',clinic.name+' · '+clinic.city);option.value=clinic.id;select.append(option);}
+  label.append(select);entry.append(label);
+  const send=node('button','Send verified professional invitation');
+  send.type='button';send.onclick=async()=>{
+   if(!confirm('Send clinic-specific invitation? The recipient must accept; this does not certify the individual or publish a new clinic.'))return;
+   send.disabled=true;
+   try{
+    if(!await check(g,owner))return;
+    const response=await db.rpc('issue_reviewed_professional_invitation',{p_application_id:applicant.id,p_clinic_id:select.value});
+    if(!await check(g,owner))return;
+    if(response.error||!response.data)throw Error('Activation refused. Recheck independent credentials and clinic verification.');
+    await load();say('Account-bound professional invitation sent. Applicant acceptance remains required.');
+   }catch(error){if(g===epoch){say(error.message);send.disabled=false;}}
+  };
+  entry.append(send);e('approved').append(entry);
+ }
+ if(!approvedQuery.data.length)e('approved').append(node('p','No independently approved applications yet.'));
+ say('Application review and verified invitation workspace loaded.');
  }catch(err){if(g===epoch){e('requests').replaceChildren();say(err.message);}}
 }
 async function init(){clear();const g=epoch;try{const u=await db.auth.getUser();if(g!==epoch)return;if(u.error||!u.data.user)throw Error('Sign in with an administrator account through Doctor Management.');uid=u.data.user.id;if(!await check(g,uid))return;e('workspace').hidden=false;await load();}catch(err){if(g===epoch){clear();say(err.message);}}}

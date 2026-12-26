@@ -107,6 +107,58 @@ async function pageFor(browser,who,path,width=390){
  const noClinicGrant=await api('/rest/v1/vetnow_staff?select=clinic_id&user_id=eq.'+applicant.id,
   'GET',undefined,service);
  pass('application approval creates no professional clinic membership',noClinicGrant.ok&&noClinicGrant.data.length===0);
+
+ const verifiedAt=new Date().toISOString();
+ const verifiedClinic=await api('/rest/v1/clinics?select=*','POST',{
+  name:input.clinic_name,doctor_details:'Synthetic reviewer QA',address:'Synthetic QA address',
+  city:input.city,state:input.state,pin_code:input.pin_code,phone:'0000000000',
+  latitude:19.076,longitude:72.878,consultation_fee_paise:0,
+  services:['consultation'],species:['Dog'],
+  doctor_name:input.professional_name,registration_number:input.registration_number,
+  registration_authority:input.registration_authority,qualifications:'Synthetic credentials for local testing',
+  identity_checked_at:verifiedAt,registration_checked_at:verifiedAt,
+  qualifications_checked_at:verifiedAt,clinic_checked_at:verifiedAt,
+  verification_status:'approved',active:true,published:true
+ },service);
+ assert.ok(verifiedClinic.ok&&verifiedClinic.data?.length===1,'Disposable verified clinic fixture');
+ const clinicId=verifiedClinic.data[0].id;
+ const activationArgs={p_application_id:id,p_clinic_id:clinicId};
+ pass('nonadministrator cannot issue verified professional invitation',
+  !(await rpc('issue_reviewed_professional_invitation',activationArgs,applicant.token)).ok);
+ pass('unapproved correction application cannot issue professional invitation',
+  !(await rpc('issue_reviewed_professional_invitation',{...activationArgs,p_application_id:correctionId},admin.token)).ok);
+ const wrongClinic=await api('/rest/v1/clinics?select=*','POST',{
+  ...verifiedClinic.data[0],id:undefined,name:'QA UNRELATED VERIFIED CLINIC',
+  registration_number:'QA-DIFFERENT-NUMBER',doctor_name:'Other QA veterinarian'
+ },service);
+ // Identity mismatch must be rejected even for a separately verified clinic.
+ if(wrongClinic.ok&&wrongClinic.data?.[0]?.id)
+  pass('reviewed registration cannot be assigned to unrelated clinic',
+   !(await rpc('issue_reviewed_professional_invitation',{...activationArgs,p_clinic_id:wrongClinic.data[0].id},admin.token)).ok);
+ const invitationIssued=await rpc('issue_reviewed_professional_invitation',activationArgs,admin.token);
+ pass('independent administrator issues verified application-bound invitation',
+  invitationIssued.ok&&/^[0-9a-f-]{36}$/i.test(invitationIssued.data));
+ const issuedRecord=await api('/rest/v1/professional_staff_invitations?select=onboarding_application_id,professional_role,user_id&id=eq.'+invitationIssued.data,
+  'GET',undefined,admin.token);
+ pass('invitation binds registration review, role and intended account',
+  issuedRecord.ok&&issuedRecord.data?.[0]?.onboarding_application_id===id&&
+  issuedRecord.data[0].user_id===applicant.id&&issuedRecord.data[0].professional_role==='veterinarian');
+ pass('unaccepted invitation provides no professional clinic membership',
+  (await api('/rest/v1/vetnow_staff?select=user_id&user_id=eq.'+applicant.id,'GET',undefined,service)).data?.length===0);
+ pass('duplicate professional activation cannot create another active invitation',
+  !(await rpc('issue_reviewed_professional_invitation',activationArgs,admin.token)).ok);
+ pass('unrelated signed-in user cannot accept reviewed professional invitation',
+  !(await rpc('accept_professional_invitation',{p_id:invitationIssued.data},visitor.token)).ok);
+ const acceptedActivation=await rpc('accept_professional_invitation',{p_id:invitationIssued.data},applicant.token);
+ pass('reviewed applicant accepts invitation using own confirmed account',
+  acceptedActivation.ok&&acceptedActivation.data===true);
+ const activatedMembership=await api('/rest/v1/vetnow_staff?select=clinic_id,professional_role&user_id=eq.'+applicant.id,
+  'GET',undefined,service);
+ pass('accepted verified role grants only matching clinic veterinarian role',
+  activatedMembership.ok&&activatedMembership.data.length===1&&
+  activatedMembership.data[0].clinic_id===clinicId&&activatedMembership.data[0].professional_role==='veterinarian');
+ pass('accepted professional cannot replay invitation',
+  !(await rpc('accept_professional_invitation',{p_id:invitationIssued.data},applicant.token)).ok);
  const browser=await chromium.launch();
  try{
   const applicantBrowser=await pageFor(browser,browserApplicant,'professional-onboarding.html');
