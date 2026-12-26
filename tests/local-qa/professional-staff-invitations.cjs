@@ -87,6 +87,11 @@ async function user(label){
  pass('staff invitation is accepted before clinic suspension',(await rpc('accept_professional_invitation',{p_id:activeStaff.data},other.token)).ok);
  const pendingSuspension=await rpc('issue_professional_invitation',{p_clinic:clinicId,p_user:outsider.id,p_role:'receptionist'},admin.token);
  assert.ok(pendingSuspension.ok,'Pending invitation fixture');
+ const sampleSlot=await req('/rest/v1/vetnow_slots?select=id','POST',{
+  clinic_id:clinicId,starts_at:new Date(Date.now()+86400000).toISOString(),
+  ends_at:new Date(Date.now()+88200000).toISOString(),capacity:1,is_open:true
+ },service);
+ assert.ok(sampleSlot.ok&&sampleSlot.data?.length===1,'Synthetic clinic schedule for suspension read test');
  const suspend=await req('/rest/v1/clinics?id=eq.'+clinicId,'PATCH',{published:false,verification_status:'suspended'},service);
  pass('verification withdrawal can suspend clinic',suspend.ok);
  const membersAfter=await req('/rest/v1/vetnow_staff?select=user_id&clinic_id=eq.'+clinicId,'GET',undefined,service);
@@ -95,6 +100,21 @@ async function user(label){
  pass('clinic suspension revokes pending invitations',pendingAfter.ok&&pendingAfter.data.length===1&&pendingAfter.data[0].revoked_at!==null);
  pass('no invitations are issued for suspended clinics',!(await rpc('issue_professional_invitation',{p_clinic:clinicId,p_user:outsider.id,p_role:'receptionist'},admin.token)).ok);
  pass('revoked invitation cannot be accepted after suspension',!(await rpc('accept_professional_invitation',{p_id:pendingSuspension.data},outsider.token)).ok);
+ const syntheticStale=await req('/rest/v1/vetnow_staff?select=user_id','POST',{
+  clinic_id:clinicId,user_id:other.id,professional_role:'clinic_administrator'
+ },service);
+ assert.ok(syntheticStale.ok,'Service-only orphaned membership fixture in disposable local QA');
+ const protectedSlots=await req('/rest/v1/vetnow_slots?select=id&clinic_id=eq.'+clinicId,'GET',undefined,other.token);
+ pass('stale staff assignment cannot read a suspended clinic schedule',
+  protectedSlots.ok&&protectedSlots.data.length===0);
+ const forbiddenMutation=await req('/rest/v1/vetnow_slots?select=id','POST',{
+  clinic_id:clinicId,starts_at:new Date(Date.now()+90000000).toISOString(),
+  ends_at:new Date(Date.now()+91800000).toISOString(),capacity:1,is_open:true
+ },other.token);
+ pass('stale staff assignment cannot create suspended clinic slots',!forbiddenMutation.ok);
+ const cleanStale=await req('/rest/v1/vetnow_staff?clinic_id=eq.'+clinicId+'&user_id=eq.'+other.id,'DELETE',undefined,service);
+ assert.ok(cleanStale.ok,'Remove synthetic orphan before reverification checks');
+
  const restore=await req('/rest/v1/clinics?id=eq.'+clinicId,'PATCH',{published:true,verification_status:'approved'},service);
  assert.ok(restore.ok,'Independent re-verification fixture');
  const membersRestored=await req('/rest/v1/vetnow_staff?select=user_id&clinic_id=eq.'+clinicId,'GET',undefined,service);
