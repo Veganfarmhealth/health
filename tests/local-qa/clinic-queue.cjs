@@ -104,6 +104,26 @@ const rpc=(name,args,token)=>req('/rest/v1/rpc/'+name,'POST',args,token);
  pass('concurrent queue token numbers unique and monotonic',new Set(numbers).size===8&&numbers.every(n=>n>=3&&n<=10));
  const all=await req('/rest/v1/clinic_queue_entries?select=token_number&clinic_id=eq.'+a.id,'GET',undefined,staff.token);
  pass('clinic-local token numbers preserve one-to-one source',all.ok&&all.data.length===10&&new Set(all.data.map(x=>x.token_number)).size===10);
+ // Atomic Call Next: the clinic controls who calls real patients, even when
+ // multiple receptionists attempt the operation at the same moment.
+ const callArgs={p_clinic_id:a.id};
+ pass('anonymous cannot invoke atomic call-next',!(await rpc('call_next_clinic_queue',callArgs,anon)).ok);
+ pass('unassigned customer cannot invoke atomic call-next',!(await rpc('call_next_clinic_queue',callArgs,customer.token)).ok);
+ pass('foreign clinic receptionist cannot call another clinic queue',!(await rpc('call_next_clinic_queue',callArgs,foreign.token)).ok);
+ const priorityCall=await rpc('call_next_clinic_queue',callArgs,staff.token);
+ pass('single server transaction calls the emergency-priority waiting walk-in first',
+  priorityCall.ok&&priorityCall.data.called===true&&priorityCall.data.queue_id===w.data.queue_id&&priorityCall.data.emergency_priority===true);
+ const parallelCalls=await Promise.all(Array.from({length:5},()=>rpc('call_next_clinic_queue',callArgs,staff.token)));
+ const selected=parallelCalls.map(x=>x.data?.queue_id);
+ pass('five simultaneous call-next requests select distinct real tokens',
+  parallelCalls.every(x=>x.ok&&x.data?.called===true)&&new Set(selected).size===5&&selected.every(x=>x!==w.data.queue_id));
+ const restCalls=await Promise.all(Array.from({length:3},()=>rpc('call_next_clinic_queue',callArgs,staff.token)));
+ pass('remaining real waiting arrivals can all be called exactly once',
+  restCalls.every(x=>x.ok&&x.data?.called===true)&&new Set(restCalls.map(x=>x.data.queue_id)).size===3);
+ const queueEmpty=await rpc('call_next_clinic_queue',callArgs,staff.token);
+ pass('empty clinic queue returns no token without fabricating an arrival',queueEmpty.ok&&queueEmpty.data.called===false&&!queueEmpty.data.queue_id);
+ const auditedCalls=await req('/rest/v1/clinic_queue_audit?select=action,next_status&queue_id=eq.'+w.data.queue_id,'GET',undefined,staff.token);
+ pass('emergency first call-next action is auditable',auditedCalls.ok&&auditedCalls.data.some(x=>x.action==='transitioned'&&x.next_status==='called'));
  const revoke=await req('/rest/v1/vetnow_staff?clinic_id=eq.'+a.id+'&user_id=eq.'+staff.id,'DELETE',undefined,service);
  assert.ok(revoke.ok);
  pass('revoked staff cannot change queues',!(await rpc('transition_clinic_queue',{p_queue_id:w.data.queue_id,p_next_status:'called',p_version:1},staff.token)).ok);

@@ -26,7 +26,7 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{ou
 <p class="muted">For a walk-in, the first issue includes an opaque receipt that staff may share privately with the visitor. Retried issuance does not reveal the receipt again. Receipt access shows status only, never animal or owner details.</p></section>
 <section class="card"><h2>Current clinic queue</h2><button type="button" id="refresh">Refresh safely</button>
 <button type="button" id="callNext">Call next waiting token</button>
-<p class="muted">Call next selects the oldest waiting token in today's clinic queue, with explicitly assigned emergency priority first. Concurrent calls use a server-side version check.</p>
+<p class="muted">Call next selects the oldest waiting token in today's clinic queue, with explicitly assigned emergency priority first. Concurrent calls are serialized through server-side row locks and audited.</p>
 <p id="callNextStatus" role="status" aria-live="polite"></p>
 <p class="muted">Realtime may be unavailable; the page also refreshes while visible. Priority changes must be an explicit staff decision and are recorded in the audit.</p>
 <div id="items" aria-live="polite"></div>
@@ -126,31 +126,19 @@ e('register').onsubmit=async ev=>{
   e('reference').value='';await load();
  }catch(err){if(version===contextVersion)e('issued').textContent=err.message;}finally{button.disabled=false;}
 };
-function indiaClinicDay(){
- const parts=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());
- const value=type=>parts.find(part=>part.type===type)?.value;
- return value('year')+'-'+value('month')+'-'+value('day');
-}
 e('callNext').onclick=async()=>{
  const button=e('callNext'),version=contextVersion,clinic=e('clinic').value,owner=uid;
  if(!clinic||!owner)return;
- button.disabled=true;e('callNextStatus').textContent='Checking today’s waiting tokens…';
+ button.disabled=true;e('callNextStatus').textContent='Calling the next real waiting token…';
  const active=()=>version===contextVersion&&clinic===e('clinic').value&&owner===uid;
  try{
   await check(clinic);if(!active())return;
-  const {data,error}=await db.from('clinic_queue_entries')
-   .select('id,token_number,status_version,queue_date,emergency_priority')
-   .eq('clinic_id',clinic).eq('queue_date',indiaClinicDay()).eq('status','waiting')
-   .order('emergency_priority',{ascending:false}).order('token_number',{ascending:true}).limit(1);
+  // Server selects, locks, transitions and audits in a single transaction.
+  const {data,error}=await db.rpc('call_next_clinic_queue',{p_clinic_id:clinic});
   if(!active())return;
-  if(error)throw Error('Unable to verify today’s waiting queue.');
-  if(!data?.length){e('callNextStatus').textContent='No waiting tokens for this clinic today.';return;}
-  const next=data[0];
-  await check(clinic);if(!active())return;
-  const result=await db.rpc('transition_clinic_queue',{p_queue_id:next.id,p_next_status:'called',p_version:next.status_version});
-  if(!active())return;
-  if(result.error)throw Error('Another staff member may have changed the queue. Refresh and retry.');
-  e('callNextStatus').textContent='Called token '+next.token_number+(next.emergency_priority?' · Emergency priority':'')+'.';
+  if(error||!data)throw Error('Unable to call next. Confirm clinic permissions and refresh.');
+  if(!data.called){e('callNextStatus').textContent='No waiting tokens for this clinic today.';await load();return;}
+  e('callNextStatus').textContent='Called token '+data.token_number+(data.emergency_priority?' · Emergency priority':'')+'.';
   await load();
  }catch(err){if(active())e('callNextStatus').textContent=err.message;}
  finally{button.disabled=false;}
