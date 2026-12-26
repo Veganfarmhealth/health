@@ -1,0 +1,132 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex,nofollow"><title>Ownerless rescue caregivers | Veganfarm Health</title><link rel="stylesheet" href="assets/brand.css"><link rel="stylesheet" href="assets/feature19-site.css">
+<style>*{box-sizing:border-box}body{margin:0;background:#f8f4e8;color:#153d30;font:16px system-ui,sans-serif}main{max-width:1000px;margin:auto;padding:clamp(16px,4vw,36px)}h1{font-size:clamp(24px,5vw,35px)}.card{background:#fff;border:1px solid #dbe7d9;border-radius:17px;padding:clamp(14px,3vw,24px);margin:16px 0}.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,335px),1fr));gap:18px}form,label{display:grid;gap:8px}form{gap:14px}input,select,textarea,button{width:100%;padding:12px;font:inherit;border:1px solid #91ab9b;border-radius:9px;min-width:0}button{background:#153d30;color:#fff;cursor:pointer}button:disabled{opacity:.5}.muted{color:#546d5e;line-height:1.6}.entry{border-top:1px solid #d8e5da;padding:12px 0;overflow-wrap:anywhere}#token{font:13px monospace}:focus-visible{outline:3px solid #c5a66a;outline-offset:3px}[hidden]{display:none!important}</style></head>
+<body><main><a href="animal-health-id.html">← Universal Animal Health ID</a><h1>Ownerless rescue caregiver permissions</h1>
+<p class="muted">Invite a trusted helper to add observational rescue updates. Rescue custody is not ownership. Caregivers receive no animal medical history, clinic access, prescriptions, identity editing, photographs or ownership transfer privileges. When ownership changes, all previous caregiver grants are revoked.</p>
+<p id="status" role="status" aria-live="polite">Verifying your account…</p><div id="workspace" hidden>
+<div class="cols"><section id="sponsorArea" class="card" hidden><h2>Rescuer or verified owner</h2>
+<form id="inviteForm"><label>My current rescue identity<select id="rescue" required></select></label>
+<label>Permission duration<select id="hours"><option value="1">1 hour</option><option value="24" selected>24 hours</option><option value="72">3 days</option><option value="168">7 days</option></select></label>
+<label><span><input type="checkbox" id="inviteConfirm" required> I explicitly authorize observation-only caregiver access.</span></label>
+<button id="inviteButton" type="submit">Create single-use caregiver invitation</button></form>
+<p id="inviteStatus" role="status" aria-live="polite"></p>
+<label>Private invitation (shown only once)<textarea id="issuedToken" rows="3" readonly></textarea></label>
+<p class="muted">Share this one-time invitation privately. A recipient must accept it while signed in, before expiry.</p>
+<h3>Rescue caregiver grants</h3><div id="sponsorGrants" aria-live="polite"></div>
+<h3>Caregiver observations</h3><div id="ownerObservations" aria-live="polite"></div></section>
+<section class="card"><h2>Accept a rescue caregiver invitation</h2>
+<form id="acceptForm"><label>One-time invitation<input id="invitation" maxlength="80" required autocomplete="off" spellcheck="false" placeholder="vfh-rescue-care:v1:…"></label>
+<label><span><input id="acceptConfirm" type="checkbox" required> I accept observation-only access, not ownership or medical duties.</span></label>
+<button id="acceptButton" type="submit">Accept caregiver invitation</button></form>
+<p id="acceptStatus" role="status" aria-live="polite"></p></section></div>
+<section id="carerArea" class="card" hidden><h2>My assigned rescue observations</h2>
+<div id="careList" aria-live="polite"></div>
+<form id="reportForm"><label>Assigned rescued animal<select id="careRescue" required></select></label>
+<label>Observable progress (10–800 characters)<textarea id="observation" minlength="10" maxlength="800" required rows="3" placeholder="Describe only what you observed, without diagnoses or personal locations"></textarea></label>
+<button id="reportButton" type="submit">Save attributable rescue observation</button></form>
+<p id="reportStatus" role="status" aria-live="polite"></p></section>
+<button id="refresh" type="button">Recheck caregiver permissions</button></div></main>
+<script type="module">
+import{createClient}from'https://esm.sh/@supabase/supabase-js@2.49.4';
+const db=createClient('https://fkktmbffvwyhgcbppwtv.supabase.co','sb_publishable_26iFCMK3wBuxR1kguUBNdw_lrIx9Ed4');
+const e=id=>document.getElementById(id),node=(tag,value)=>{const n=document.createElement(tag);n.textContent=value??'';return n};
+const fmt=t=>new Date(t).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',dateStyle:'medium',timeStyle:'short'})+' IST';
+let uid=null,epoch=0,rescues=new Map(),inbox=new Map();
+function reset(){++epoch;uid=null;rescues.clear();inbox.clear();e('workspace').hidden=true;
+ for(const id of ['rescue','careRescue','sponsorGrants','careList','ownerObservations'])e(id).replaceChildren();
+ e('issuedToken').value=''}
+async function verify(who,v){const u=await db.auth.getUser();if(u.error||u.data.user?.id!==who||uid!==who||epoch!==v){
+ reset();throw Error('Session changed; sign in again.')}
+ const a=await db.rpc('my_health_account_status');if(a.error||a.data!=='active'){
+ reset();throw Error('Current account does not have rescue caregiver privileges.')}
+ return epoch===v;}
+function choices(select,records,value,label){select.replaceChildren();for(const a of records){const opt=node('option',label(a));opt.value=value(a);select.append(opt)}}
+async function refresh(){
+ const v=++epoch,who=uid;if(!who)return;
+ e('sponsorGrants').replaceChildren();e('careList').replaceChildren();e('ownerObservations').replaceChildren();
+ e('status').textContent='Rechecking rescue role and consent…';
+ try{
+  if(!await verify(who,v))return;
+  const [mine,carer]=await Promise.all([
+   db.from('rescue_animal_registry').select('id,animal_label,owner_user_id,registered_by,ownership_verified_at')
+    .or('registered_by.eq.'+who+',owner_user_id.eq.'+who).order('registered_at',{ascending:false}).limit(100),
+   db.rpc('rescue_caregiver_inbox')
+  ]);
+  if(epoch!==v||uid!==who)return;if(mine.error||carer.error)throw Error('Private rescue permission list unavailable.');
+  const authorized=mine.data.filter(r=>(r.owner_user_id||r.registered_by)===who);
+  rescues=new Map(authorized.map(x=>[x.id,x]));
+  inbox=new Map(carer.data.map(x=>[x.rescue_id,x]));
+  const ids=authorized.map(x=>x.id);
+  const [grants,observations]=await Promise.all([
+   ids.length?db.from('rescue_caregiver_grants').select('id,rescue_id,caregiver_id,accepted_at,expires_at,revoked_at').in('rescue_id',ids).order('created_at',{ascending:false}).limit(100):Promise.resolve({data:[],error:null}),
+   ids.length?db.from('rescue_caregiver_observations').select('rescue_id,author_id,observation,recorded_at').in('rescue_id',ids).order('recorded_at',{ascending:false}).limit(80):Promise.resolve({data:[],error:null})
+  ]);
+  if(epoch!==v)return;if(grants.error||observations.error)throw Error('Private rescue activity cannot be loaded.');
+  if(!await verify(who,v))return;
+  e('workspace').hidden=false;e('sponsorArea').hidden=!authorized.length;e('carerArea').hidden=!carer.data.length;
+  const earlier=e('rescue').value,previousCare=e('careRescue').value;
+  choices(e('rescue'),authorized,a=>a.id,a=>a.animal_label+(a.owner_user_id?' · Verified owner':' · Ownerless rescuer'));
+  if(rescues.has(earlier))e('rescue').value=earlier;
+  choices(e('careRescue'),carer.data,a=>a.rescue_id,a=>a.animal_label);
+  if(inbox.has(previousCare))e('careRescue').value=previousCare;
+  if(!grants.data.length)e('sponsorGrants').append(node('p','No rescue caregiver invitations yet.'));
+  for(const grant of grants.data){
+   const row=node('article','');row.className='entry';
+   const current=!grant.revoked_at&&Date.parse(grant.expires_at)>Date.now();
+   row.append(node('strong',rescues.get(grant.rescue_id)?.animal_label||'Rescue'),node('p',grant.revoked_at?'Revoked':current?'Permission expires '+fmt(grant.expires_at):'Expired'));
+   row.append(node('p',grant.accepted_at?'Accepted caregiver':'Awaiting acceptance'));
+   if(current){const btn=node('button','Revoke rescue caregiver');btn.type='button';btn.onclick=async()=>{
+    if(btn.disabled)return;btn.disabled=true;e('inviteStatus').textContent='';
+    try{if(!await verify(who,v))return;
+     const r=await db.rpc('revoke_rescue_caregiver',{p_grant:grant.id});
+     if(r.error||r.data!==true)throw Error('Revocation refused by server.');
+     e('inviteStatus').textContent='Rescue caregiver permission revoked.';await refresh();
+    }catch(err){e('inviteStatus').textContent=err.message;btn.disabled=false;}
+   };row.append(btn)}e('sponsorGrants').append(row)
+  }
+  if(!observations.data.length)e('ownerObservations').append(node('p','No caregiver observations yet.'));
+  for(const obs of observations.data){const row=node('article','');row.className='entry';
+   row.append(node('strong',rescues.get(obs.rescue_id)?.animal_label||'Rescue'),node('p',obs.observation),
+    node('small','Recorded '+fmt(obs.recorded_at)+' · Caregiver '+obs.author_id.slice(0,8)));
+   e('ownerObservations').append(row)}
+  for(const care of carer.data){const row=node('article','');row.className='entry';
+   row.append(node('strong',care.animal_label),node('p','Observation-only until '+fmt(care.expires_at)));
+   const btn=node('button','Withdraw my rescue caregiving');btn.type='button';
+   btn.onclick=async()=>{btn.disabled=true;try{if(!await verify(who,v))return;
+    const r=await db.rpc('revoke_rescue_caregiver',{p_grant:care.grant_id});
+    if(r.error||r.data!==true)throw Error('Current permission could not be withdrawn.');
+    e('reportStatus').textContent='Your rescue caregiving access is withdrawn.';await refresh();
+   }catch(err){e('reportStatus').textContent=err.message;btn.disabled=false}};
+   row.append(btn);e('careList').append(row)}
+  e('reportButton').disabled=!carer.data.length;
+  e('status').textContent='Rescue caregiver permissions verified for this account.';
+ }catch(err){if(epoch===v){e('status').textContent=err.message;e('workspace').hidden=true}}
+}
+e('inviteForm').onsubmit=async event=>{event.preventDefault();const btn=e('inviteButton'),v=epoch,who=uid;btn.disabled=true;e('issuedToken').value='';
+ try{if(!await verify(who,v))return;
+  const animal=e('rescue').value;if(!rescues.has(animal))throw Error('Current verified rescue coordinator required.');
+  const r=await db.rpc('invite_rescue_caregiver',{p_rescue:animal,p_hours:Number(e('hours').value),p_confirm:e('inviteConfirm').checked});
+  if(r.error||!/^vfh-rescue-care:v1:[0-9a-f]{48}$/.test(r.data))throw Error('Current rescue invitation refused.');
+  e('issuedToken').value=r.data;e('inviteStatus').textContent='Private one-time rescue invitation created.';
+  e('inviteConfirm').checked=false;await refresh();
+ }catch(err){e('inviteStatus').textContent=err.message}finally{btn.disabled=false}};
+e('acceptForm').onsubmit=async event=>{event.preventDefault();const btn=e('acceptButton'),v=epoch,who=uid;btn.disabled=true;
+ try{if(!await verify(who,v))return;
+  const r=await db.rpc('accept_rescue_caregiver',{p_token:e('invitation').value.trim(),p_confirm:e('acceptConfirm').checked});
+  if(r.error||!r.data)throw Error('Invalid, used, expired or revoked invitation.');
+  e('acceptForm').reset();e('acceptStatus').textContent='Rescue caregiver observation access accepted.';await refresh();
+ }catch(err){e('acceptStatus').textContent=err.message}finally{btn.disabled=false}};
+e('reportForm').onsubmit=async event=>{event.preventDefault();const btn=e('reportButton'),v=epoch,who=uid;btn.disabled=true;
+ try{if(!await verify(who,v))return;
+  const animal=e('careRescue').value;if(!inbox.has(animal))throw Error('Current rescue caregiver authorization required.');
+  const r=await db.rpc('record_rescue_caregiver_observation',{p_rescue:animal,p_observation:e('observation').value.trim()});
+  if(r.error||!r.data)throw Error('Rescue observation refused; grant may have expired or ownership changed.');
+  e('observation').value='';e('reportStatus').textContent='Your non-diagnostic rescue observation was saved.';await refresh();
+ }catch(err){e('reportStatus').textContent=err.message}finally{btn.disabled=false}};
+e('refresh').onclick=refresh;
+async function init(){reset();const v=epoch;try{const r=await db.auth.getUser();if(v!==epoch)return;
+ if(r.error||!r.data.user){e('status').textContent='Sign in through My account to manage rescue care.';return;}
+ uid=r.data.user.id;await refresh();}catch(err){if(v===epoch)e('status').textContent=err.message}}
+db.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT'){reset();e('status').textContent='Signed out.'}});
+window.addEventListener('pagehide',reset);window.addEventListener('pageshow',e=>{if(e.persisted)void init()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)void init()});init();
+</script></body></html>
