@@ -144,3 +144,19 @@ Production `main` and production Supabase remain outside this QA change scope. P
 - Added `20261225180000_remove_duplicate_appointment_slot_index.sql` to remove only the redundant `appointment_one_active_customer_slot` index, retaining `vetnow_customer_slot_unique` as the canonical uniqueness guard. The migration checks that the retained index exists before completing.
 - Integrated disposable migration replay and 56-migration full-history replay counts updated to include the corrective migration. These changes are **pending exact-commit CI**; no hosted QA migration was applied and no production database was touched.
 - Completion remains **9/19 engineering milestones and 0/19 production certified**. The duplicate-index correction is not a full roadmap milestone.
+
+## 26 December 2026 — acceptance snapshot for the original five-feature completion directive
+
+This is an evidence ledger, not a milestone completion claim. QA branch `veganfarm-integration-qa` has integrated implementations in Features 10, 13, 15, 16 and 17. Do not confuse the presence of code, passing partial suites or an administrator's review with independently verified clinical operation.
+
+| Original milestone | Implemented evidence in current QA branch | Remaining acceptance gate (must pass before engineering-complete) |
+|---|---|---|
+| 10 — Health Pro | Private professional application, independent administrator decision and authenticated browser QA; professional staffing and dashboards. | Full original role, registration, staff revoke, appointments and medical permission matrix; evidence of separate real veterinary credential verification, not just approval. |
+| 13 — Medical Records | Private file quarantine, owner download authorization audit, scoped clinic grants, caregiver revocation, vaccinations and recovery timeline. | Confirm complete lifecycle (including deletion/reconciliation), all download avenues audit limits, hosted Storage/privacy and adverse network/device behavior. |
+| 15 — SOS | Emergency clinic and reviewed transport discovery, mobile mock+authenticated browsing and failure-state controls. | End-to-end caller journey on actual mobile devices; independent service capability verification; no claim of ambulance dispatch or live availability. |
+| 16 — Live Digital Queue | Atomic call-next and emergency ordering; concurrency/idempotent tokens, RLS, role isolation, private receipts and Realtime interruption fallback. | Hosted multi-client Realtime/offline and device tests; clinic-approved, evidence-based ETA metric, or explicit honest no-ETA design acceptance. |
+| 17 — Healthcare Network | Admin-reviewed providers, protected edits, clinic linking, private referral inbox and consent-controlled referral sharing. | Full lifecycle and revoke/expiry acceptance, independent provider proof, hosted consent and physical workflow tests. |
+
+**CI evidence (do not conflate commits):** workflow [51935832039](https://github.com/Veganfarmhealth/health/actions/runs/51935832039) on `acc307fb` was **cancelled**, although its premium/multilingual job passed. Workflow [51957089375](https://github.com/Veganfarmhealth/health/actions/runs/51957089375) succeeded on `cb10078b`, but does not validate later commits. Exact branch head `4d311363` introduces authenticated professional-onboarding browser tests; its [integrated QA run 51961660240](https://github.com/Veganfarmhealth/health/actions/runs/51961660240) was still in progress when inspected. Never treat a cancelled or pending run as passing.
+
+**Scope and decision:** No production branch, deployed application, paid service, or hosted medical database changes are authorized by this acceptance ledger. Keep PR #9 draft and unmerged; maintain 9/19 engineering and 0/19 production certified until full acceptance is substantiated. Subsequent development must finish the original workflows rather than count isolated regressions or documentation as completed features.
