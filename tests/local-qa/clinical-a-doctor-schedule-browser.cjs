@@ -62,7 +62,7 @@ const future=h=>new Date(Date.now()+h*3600000).toISOString();
   }finally{await no.ctx.close();}
   const staffPage=await open(browser,reception);try{
    const page=staffPage.page;await page.locator('#workspace').waitFor({state:'visible',timeout:30000});
-   await page.locator('#assignDoctor option').first().waitFor({timeout:30000});
+   await page.waitForFunction(()=>document.querySelectorAll('#assignDoctor option').length>0,{timeout:30000});
    pass('authorized receptionist sees assigned veterinarian without private credentials',
     (await page.locator('#assignDoctor option').count())===1&&!(await page.locator('body').innerText()).includes('registration_number'));
    pass('mobile clinic scheduling fits 390px',await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
@@ -74,7 +74,7 @@ const future=h=>new Date(Date.now()+h*3600000).toISOString();
   }finally{await staffPage.ctx.close();}
   const doctor=await open(browser,vet);try{
    const page=doctor.page;await page.locator('#workspace').waitFor({state:'visible',timeout:30000});
-   await page.locator('#leaveDoctor option').first().waitFor({timeout:30000});
+   await page.waitForFunction(()=>document.querySelectorAll('#leaveDoctor option').length>0,{timeout:30000});
    await page.locator('#leaveStart').fill(new Date(Date.now()+2.5*3600000).toISOString().slice(0,16));
    await page.locator('#leaveEnd').fill(new Date(Date.now()+4*3600000).toISOString().slice(0,16));
    await page.locator('#leaveNote').fill('Synthetic doctor absence; no actual patient affected');
