@@ -78,6 +78,24 @@ async function main(){
    pass('other account cannot download stored synthetic PDF bytes',!file.ok);
    pass('file safety warning does not claim malware scanning',(await page.locator('#medicalRecords').innerText()).includes('do not scan for malware'));
    pass('upload interface remains within mobile viewport',await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+   // Hold a genuine PostgREST private read, simulate leaving this authenticated
+   // page, then release the response. No private data may be re-rendered.
+   let releaseMedical,medicalSeen;
+   const medicalPending=new Promise(resolve=>{medicalSeen=resolve});
+   const holdMedical=new Promise(resolve=>{releaseMedical=resolve});
+   await page.route(/\\/rest\\/v1\\/animal_medical_documents\\?/,async route=>{
+    medicalSeen();await holdMedical;await route.continue();
+   });
+   await page.locator('#medicalRefresh').click();
+   await Promise.race([medicalPending,new Promise((_,reject)=>setTimeout(()=>reject(Error('Medical request did not start')),15000))]);
+   await page.evaluate(()=>window.dispatchEvent(new Event('pagehide')));
+   pass('page exit clears all previously displayed private medical records',
+    await page.locator('#medicalRecords').isHidden()&&(await page.locator('#medicalList').innerText())==='');
+   const lateMedical=page.waitForResponse(r=>r.url().includes('/rest/v1/animal_medical_documents?'),{timeout:15000});
+   releaseMedical();await lateMedical;
+   await page.waitForTimeout(350);
+   pass('delayed private medical response cannot repaint after page exit',
+    await page.locator('#medicalRecords').isHidden()&&(await page.locator('#medicalList').innerText())==='');
   }finally{await current.ctx.close();}
  }finally{await browser.close()}
  console.log('FEATURE13 MEDICAL UPLOAD AUTHENTICATED BROWSER TOTAL '+n+' PASSED; genuine local Auth and Storage');

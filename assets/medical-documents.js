@@ -62,6 +62,9 @@ async function listDocuments(){
      await authCheck();
      if(!confirm('Download a private document? File-format checks do not prove files are malware-free. Open only documents from trusted sources.'))return;
      const {data:blob,error:failure}=await db.storage.from(bucket).download(file.storage_path);
+     if(!current(epoch,owner,request))return;
+     await authCheck();
+     if(!current(epoch,owner,request))return;
      if(failure||!blob)throw Error('Private download denied or file missing.');
      const url=URL.createObjectURL(blob),link=document.createElement('a');
      link.href=url;link.download=file.display_name.replace(/[^a-z0-9._ -]/gi,'_').slice(0,80)+(file.content_type==='application/pdf'?'.pdf':file.content_type==='image/png'?'.png':'.jpg');
@@ -102,13 +105,22 @@ async function listDocuments(){
    let clinicsLoaded=false;
    const loadVerifiedClinics=async()=>{
     if(clinicsLoaded)return;await authCheck();
+    if(!current(epoch,owner,request))return;
     const {data,error}=await db.from('clinics').select('id,name,city').eq('published',true).eq('active',true).eq('verification_status','approved').order('name').limit(100);
+    if(!current(epoch,owner,request))return;
+    await authCheck();
+    if(!current(epoch,owner,request))return;
     if(error)throw Error('Unable to verify clinic directory.');select.replaceChildren(placeholder);
     for(const clinic of data||[]){const option=document.createElement('option');option.value=clinic.id;option.textContent=clinic.name+' · '+clinic.city;select.append(option);}
     clinicsLoaded=true;
    };
    const loadGrants=async()=>{
+    await authCheck();
+    if(!current(epoch,owner,request))return;
     const {data,error}=await db.from('medical_document_grants').select('id,clinic_id,expires_at,revoked_at').eq('document_id',file.id).order('granted_at',{ascending:false});
+    if(!current(epoch,owner,request))return;
+    await authCheck();
+    if(!current(epoch,owner,request))return;
     if(error)throw Error('Could not verify active sharing permissions.');
     currentGrants.replaceChildren();
     for(const grant of data||[]){
@@ -146,6 +158,7 @@ async function listDocuments(){
     finally{shareButton.disabled=false;}
    };
    shareWrap.append(shareButton,shareStatus,currentGrants);
+   if(!current(epoch,owner,request))return;
    card.append(download,remove,shareWrap);e('medicalList').append(card);
    await loadGrants();
    if(!current(epoch,owner,request))return;
