@@ -1,0 +1,40 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,follow"><meta name="referrer" content="strict-origin">
+<title>Professional onboarding review | Veganfarm Health</title><link rel="stylesheet" href="assets/brand.css"><link rel="stylesheet" href="assets/feature19-site.css">
+<style>*{box-sizing:border-box}[hidden]{display:none!important}body{background:#f8f4e8;color:#153d30;margin:0;font:16px system-ui,sans-serif}main{max-width:950px;margin:auto;padding:clamp(16px,4vw,38px)}article,.card{background:#fff;border:1px solid #d3e2d8;border-radius:16px;padding:clamp(16px,3vw,25px);margin:16px 0}button{background:#153d30;color:white;border:1px solid #153d30;border-radius:9px;padding:12px;font:inherit;cursor:pointer;min-height:44px}button:disabled{opacity:.5;cursor:not-allowed}.actions{display:flex;gap:10px;flex-wrap:wrap}p{line-height:1.55;overflow-wrap:anywhere}.muted{color:#4c6859}textarea{width:100%;min-height:100px;border:1px solid #9cb3a3;border-radius:9px;font:inherit;padding:12px}:focus-visible{outline:3px solid #c5a66a;outline-offset:3px}</style>
+</head><body><main><a href="admin.html">← Doctor management</a><h1>Professional onboarding review</h1><p class="muted">Restricted to platform administrators. Verify applicant registration and clinic claims independently before any approval. Approval records a decision only: it never creates vetnow_staff access, Trust Passport verification, or a public clinic.</p>
+<p id="status" role="status" aria-live="polite">Checking administrator authorization…</p><section id="workspace" hidden><button id="refresh" type="button">Refresh pending applications</button><div id="requests"></div><p class="muted">After a legitimate approval, register and independently verify the actual clinic in Doctor Management, then invite the confirmed account through Professional Team. Never auto-approve or auto-publish.</p></section></main>
+<script type="module">
+import{createClient}from'https://esm.sh/@supabase/supabase-js@2.49.4';
+const db=createClient('https://fkktmbffvwyhgcbppwtv.supabase.co','sb_publishable_26iFCMK3wBuxR1kguUBNdw_lrIx9Ed4'),e=id=>document.getElementById(id),say=x=>e('status').textContent=x;
+let uid=null,epoch=0;
+function clear(){epoch++;uid=null;e('workspace').hidden=true;e('requests').replaceChildren();}
+async function check(g,owner){const u=await db.auth.getUser();if(g!==epoch)return false;if(u.error||u.data.user?.id!==owner){clear();throw Error('Admin session ended.');}const a=await db.rpc('check_health_admin');if(g!==epoch)return false;if(a.error||a.data!==true){clear();throw Error('Platform administrator access required.');}return true;}
+function node(tag,value){const x=document.createElement(tag);x.textContent=value;return x;}
+async function load(){const g=++epoch,owner=uid;e('requests').replaceChildren();try{
+ if(!owner||!await check(g,owner))return;
+ const {data,error}=await db.from('professional_onboarding_applications').select('id,applicant_id,requested_role,professional_name,registration_number,registration_authority,clinic_name,city,state,pin_code,submitted_at').eq('status','pending').order('submitted_at',{ascending:true}).limit(100);
+ if(!await check(g,owner))return;if(error)throw Error('Could not load pending applications.');
+ for(const item of data){const card=node('article','');card.append(node('h2',item.professional_name+' · '+item.requested_role.replaceAll('_',' ')));card.append(node('p','Clinic: '+item.clinic_name+' · '+item.city+', '+item.state+' '+item.pin_code));card.append(node('p','Registration: '+item.registration_number+' · '+item.registration_authority));card.append(node('p','Applicant account: '+item.applicant_id));card.append(node('p','Submitted: '+new Date(item.submitted_at).toLocaleString('en-IN')));
+ const label=node('label','Independent review note (minimum 15 characters)');const note=document.createElement('textarea');note.maxLength=2000;note.minLength=15;note.required=true;label.append(note);card.append(label);
+ const actions=node('div','');actions.className='actions';
+ for(const decision of ['approved','rejected']){const button=node('button',decision==='approved'?'Record independent approval':'Reject application');actions.append(button);button.onclick=async()=>{
+  if(note.value.trim().length<15){say('Enter a substantive private review note before deciding.');return;}
+  if(!confirm('Record '+decision+' for this application? No clinic access will be assigned.'))return;
+  for(const b of actions.querySelectorAll('button'))b.disabled=true;
+  try{if(!await check(g,owner))return;const result=await db.rpc('review_professional_onboarding',{p_application_id:item.id,p_decision:decision,p_review_note:note.value.trim()});if(!await check(g,owner))return;if(result.error||result.data!==true)throw Error('Review was rejected or application already decided.');await load();say('Review recorded. Separate credential verification and access assignment remain required.');}
+  catch(err){if(g===epoch){say(err.message);for(const b of actions.querySelectorAll('button'))b.disabled=false;}}
+ };}
+ card.append(actions);e('requests').append(card);
+ }
+ if(!data.length)e('requests').append(node('p','No pending professional applications.'));
+ say('Pending applications loaded. Verify all credentials independently.');
+ }catch(err){if(g===epoch){e('requests').replaceChildren();say(err.message);}}
+}
+async function init(){clear();const g=epoch;try{const u=await db.auth.getUser();if(g!==epoch)return;if(u.error||!u.data.user)throw Error('Sign in with an administrator account through Doctor Management.');uid=u.data.user.id;if(!await check(g,uid))return;e('workspace').hidden=false;await load();}catch(err){if(g===epoch){clear();say(err.message);}}}
+e('refresh').onclick=load;
+db.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT'){clear();say('Signed out.');}});
+window.addEventListener('pagehide',clear);
+window.addEventListener('pageshow',event=>{if(event.persisted)void init();});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)void init();});
+init();
+</script></body></html>
