@@ -94,6 +94,16 @@ async function pageFor(browser,who,path,width=390){
  const directUpdate=await api('/rest/v1/professional_onboarding_applications?id=eq.'+id,
   'PATCH',{status:'approved',reviewed_by:applicant.id},applicant.token);
  pass('applicant cannot forge application review metadata',!directUpdate.ok);
+ const correctionInput={...input,applicant_id:visitor.id,registration_number:'QA-CORRECTION-ONLY'};
+ const correction=await api(endpoint,'POST',correctionInput,visitor.token);
+ pass('separate applicant can submit for correction review',correction.ok);
+ const correctionId=correction.data[0].id;
+ const correctionResult=await rpc('review_professional_onboarding',{p_application_id:correctionId,p_decision:'correction_required',p_review_note:'Synthetic QA: correct registration authority'},admin.token);
+ pass('independent administrator can request correction',correctionResult.ok&&correctionResult.data===true);
+ const corrected=await api(endpoint,'POST',{...correctionInput,registration_authority:'Corrected synthetic authority'},visitor.token);
+ pass('correction permits a new pending submission',corrected.ok&&corrected.data[0].status==='pending');
+ const prior=await api(endpoint+'&id=eq.'+correctionId,'GET',undefined,visitor.token);
+ pass('original correction decision remains in private history',prior.ok&&prior.data[0].status==='correction_required');
  const noClinicGrant=await api('/rest/v1/vetnow_staff?select=clinic_id&user_id=eq.'+applicant.id,
   'GET',undefined,service);
  pass('application approval creates no professional clinic membership',noClinicGrant.ok&&noClinicGrant.data.length===0);

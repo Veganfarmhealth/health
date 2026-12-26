@@ -17,7 +17,7 @@ async function load(){const g=++epoch,owner=uid;e('requests').replaceChildren();
  for(const item of data){const card=node('article','');card.append(node('h2',item.professional_name+' · '+item.requested_role.replaceAll('_',' ')));card.append(node('p','Clinic: '+item.clinic_name+' · '+item.city+', '+item.state+' '+item.pin_code));card.append(node('p','Registration: '+item.registration_number+' · '+item.registration_authority));card.append(node('p','Applicant account: '+item.applicant_id));card.append(node('p','Submitted: '+new Date(item.submitted_at).toLocaleString('en-IN')));
  const label=node('label','Independent review note (minimum 15 characters)');const note=document.createElement('textarea');note.maxLength=2000;note.minLength=15;note.required=true;label.append(note);card.append(label);
  const actions=node('div','');actions.className='actions';
- for(const decision of ['approved','rejected']){const button=node('button',decision==='approved'?'Record independent approval':'Reject application');actions.append(button);button.onclick=async()=>{
+ for(const decision of ['approved','rejected','correction_required']){const button=node('button',decision==='approved'?'Record independent approval':decision==='correction_required'?'Request correction':'Reject application');actions.append(button);button.onclick=async()=>{
   if(note.value.trim().length<15){say('Enter a substantive private review note before deciding.');return;}
   if(!confirm('Record '+decision+' for this application? No clinic access will be assigned.'))return;
   for(const b of actions.querySelectorAll('button'))b.disabled=true;
