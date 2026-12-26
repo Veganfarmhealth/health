@@ -16,29 +16,35 @@ const browser=await chromium.launch();try{
  try{const p=owner.page;await p.locator('#workspace').waitFor({state:'visible',timeout:25000});
   await p.locator('#subject').fill('Synthetic owner support request');await p.locator('#description').fill('Testing real authenticated customer support ticket submission in disposable QA.');
   await p.locator('#submit').click();await p.getByText('Created ticket VFH-S-', {exact:false}).waitFor({timeout:25000});
-  pass('customer submits support ticket via authenticated browser',await p.locator('#tickets article').count()===1);
+  await p.locator('#tickets article').first().waitFor({state:'visible',timeout:25000});
+  pass('customer submits support ticket via authenticated browser',
+    await p.locator('#tickets article').count()===1);
   await p.getByRole('button',{name:'Open conversation'}).click();await p.locator('#conversation').waitFor({state:'visible',timeout:25000});
   await p.locator('#replyText').fill('Customer browser reply on persisted ticket.');await p.locator('#replyButton').click();
   await p.getByText('Customer browser reply on persisted ticket.',{exact:false}).waitFor({timeout:25000});
   pass('customer reply persisted and displayed',await p.locator('#messages').innerText().then(v=>v.includes('Customer browser reply')));
   for(const width of [320,360,390,430,768,1440]){await p.setViewportSize({width,height:900});pass('customer support fits '+width+' pixels',await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));}
   await p.reload();await p.locator('#workspace').waitFor({state:'visible',timeout:25000});
+  await p.locator('#tickets article').first().waitFor({state:'visible',timeout:25000});
   pass('support ticket persists through browser reload',await p.locator('#tickets article').count()===1);
  }finally{await owner.ctx.close()}
  const privacy=await browse(browser,customer,'privacy-requests.html');
  try{const p=privacy.page;await p.locator('#workspace').waitFor({state:'visible',timeout:25000});await p.locator('#details').fill('Please review my private synthetic data access request.');await p.locator('#submit').click();
   await p.getByText('Privacy request received: VFH-P-',{exact:false}).waitFor({timeout:25000});
+  await p.locator('#history article').first().waitFor({state:'visible',timeout:25000});
   pass('privacy request persisted via authenticated customer form',await p.locator('#history article').count()===1);
   p.once('dialog',d=>d.accept());await p.getByRole('button',{name:'Cancel this request'}).click();await p.getByText('Privacy request cancelled.',{exact:false}).waitFor({timeout:25000});pass('owner cancels pending request via authenticated browser',true);
  }finally{await privacy.ctx.close()}
  const adminSupport=await browse(browser,admin,'admin-support.html');
- try{const p=adminSupport.page;await p.locator('#workspace').waitFor({state:'visible',timeout:25000});pass('administrator can access support ticket queue',await p.locator('#results article').count()>=1);
+ try{const p=adminSupport.page;await p.locator('#workspace').waitFor({state:'visible',timeout:25000});await p.locator('#results article').first().waitFor({state:'visible',timeout:25000});
+  pass('administrator can access support ticket queue',await p.locator('#results article').count()>=1);
   await p.locator('#results article button').first().click();await p.locator('#case').waitFor({state:'visible',timeout:25000});
   await p.locator('#nextState').selectOption('pending');await p.locator('#note').fill('Synthetic independent private support decision for authenticated browser regression.');await p.locator('#decision button').click();
   await p.getByText('Private case decision and audit recorded.',{exact:false}).waitFor({timeout:25000});pass('administrator records actual audited ticket decision',true);
  }finally{await adminSupport.ctx.close()}
  const adminPrivacy=await browse(browser,admin,'admin-privacy-requests.html');
  try{const p=adminPrivacy.page;await p.locator('#workspace').waitFor({state:'visible',timeout:25000});
+  await p.locator('#results article').first().waitFor({state:'visible',timeout:25000});
   pass('administrator can view customer private request queue',await p.locator('#results article').count()>=1);
   await p.locator('#results article textarea').first().fill('Reviewing synthetic identity and retention obligations before further processing.');
   await p.locator('#results article button').first().click();await p.getByText('Independent privacy review recorded',{exact:false}).waitFor({timeout:25000});
