@@ -35,6 +35,13 @@ const browser=await chromium.launch();try{
   await p.locator('#history article').first().waitFor({state:'visible',timeout:25000});
   pass('privacy request persisted via authenticated customer form',await p.locator('#history article').count()===1);
   p.once('dialog',d=>d.accept());await p.getByRole('button',{name:'Cancel this request'}).click();await p.getByText('Privacy request cancelled.',{exact:false}).waitFor({timeout:25000});pass('owner cancels pending request via authenticated browser',true);
+  await p.locator('#kind').selectOption('data_correction');
+  await p.locator('#details').fill('Please correct my synthetic contact details after independent identity review.');
+  await p.locator('#submit').click();
+  await p.getByText('Privacy request received: VFH-P-',{exact:false}).waitFor({timeout:25000});
+  await p.locator('#history article').first().waitFor({state:'visible',timeout:25000});
+  pass('separate pending correction request remains available for independent administrator review',
+    (await p.locator('#history').innerText()).includes('data correction'));
  }finally{await privacy.ctx.close()}
  const adminSupport=await browse(browser,admin,'admin-support.html');const adminErrors=[];adminSupport.page.on('pageerror',e=>adminErrors.push(String(e)));adminSupport.page.on('console',m=>{if(m.type()==='error')adminErrors.push('CONSOLE '+m.text())});adminSupport.page.on('requestfailed',req=>adminErrors.push('NETWORK '+req.url().slice(0,100)+' '+req.failure()?.errorText));
  try{const p=adminSupport.page;try{await p.locator('#workspace').waitFor({state:'visible',timeout:25000})}catch(err){throw Error('Support administrator initialization: '+(await p.locator('#status').innerText())+' | errors='+adminErrors.join(' | ')+' | scripts='+JSON.stringify(await p.evaluate(()=>Array.from(document.scripts).map(s=>({type:s.type,src:s.src,length:s.textContent.length}))))+' | url='+p.url()+' '+err.message)};await p.locator('#results article').first().waitFor({state:'visible',timeout:25000});
