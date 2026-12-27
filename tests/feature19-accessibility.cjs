@@ -29,6 +29,13 @@ const pages=['404.html','account-appeal.html','account.html','admin-account-appe
    assert.equal(findings.images,0,path+' images missing alt text: '+findings.images);
    assert.equal(findings.unnamed.length,0,path+' controls without accessible name: '+JSON.stringify(findings.unnamed));
    assert.ok(findings.h1<=1,path+' has multiple page-level h1 headings');
+   if(path==='index.html'){
+    const journeys=await page.evaluate(()=>({emergency:[...document.querySelectorAll('a[href]')].some(a=>a.getAttribute('href')==='emergency.html'&&/emergency guidance/i.test(a.textContent)),professional:[...document.querySelectorAll('a[href]')].some(a=>a.getAttribute('href')==='professional-onboarding.html'&&/professional registration/i.test(a.textContent)),staleEmergency:/does not yet provide emergency dispatch or a verified emergency directory/i.test(document.body.innerText),staleOnboarding:/Professional registration and verification are not open yet/i.test(document.body.innerText)}));
+    assert.equal(journeys.emergency,true,'Homepage must link to public emergency guidance');
+    assert.equal(journeys.professional,true,'Homepage must link to professional onboarding');
+    assert.equal(journeys.staleEmergency,false,'Homepage must not describe implemented emergency guidance as unavailable');
+    assert.equal(journeys.staleOnboarding,false,'Homepage must not claim professional onboarding is closed');
+   }
    count+=3;console.log('PASS Feature19 accessibility '+path+' '+viewport.width);
   }
   await page.close();
