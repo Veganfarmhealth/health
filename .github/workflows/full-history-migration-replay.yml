@@ -2,7 +2,7 @@ name: Full historical migration replay (disposable)
 
 on:
   push:
-    branches: [veganfarm-integration-qa]
+    branches: [veganfarm-integration-qa, veganfarm-clinical-development]
     paths:
       - '.github/workflows/full-history-migration-replay.yml'
       - 'supabase/migrations/**'
@@ -24,7 +24,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: veganfarm-integration-qa
+          ref: ${{ github.ref }}
 
       - uses: supabase/setup-cli@v1
         with:
