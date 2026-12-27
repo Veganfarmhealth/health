@@ -6,7 +6,7 @@ const assert=require('node:assert/strict');
 const {chromium}=require('playwright');
 const AxeBuilder=require('@axe-core/playwright').default;
 const BASE='http://127.0.0.1:4173';
-const paths=['index.html','account.html','doctor.html','appointment.html','booking.html','health-guide.html','emergency.html','pro.html','vetnow.html','admin.html','pricing.html','professional-settings.html','professional-notifications.html','professional-team.html','professional-rescue.html','professional-profile.html','capabilities.html','verification.html','profile-review.html','pricing-admin.html','rescue-review.html','rescue-admin.html','404.html','auth-callback.html','professional-reception.html','appointment-qr.html','animal-health-id.html'];
+const paths=['404.html','account-appeal.html','account.html','admin-account-appeals.html','admin-account-discovery.html','admin-account-enforcement.html','admin-healthcare-network.html','admin-identity-review.html','admin-professional-applications.html','admin-verified-reviews.html','admin.html','animal-caregiver.html','animal-health-id.html','appointment-qr.html','appointment.html','auth-callback.html','booking.html','capabilities.html','caregiver-medical.html','doctor.html','emergency.html','health-guide.html','healthcare-network.html','healthcare-provider.html','index.html','medical-timeline.html','pricing-admin.html','pricing.html','pro.html','professional-clinical-records.html','professional-doctor-schedule.html','professional-medical-shares.html','professional-notifications.html','professional-onboarding.html','professional-profile.html','professional-queue.html','professional-reception.html','professional-referrals.html','professional-rescue.html','professional-reviews.html','professional-settings.html','professional-team.html','profile-review.html','queue-board.html','queue-status.html','rescue-admin.html','rescue-review.html','reviews.html','top-doctors.html','verification.html','vetnow.html'];
 (async()=>{
  const browser=await chromium.launch({headless:true});
  let scans=0,serious=0;
@@ -36,7 +36,7 @@ const paths=['index.html','account.html','doctor.html','appointment.html','booki
    await context.close();
   }
  }finally{await browser.close()}
- assert.equal(scans,54,'27 pages at desktop and mobile');
+ assert.equal(scans,102,'51 pages at desktop and mobile');
  assert.equal(serious,0,'Critical or serious axe violations require correction');
  console.log('FEATURE19 AXE STATIC AUDIT PASSED '+scans+' scans; moderate/minor findings still need triage; authenticated dynamic states not certified');
 })().catch(e=>{console.error('FAIL axe static audit '+String(e.message||e));process.exitCode=1});
