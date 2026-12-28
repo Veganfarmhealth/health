@@ -103,7 +103,7 @@ e('leaveForm').onsubmit=async ev=>{
   e('leaveForm').reset();e('leaveStatus').textContent='Doctor leave recorded; unbooked overlapping slots closed.';await refresh();
  }catch(err){e('leaveStatus').textContent=err.message}finally{btn.disabled=false}
 };
-e('clinic').onchange=refresh;e('refresh').onclick=refresh;
+e('clinic').onchange=refresh;e('refresh').onclick=async()=>{e('refresh').disabled=true;try{await init()}finally{e('refresh').disabled=false}};
 db.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT'){reset();e('status').textContent='Signed out.'}});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)void init()});
 window.addEventListener('pageshow',ev=>{if(ev.persisted)void init()});
