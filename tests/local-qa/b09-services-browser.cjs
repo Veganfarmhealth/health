@@ -82,8 +82,8 @@ async function widths(p,name){for(const width of [320,360,390,430,768,1440]){
   const reviewer=await visit(browser,senior,"admin-professional-applications.html");
   try{
    const p=reviewer.page;await p.locator("#workspace").waitFor({state:"visible",timeout:30000});
-   await p.locator("#requests [data-verification-stage=identity]").first().waitFor({timeout:30000});
-   const row=p.locator("#requests [data-verification-stage=identity]").first();
+   const row=p.locator("#requests article").filter({hasText:applicant.id}).first().locator("[data-verification-stage=identity]");
+   await row.waitFor({state:"visible",timeout:30000});
    await row.locator("select").selectOption("needs_evidence");
    await row.locator("textarea").fill("Provide independent private evidence of identity for this synthetic QA case.");
    p.once("dialog",d=>d.accept());
