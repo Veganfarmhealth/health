@@ -141,6 +141,20 @@ async function pageFor(browser,who,path,width=390){
  assert.ok(wrongClinic.ok&&wrongClinic.data?.[0]?.id,'Unrelated verified clinic fixture must exist');
  pass('reviewed registration cannot be assigned to unrelated clinic',
   !(await rpc('issue_reviewed_professional_invitation',{...activationArgs,p_clinic_id:wrongClinic.data[0].id},admin.token)).ok);
+ // B-09 safety gate: a reviewed application is not an independently verified professional.
+ const withoutStages=await rpc('issue_reviewed_professional_invitation',activationArgs,admin.token);
+ pass('application approval alone cannot bypass four independent verification stages',!withoutStages.ok);
+ const evidence='Synthetic disposable QA reviewer evidence reference 55555';
+ for(const stage of ['identity','registration','qualifications','clinic']){
+  const decision=await rpc('record_professional_verification_stage',{
+   p_application:id,p_stage:stage,p_state:'verified',p_evidence:evidence,
+   p_reason:'Independently reviewed synthetic '+stage+' evidence for this isolated candidate'
+  },admin.token);
+  pass('authorized independent reviewer records '+stage+' stage',decision.ok&&decision.data===true);
+ }
+ const stageSnapshot=await rpc('admin_professional_verification_stages',{p_application:id},admin.token);
+ pass('four independent evidence-backed verification milestones recorded',
+   stageSnapshot.ok&&stageSnapshot.data.length===4&&stageSnapshot.data.every(x=>x.state==='verified'));
  const invitationIssued=await rpc('issue_reviewed_professional_invitation',activationArgs,admin.token);
  pass('independent administrator issues verified application-bound invitation',
   invitationIssued.ok&&/^[0-9a-f-]{36}$/i.test(invitationIssued.data));
