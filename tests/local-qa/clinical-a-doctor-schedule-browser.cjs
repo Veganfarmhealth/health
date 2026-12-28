@@ -89,9 +89,16 @@ const future=h=>new Date(Date.now()+h*3600000).toISOString();
    const cancelled=await api('/rest/v1/clinical_doctor_leave?select=cancelled_at&id=eq.'+leave.data[0].id,'GET',undefined,service);
    pass('doctor can revoke leave without accidentally reopening closed slots',cancelled.ok&&cancelled.data.length===1&&!!cancelled.data[0].cancelled_at);
    const removed=await api('/rest/v1/vetnow_staff?clinic_id=eq.'+clinicId+'&user_id=eq.'+vet.id,'DELETE',undefined,service);assert.ok(removed.ok);
-   await page.locator('#refresh').click();
+   const revokedMutation=await api('/rest/v1/rpc/record_clinical_doctor_leave','POST',{
+    p_clinic:clinicId,p_doctor:vet.id,p_start:future(5),p_end:future(6),
+    p_note:'Synthetic QA role revoked; doctor operation must be denied'
+   },vet.token);
+   pass('existing veterinarian JWT cannot write doctor leave after role revocation',!revokedMutation.ok);
+   // A session/visibility recheck may already have hidden the workspace.
+   // Do not click a hidden button; retain the backend denial assertion.
+   if(await page.locator('#workspace').isVisible())await page.locator('#refresh').click();
    await page.locator('#workspace').waitFor({state:'hidden',timeout:30000});
-   pass('doctor loses active mobile scheduling workspace immediately after role revocation',await page.locator('#workspace').isHidden());
+   pass('revalidated revoked doctor cannot see mobile scheduling workspace',await page.locator('#workspace').isHidden());
   }finally{await doctor.ctx.close();}
  }finally{await browser.close();}
  console.log('FEATURE10 DOCTOR SCHEDULE AUTHENTICATED MOBILE CHROMIUM '+count+' PASSED');
