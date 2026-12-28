@@ -50,7 +50,9 @@ const future=ms=>new Date(Date.now()+ms).toISOString();
  const applicationId=reviewedApp.data[0].id;
  pass('reviewed application alone grants no clinical authorization',
   !(await rpc('issue_reviewed_professional_invitation',{p_application_id:applicationId,p_clinic_id:cid},administrator.token)).ok);
- const evidence='Synthetic QA evidence reference, not a genuine credential';
+ const evidence='Synthetic QA reviewer citation only: not a real veterinary credential';
+ const verifiedSession=await rpc('my_health_account_status',{},administrator.token);
+ assert.ok(verifiedSession.ok,'Independent reviewer retains active authorization');
  for(const stage of ['identity','registration','qualifications','clinic']){
   const r=await rpc('record_professional_verification_stage',{
    p_application:applicationId,p_stage:stage,p_state:'verified',p_evidence:evidence,
