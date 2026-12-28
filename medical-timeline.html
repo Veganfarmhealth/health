@@ -27,7 +27,7 @@ body{background:#f8f4e8}main{max-width:1010px}.medical-hero{padding:clamp(22px,4
 <label>Private recovery image (PNG or JPEG, maximum 2 MB)<input id="photoFile" type="file" accept="image/png,image/jpeg" required></label>
 <label>Optional observation note<textarea id="photoNote" maxlength="240" rows="2"></textarea></label>
 <button id="photoSubmit" type="submit">Save private recovery photograph</button></form><p id="photoStatus" role="status" aria-live="polite"></p>
-<div id="photoList" aria-live="polite"></div><button id="photoCompareButton" type="button">Compare before and after photographs</button>
+<div id="photoList" aria-live="polite"></div><button id="photoCompareButton" type="button" disabled>Compare before and after photographs</button>
 <div id="photoComparison" aria-live="polite"></div></section>
 <section class="card"><h2>Veterinarian-authored history</h2><div id="timeline" aria-live="polite"></div></section>
 <section class="card"><h2>Veterinarian-authored prescriptions</h2><p class="note">These are records of instructions provided by your veterinarian, not automated medical advice. Contact the prescriber before changing any treatment.</p><div id="prescriptions" aria-live="polite"></div></section><section class="card"><h2>Owner-reported recovery updates</h2><div id="reports" aria-live="polite"></div></section>
@@ -49,6 +49,7 @@ function clearRecoveryPhotos(){
  for(const url of photoObjectURLs)URL.revokeObjectURL(url);
  photoObjectURLs=[];recoveryPhotoRows=[];
  e('photoList').replaceChildren();e('photoComparison').replaceChildren();
+ e('photoCompareButton').disabled=true;
  e('photoStatus').textContent='';
 }
 const makePrivatePhotoURL=async path=>{
@@ -61,6 +62,7 @@ async function refreshRecoveryPhotos(){
  const token=++recoveryPhotoEpoch,animal=e('animal').value,account=uid;
  for(const url of photoObjectURLs)URL.revokeObjectURL(url);
  photoObjectURLs=[];recoveryPhotoRows=[];e('photoList').replaceChildren();e('photoComparison').replaceChildren();
+ e('photoCompareButton').disabled=true;
  if(!account||!animals.has(animal))return;
  await auth();
  const response=await db.from('animal_recovery_photos')
@@ -91,6 +93,11 @@ async function refreshRecoveryPhotos(){
    }catch(err){e('photoStatus').textContent=err.message;del.disabled=false}
   };row.append(del);e('photoList').append(row);
  }
+ // Comparison becomes available only after both private stages have finished
+ // loading for this exact owner, animal, and refresh epoch.
+ if(token===recoveryPhotoEpoch&&uid===account&&e('animal').value===animal){
+  e('photoCompareButton').disabled=!recoveryPhotoRows.some(x=>x.stage==='before')||!recoveryPhotoRows.some(x=>x.stage==='after');
+ }
 }
 e('photoForm').onsubmit=async event=>{
  event.preventDefault();const btn=e('photoSubmit'),animal=e('animal').value,file=e('photoFile').files[0],account=uid;
@@ -120,19 +127,31 @@ e('photoForm').onsubmit=async event=>{
  }finally{btn.disabled=false}
 };
 e('photoCompareButton').onclick=async()=>{
- const epoch=recoveryPhotoEpoch,animal=e('animal').value;
- e('photoComparison').replaceChildren();
+ const button=e('photoCompareButton');if(button.disabled)return;
+ const epoch=recoveryPhotoEpoch,animal=e('animal').value,account=uid;
  const before=recoveryPhotoRows.find(x=>x.stage==='before'),after=recoveryPhotoRows.find(x=>x.stage==='after');
- if(!before||!after){e('photoComparison').append(text('p','Add both before and after photographs to compare privately.'));return}
+ e('photoComparison').replaceChildren();
+ if(!before||!after){button.disabled=true;e('photoComparison').append(text('p','Add both before and after photographs to compare privately.'));return}
+ button.disabled=true;
  try{
   await auth();
-  for(const photo of [before,after]){
-   const img=document.createElement('img');img.alt='Private '+photo.stage+' recovery comparison';img.style.cssText='max-width:45%;height:auto;margin:8px;border-radius:10px';
-   img.src=await makePrivatePhotoURL(photo.storage_path);
-   if(epoch!==recoveryPhotoEpoch||animal!==e('animal').value)return;
-   e('photoComparison').append(img);
+  const photos=await Promise.all([before,after].map(async photo=>({
+   photo,url:await makePrivatePhotoURL(photo.storage_path)
+  })));
+  if(epoch!==recoveryPhotoEpoch||account!==uid||animal!==e('animal').value){
+   for(const {url} of photos){URL.revokeObjectURL(url);photoObjectURLs=photoObjectURLs.filter(x=>x!==url)}
+   return;
   }
- }catch(err){e('photoComparison').replaceChildren(text('p','Private recovery comparison unavailable.'))}
+  for(const {photo,url} of photos){
+   const img=document.createElement('img');img.alt='Private '+photo.stage+' recovery comparison';img.style.cssText='max-width:45%;height:auto;margin:8px;border-radius:10px';
+   img.src=url;e('photoComparison').append(img);
+  }
+ }catch(err){
+  if(epoch===recoveryPhotoEpoch&&uid===account&&animal===e('animal').value)
+   e('photoComparison').replaceChildren(text('p','Private recovery comparison unavailable. Refresh your private photo history and retry.'));
+ }finally{
+  if(epoch===recoveryPhotoEpoch&&uid===account&&animal===e('animal').value)button.disabled=false;
+ }
 };
 
 async function refreshVaccinations(){

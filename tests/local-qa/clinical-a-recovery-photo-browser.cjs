@@ -73,6 +73,16 @@ async function sessionPage(browser,person,animal){
    pass('exactly two genuine private Storage upload requests',postCount===2);
    const rows=await api('/rest/v1/animal_recovery_photos?select=id,stage,storage_path&animal_id=eq.'+animal,'GET',undefined,owner.token);
    pass('two metadata rows preserve separate before and after stages',rows.ok&&rows.data.length===2);
+   // The API can commit photo metadata before the owner's private Storage
+   // previews finish loading. Do not click during that authenticated refresh.
+   await page.waitForFunction(()=>{
+    const images=[...document.querySelectorAll('#photoList img')];
+    return !document.querySelector('#photoCompareButton')?.disabled
+     &&images.length===2
+     &&images.every(img=>img.getAttribute('src')?.startsWith('blob:'));
+   },null,{timeout:30000});
+   pass('before and after private previews finish loading before comparison',
+     await page.locator('#photoList img').count()===2);
    await page.locator('#photoCompareButton').click();
    await page.locator('#photoComparison img').first().waitFor({state:'visible',timeout:30000});
    pass('before and after comparison displays two locally downloaded private images',
