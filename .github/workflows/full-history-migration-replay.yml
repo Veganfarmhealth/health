@@ -2,18 +2,14 @@ name: Full historical migration replay (disposable)
 
 on:
   push:
-    branches: [veganfarm-integration-qa]
-    paths:
-      - '.github/workflows/full-history-migration-replay.yml'
-      - 'supabase/migrations/**'
-      - 'tests/local-qa/historical-foundation.sql'
+    branches: [veganfarm-integration-qa, veganfarm-a07-isolated-reconciliation]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: full-history-migration-replay
+  group: full-history-migration-replay-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -24,7 +20,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: veganfarm-integration-qa
+          ref: ${{ github.sha }}
 
       - uses: supabase/setup-cli@v1
         with:
