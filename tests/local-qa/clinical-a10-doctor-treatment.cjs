@@ -39,6 +39,16 @@ const future=ms=>new Date(Date.now()+ms).toISOString();
   status:'approved',reviewed_by:administrator.id,reviewed_at:now,review_note:'Synthetic independent validation for isolated QA only'
  },service);
  assert.ok(app.ok,'Approved synthetic professional onboarding fixture');
+ assert.ok(app.data?.[0]?.id,'Synthetic approved application ID required');
+ for(const stage of ['identity','registration','qualifications','clinic']){
+  const verified=await rpc('record_professional_verification_stage',{
+   p_application:app.data[0].id,p_stage:stage,p_state:'verified',
+   p_evidence:'Disposable A10+B09 independent synthetic evidence for '+stage,
+   p_reason:'Synthetic QA reviewer independently recorded '+stage+' prior to clinical access'
+  },administrator.token);
+  assert.ok(verified.ok&&verified.data===true,'B09 verified '+stage+' stage required for A10 doctor eligibility');
+ }
+ pass('A10 clinical doctor requires B09 four-stage independent verification',true);
  const members=await req('/rest/v1/vetnow_staff','POST',[
   {clinic_id:cid,user_id:doctor.id,professional_role:'veterinarian'},
   {clinic_id:cid,user_id:clerk.id,professional_role:'receptionist'}
