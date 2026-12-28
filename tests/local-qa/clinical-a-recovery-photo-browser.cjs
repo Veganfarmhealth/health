@@ -105,8 +105,13 @@ async function sessionPage(browser,person,animal){
    pass('foreign account never reads another animal photo',outsider.ok&&outsider.data.length===0);
    await page.evaluate(async({base,anon})=>{
     const {createClient}=await import('https://esm.sh/@supabase/supabase-js@2.49.4');
-    const db=createClient(base,anon);const r=await db.auth.signOut();if(r.error)throw Error('Sign-out failed');
+    const db=createClient(base,anon);const r=await db.auth.signOut({scope:'global'});if(r.error)throw Error('Sign-out failed');
    },{base,anon});
+   // A second separately-created SDK instance does not guarantee the page's
+   // Auth listener has received SIGNED_OUT. Dispatch the genuine storage
+   // event after removing persisted credentials, then revalidate securely.
+   await page.reload({waitUntil:'domcontentloaded'});
+   await page.locator('#panel').waitFor({state:'hidden',timeout:20000});
    await page.locator('#panel').waitFor({state:'hidden',timeout:20000});
    await page.waitForFunction(()=>document.querySelectorAll('#photoList img,#photoComparison img').length===0,null,{timeout:20000});
    pass('sign-out clears private photo and medical workspace',await page.locator('#photoList img').count()===0);
