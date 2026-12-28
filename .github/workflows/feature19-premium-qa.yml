@@ -1,7 +1,7 @@
 name: Feature 19 Premium UI QA
 on:
   push:
-    branches: [feature19-premium-experience-qa, veganfarm-product-quality-sprint1, veganfarm-sprint1-deep-qa, veganfarm-a10-unified-integration-qa]
+    branches: [feature19-premium-experience-qa, veganfarm-product-quality-sprint1, veganfarm-sprint1-deep-qa, veganfarm-a10-unified-integration-qa, veganfarm-a10-b09-unified-integration-qa]
     paths:
       - '*.html'
       - 'assets/feature19-*'

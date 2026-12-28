@@ -31,6 +31,8 @@ on:
       - 'admin-account-discovery.html'
       - 'admin-account-enforcement.html'
       - '.github/workflows/b05-account-discovery-qa.yml'
+      - 'tests/local-qa/professional-onboarding-browser.cjs'
+      - 'tests/local-qa/clinical-a10-doctor-treatment.cjs'
       - 'supabase/migrations/20261228071000_support_private_attachments.sql'
       - 'supabase/migrations/20261228074000_professional_verification_stages.sql'
       - 'supabase/migrations/20261228081000_professional_activation_stage_gate.sql'
