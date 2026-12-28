@@ -48,5 +48,5 @@ using (
 
 comment on function health_private.health_account_usable() is
  'Current real auth.sessions row, signed-in user, and active account required. Old signed JWT loses RLS access immediately after session deletion or platform suspension.';
-comment on policy vfh_sensitive_storage_live_session_and_no_sign on storage.objects is
- 'Deny signed URL creation from private medical and animal photo buckets; permit authenticated Storage operations only with live GoTrue session. Existing signed URLs issued before this policy are NOT retrospectively revocable.';
+-- storage.objects is owned by the Storage service; do not COMMENT ON POLICY
+-- from the ordinary migration role. Security rationale is recorded above.
