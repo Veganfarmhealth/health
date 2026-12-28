@@ -79,6 +79,9 @@ async function refreshRecoveryPhotos(){
   const img=document.createElement('img');img.alt='Owner-private '+photo.stage+' recovery observation';img.style.cssText='max-width:100%;max-height:240px;display:block;margin:9px 0;border-radius:9px';row.append(img);
   try{const url=await makePrivatePhotoURL(photo.storage_path);if(token!==recoveryPhotoEpoch||uid!==account||e('animal').value!==animal)return;img.src=url}
   catch{row.append(text('p','Private preview unavailable.'))}
+  // An in-flight private preview can fail after sign-out. Never append the
+  // stale row or its photograph once the authenticated epoch is revoked.
+  if(token!==recoveryPhotoEpoch||uid!==account||e('animal').value!==animal)return;
   const del=text('button','Remove private photo');del.type='button';del.onclick=async()=>{
    if(!confirm('Permanently remove this private recovery photograph?'))return;
    del.disabled=true;

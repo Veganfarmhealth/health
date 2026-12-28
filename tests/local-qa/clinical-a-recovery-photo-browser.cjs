@@ -107,7 +107,8 @@ async function sessionPage(browser,person,animal){
     const db=createClient(base,anon);const r=await db.auth.signOut();if(r.error)throw Error('Sign-out failed');
    },{base,anon});
    await page.locator('#panel').waitFor({state:'hidden',timeout:20000});
-   pass('sign-out clears private photo and medical workspace',await page.locator('#photoList img').count()===0);
+   await page.waitForFunction(()=>document.querySelectorAll('#photoList img, #photoComparison img').length===0,null,{timeout:10000});
+   pass('sign-out clears private photo and medical workspace',await page.locator('#photoList img, #photoComparison img').count()===0);
   }finally{await own.context.close()}
  }finally{await browser.close()}
  console.log('A-06 PRIVATE RECOVERY PHOTO AUTHENTICATED BROWSER '+n+' PASSED');
