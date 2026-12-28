@@ -15,30 +15,42 @@
 <p>Delete removes your private file and its document entry. No doctor or receptionist can access these documents without a future explicit sharing workflow.</p>
 </section><section id="settings" class="premium-settings"><div class="settings-heading"><small>YOUR PERSONAL SPACE</small><h2>Settings & preferences</h2><p>Make Veganfarm Health work for you.</p></div><label>Appearance<select id="appearance"><option value="system">System default</option><option value="light">Light</option><option value="dark">Dark</option></select></label><label>Preferred language<select id="prefLang"><option value="en">English</option><option value="hi">हिन्दी</option><option value="mr">मराठी</option><option value="gu">ગુજરાતી</option></select></label><p id="langNote">Language preference is saved on this device. Full website translations are not yet available.</p><p><a href="mailto:veganfarmmovement@gmail.com?subject=Veganfarm%20Health%20Support">Contact support team →</a></p><p><a href="#appointments">Appointment history →</a></p><p><a href="#profile">Edit personal details →</a></p><p><a href="#animals">My saved animals →</a></p><p><a href="mailto:veganfarmmovement@gmail.com?subject=Veganfarm%20Health%20Privacy%20Request">Privacy and account deletion requests →</a></p></section><h2>My profile</h2><form id="profile"><label>Full name<input name="full_name"></label><label>Phone<input name="phone" type="tel"></label><label>City<input name="city"></label><button>Save profile</button></form><h2>Animal health guidance</h2><p><a href="health-guide.html">Describe symptoms and find veterinary care</a></p><h2>My animals</h2><form id="animal"><label>Animal name<input name="name" required></label><label>Species<input name="species" required></label><label>Notes<textarea name="notes"></textarea></label><button>Add animal</button></form><div id="animals"></div></section></main><script src="assets/appointment-card.js"></script><script type="module">import{createClient}from'https://esm.sh/@supabase/supabase-js@2.49.4';const db=createClient('https://fkktmbffvwyhgcbppwtv.supabase.co','sb_publishable_26iFCMK3wBuxR1kguUBNdw_lrIx9Ed4');const e=id=>document.getElementById(id),msg=t=>e('status').textContent=t;let user,accountName='';const next=new URLSearchParams(location.search).get('next');const safeNext=next&&/^(?:index\.html|doctor\.html|appointment\.html|health-guide\.html|booking\.html|pricing\.html|animal-health-id\.html|appointment-qr\.html|queue-status\.html|reviews\.html|caregiver-medical\.html|medical-timeline\.html|healthcare-network\.html)(?:[?#][^\r\n]*)?$/.test(next)?next:null;const callback=new URL('account.html',location.href);if(safeNext)callback.searchParams.set('next',safeNext); e('emailLogin').onsubmit=async ev=>{ev.preventDefault();const button=ev.target.querySelector('button');button.disabled=true;try{const{error}=await db.auth.signInWithOtp({email:ev.target.elements.email.value.trim(),options:{emailRedirectTo:callback.href}});msg(error?error.message:'Check your inbox for your secure sign-in link.');}catch(err){msg('Unable to send login link. Please try again.');}finally{button.disabled=false;}}; e('google').onclick=async()=>{const{error}=await db.auth.signInWithOAuth({provider:'google',options:{redirectTo:callback.href}});if(error)msg('Google sign-in is not available yet. Please use email sign-in.');};e('logout').onclick=async()=>{const{error}=await db.auth.signOut();if(error){msg(error.message);return;}location.replace('account.html');};db.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT'){e('account').hidden=true;e('login').hidden=false;location.replace('account.html');}});async function animals(){const{data,error}=await db.from('customer_animals').select('*').order('created_at');if(error){msg(error.message);return;}e('animals').replaceChildren();for(const a of data){const p=document.createElement('p');p.textContent=a.name+' · '+a.species+(a.notes?' · '+a.notes:'');e('animals').append(p);}}async function appointments(){
  const{data,error}=await db.from('appointment_requests')
- .select('id,animal_name,reason,requested_at,slot_id,clinic_id,status,status_note,rescue_case,rescue_species,reschedule_target_slot_id,reschedule_requested_at')
+ .select('id,animal_id,animal_name,reason,requested_at,slot_id,clinic_id,status,status_note,rescue_case,rescue_species,reschedule_target_slot_id,reschedule_requested_at')
  .eq('user_id',user.id).order('requested_at',{ascending:false}).limit(150);
  const target=e('appointmentList');target.replaceChildren();
  if(error){target.textContent='Unable to load your appointments. Retry after checking your connection.';return;}
  if(!data?.length){target.textContent='No appointment requests yet. Find a verified clinic to request a free booking.';return;}
- const ids=[...new Set(data.map(x=>x.clinic_id))];
+ const selectedAnimal=new URLSearchParams(location.search).get('animal');
+ const visibleAppointments=selectedAnimal?data.filter(a=>a.animal_id===selectedAnimal):data;
+ if(selectedAnimal&&!visibleAppointments.length){target.textContent='No appointments explicitly linked to this animal. Historical name-only bookings are not automatically linked.';return;}
+ const ids=[...new Set(visibleAppointments.map(x=>x.clinic_id))];
  const{data:listed}=await db.from('public_clinics').select('id,name,doctor_details,address,city,state,pin_code,phone,consultation_fee_paise').in('id',ids);
  const clinics=new Map((listed||[]).map(c=>[c.id,c]));
  const eventsById=new Map();
  const {data:evs}=await db.from('appointment_events').select('appointment_id,event_kind,old_status,new_status,details,occurred_at')
- .in('appointment_id',data.map(x=>x.id)).order('occurred_at',{ascending:true}).limit(1000);
+ .in('appointment_id',visibleAppointments.map(x=>x.id)).order('occurred_at',{ascending:true}).limit(1000);
  for(const event of evs||[]){const arr=eventsById.get(event.appointment_id)||[];arr.push(event);eventsById.set(event.appointment_id,arr);}
+ const [queueResult,checkinResult]=await Promise.all([
+  db.from('clinic_queue_entries').select('appointment_id,token_number,status').in('appointment_id',visibleAppointments.map(x=>x.id)),
+  db.from('reception_checkins').select('appointment_id').in('appointment_id',visibleAppointments.map(x=>x.id))
+ ]);
+ const queueByAppointment=new Map((queueResult.data||[]).map(q=>[q.appointment_id,q]));
+ const checkedInAppointments=new Set((checkinResult.data||[]).map(x=>x.appointment_id));
  const upcoming=document.createElement('div'),past=document.createElement('div');
  const uHeading=document.createElement('h3');uHeading.textContent='Upcoming and pending';
  const pHeading=document.createElement('h3');pHeading.textContent='History';
  target.append(uHeading,upcoming,pHeading,past);
  let u=0,p=0;
  const makeButton=(label,handler)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=handler;return b;};
- for(const a of data){
+ for(const a of visibleAppointments){
   const clinic=clinics.get(a.clinic_id)||{name:'Clinic details unavailable'};
   const container=document.createElement('article');container.className='appointment-row';
   const heading=document.createElement('h4');heading.textContent=(a.rescue_case?'Rescued '+a.rescue_species+' · ':'')+a.animal_name+' · '+clinic.name;
   const summary=document.createElement('p');summary.textContent=(VFAppointment.statusLabels[a.status]||a.status)+' · '+VFAppointment.ist(a.requested_at);
   container.append(heading,summary);
+  if(checkedInAppointments.has(a.id)){const arrival=document.createElement('p');arrival.className='appointment-muted';arrival.textContent='Checked in · Reception arrival verified';container.append(arrival);}
+  const queueRecord=queueByAppointment.get(a.id);
+  if(queueRecord){const queueLine=document.createElement('p');queueLine.className='appointment-muted';queueLine.textContent='Queue token '+queueRecord.token_number+' · '+queueRecord.status.replaceAll('_',' ');container.append(queueLine);}
   if(a.status_note){const note=document.createElement('p');note.className='appointment-muted';note.textContent='Clinic note: '+a.status_note;container.append(note);}
   if(a.reschedule_target_slot_id){const msgRow=document.createElement('p');msgRow.textContent='Reschedule requested on '+VFAppointment.ist(a.reschedule_requested_at)+'. Existing appointment time remains reserved until clinic approval.';container.append(msgRow);}
   const actions=document.createElement('div');actions.className='appointment-actions';
@@ -91,5 +103,6 @@
  }
  if(!u)upcoming.textContent='No upcoming appointments.';
  if(!p)past.textContent='No completed, cancelled or rejected appointments.';
+ if(selectedAnimal){const help=document.createElement('p');help.className='appointment-muted';help.textContent='Historical name-only bookings are not automatically linked to this animal.';target.append(help);}
 }
 async function init(){const{data}=await db.auth.getUser();user=data.user;if(!user){e('login').hidden=false;msg('');return;}if(safeNext){location.replace(safeNext);return;}msg('');e('welcomeTitle').textContent="Your animal care account";e('login').hidden=true;e('account').hidden=false;e('email').textContent=user.email;const{data:p,error}=await db.from('customer_profiles').select('*').eq('user_id',user.id).maybeSingle();if(error)msg(error.message);if(p){accountName=p.full_name?.trim()||'';for(const k of ['full_name','phone','city'])e('profile').elements[k].value=p[k]??'';}await animals();await appointments();}e('profile').onsubmit=async ev=>{ev.preventDefault();const{error}=await db.from('customer_profiles').upsert({...Object.fromEntries(new FormData(ev.target)),user_id:user.id});msg(error?error.message:'Profile saved');};e('animal').onsubmit=async ev=>{ev.preventDefault();const{error}=await db.from('customer_animals').insert({...Object.fromEntries(new FormData(ev.target)),user_id:user.id});msg(error?error.message:'Animal saved');if(!error){ev.target.reset();animals();}};const pref=e('prefLang');pref.value=localStorage.getItem('vf-language')||'en';pref.onchange=()=>{localStorage.setItem('vf-language',pref.value);msg('Language preference saved on this device.');};const appearance=e('appearance');function applyTheme(v){document.documentElement.dataset.appearance=v;localStorage.setItem('vf-appearance',v);}appearance.value=localStorage.getItem('vf-appearance')||'system';applyTheme(appearance.value);appearance.onchange=()=>applyTheme(appearance.value);init().catch(()=>msg("Unable to load your account. Please refresh and try again."));</script><script type="module" src="assets/medical-documents.js"></script></html>
