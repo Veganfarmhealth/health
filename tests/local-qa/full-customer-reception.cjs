@@ -87,6 +87,7 @@ async function sessionPage(browser,identity,path){
    await own.page.locator("#details").waitFor({state:"visible",timeout:35000});
    await own.page.waitForFunction(id=>[...document.querySelectorAll("#when option")].some(o=>o.value===id),slot.data[0].id,{timeout:30000});
    await own.page.locator("#when").selectOption(slot.data[0].id);
+   await own.page.locator("#animal").selectOption(animal.data[0].id);
    await own.page.locator("#reason").fill("Synthetic QA visit with no real treatment");
    pass("Booking and advance remain zero",(await own.page.locator("#bookingReview").innerText()).includes("Booking fee: ₹0 · Advance: ₹0"));
    await own.page.locator("#confirmReview").check();
