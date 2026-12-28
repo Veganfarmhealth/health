@@ -58,6 +58,7 @@ const future=ms=>new Date(Date.now()+ms).toISOString();
    p_application:applicationId,p_stage:stage,p_state:'verified',p_evidence:evidence,
    p_reason:'Independent synthetic '+stage+' check for disposable clinical workflow'
   },administrator.token);
+  if(!r.ok||r.data!==true)throw Error('Independent '+stage+' stage failed, HTTP '+r.status+': '+String(r.data?.code||'unknown')+' '+String(r.data?.message||'unknown').slice(0,200));
   pass('independent '+stage+' verification required for clinical access',r.ok&&r.data===true);
  }
  const memberVerification=await rpc('admin_professional_verification_stages',{p_application:applicationId},administrator.token);
