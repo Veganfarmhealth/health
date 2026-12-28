@@ -1,7 +1,7 @@
 /* A-10: genuine disposable GoTrue/JWT QR → doctor → completion → admin metrics.
  * Never run against hosted patient data or a hosted Supabase API.
  */
-const assert=require('node:assert/strict'),{randomUUID}=require('node:crypto');
+const assert=require('node:assert/strict'),{randomUUID}=require('node:crypto'),{execFileSync}=require('node:child_process');
 const base='http://127.0.0.1:54321',anon=process.env.QA_ANON_KEY,service=process.env.QA_SERVICE_KEY;
 assert.ok(anon&&service,'Disposable Supabase Auth credentials required');
 if(process.env.QA_PROJECT_URL&&process.env.QA_PROJECT_URL!==base)throw Error('Refusing hosted clinical QA');
@@ -40,6 +40,28 @@ const future=ms=>new Date(Date.now()+ms).toISOString();
  },service);
  assert.ok(app.ok,'Approved synthetic professional onboarding fixture');
  assert.ok(app.data?.[0]?.id,'Synthetic approved application ID required');
+
+ // The synthetic application references the already verified clinic's
+ // registration, so B05 correctly flags an exact credential collision.
+ // Retain the security gate and exercise genuine independent senior review.
+ const collisionDenied=await rpc('record_professional_verification_stage',{
+  p_application:app.data[0].id,p_stage:'registration',p_state:'verified',
+  p_evidence:'Synthetic independent credential source for collision check',
+  p_reason:'Never clear an existing verified clinic identifier without senior approval'
+ },administrator.token);
+ pass('exact registered clinic collision blocks credential stage',!collisionDenied.ok);
+ execFileSync('psql',['-X','-v','ON_ERROR_STOP=1','-h','127.0.0.1','-p','54322','-U','postgres','-d','postgres',
+  '-c',"insert into health_private.senior_account_enforcers(user_id) values ('"+administrator.id+"') on conflict do nothing"],{
+   env:{...process.env,PGPASSWORD:'postgres'}
+  });
+ const flagQueue=await rpc('admin_professional_identity_cases',{p_status:'pending',p_offset:0},administrator.token);
+ const flagged=flagQueue.ok?flagQueue.data.cases.find(c=>c.application_id===app.data[0].id):null;
+ assert.ok(flagged,'Duplicate clinical clinic registration requires an audited senior review case');
+ const cleared=await rpc('decide_professional_identity_case',{
+  p_case_id:flagged.case_id,p_decision:'not_duplicate',
+  p_reason:'Disposable synthetic fixture: independently confirmed application and verified clinic represent the same registration'
+ },administrator.token);
+ pass('senior administrator records synthetic matching-clinic clearance',cleared.ok&&cleared.data===true);
  for(const stage of ['identity','registration','qualifications','clinic']){
   const verified=await rpc('record_professional_verification_stage',{
    p_application:app.data[0].id,p_stage:stage,p_state:'verified',
