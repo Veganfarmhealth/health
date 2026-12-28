@@ -76,13 +76,18 @@ async function sessionPage(browser,person,animal){
    // The API can commit photo metadata before the owner's private Storage
    // previews finish loading. Do not click during that authenticated refresh.
    await page.waitForFunction(()=>{
-    const images=[...document.querySelectorAll('#photoList img')];
-    return !document.querySelector('#photoCompareButton')?.disabled
-     &&images.length===2
-     &&images.every(img=>img.getAttribute('src')?.startsWith('blob:'));
+    // Unified baseline renders a private preview ONLY after its owner chooses
+    // View privately. The compare action downloads two authorized images itself.
+    const before=document.querySelector('#compareBefore');
+    const after=document.querySelector('#compareAfter');
+    const button=document.querySelector('#photoCompareButton');
+    return !!before&&!!after&&!!button&&!button.disabled
+      &&before.options.length===2&&after.options.length===2
+      &&before.value!==after.value;
    },null,{timeout:30000});
-   pass('before and after private previews finish loading before comparison',
-     await page.locator('#photoList img').count()===2);
+   pass('private comparison selections loaded without exposing thumbnail bytes',
+     await page.locator('#compareBefore option').count()===2&&
+     await page.locator('#photoList img').count()===0);
    await page.locator('#photoCompareButton').click();
    await page.locator('#photoComparison img').first().waitFor({state:'visible',timeout:30000});
    pass('before and after comparison displays two locally downloaded private images',
@@ -107,7 +112,8 @@ async function sessionPage(browser,person,animal){
     const db=createClient(base,anon);const r=await db.auth.signOut();if(r.error)throw Error('Sign-out failed');
    },{base,anon});
    await page.locator('#panel').waitFor({state:'hidden',timeout:20000});
-   pass('sign-out clears private photo and medical workspace',await page.locator('#photoList img').count()===0);
+   await page.waitForFunction(()=>document.querySelectorAll('#photoList img, #photoComparison img').length===0,null,{timeout:10000});
+   pass('sign-out clears private photo and medical workspace',await page.locator('#photoList img, #photoComparison img').count()===0);
   }finally{await own.context.close()}
  }finally{await browser.close()}
  console.log('A-06 PRIVATE RECOVERY PHOTO AUTHENTICATED BROWSER '+n+' PASSED');
