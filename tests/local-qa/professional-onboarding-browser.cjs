@@ -123,6 +123,16 @@ async function pageFor(browser,who,path,width=390){
  assert.ok(verifiedClinic.ok&&verifiedClinic.data?.length===1,'Disposable verified clinic fixture');
  const clinicId=verifiedClinic.data[0].id;
  const activationArgs={p_application_id:id,p_clinic_id:clinicId};
+ pass('approved application without four verified stages cannot issue invitation',
+  !(await rpc('issue_reviewed_professional_invitation',activationArgs,admin.token)).ok);
+ for(const stage of ['identity','registration','qualifications','clinic']){
+  const decision=await rpc('record_professional_verification_stage',{
+   p_application:id,p_stage:stage,p_state:'verified',
+   p_evidence:'Synthetic disposable QA reviewer source for '+stage,
+   p_reason:'Independent synthetic QA verification attestation for '+stage
+  },admin.token);
+  pass('synthetic '+stage+' review recorded before invitation',decision.ok&&decision.data===true);
+ }
  pass('nonadministrator cannot issue verified professional invitation',
   !(await rpc('issue_reviewed_professional_invitation',activationArgs,applicant.token)).ok);
  pass('unapproved correction application cannot issue professional invitation',
@@ -193,7 +203,7 @@ async function pageFor(browser,who,path,width=390){
     await pending.waitFor({state:'visible',timeout:30000});
     pass('verified administrator has genuine pending browser review workspace',
      await pending.getByText('SYNTHETIC-VET-NO-REG').isVisible());
-    await pending.locator('textarea').fill('Independent synthetic QA review, no real vet credentials verified');
+    await pending.locator('textarea').first().fill('Independent synthetic QA review, no real vet credentials verified');
     reviewPage.once('dialog',dialog=>dialog.accept());
     await pending.getByRole('button',{name:'Record independent approval'}).click();
     await reviewPage.getByText('Review recorded.',{exact:false}).waitFor({timeout:30000});
@@ -215,6 +225,20 @@ async function pageFor(browser,who,path,width=390){
      verification_status:'approved',active:true,published:true
     },service);
     assert.ok(browserClinic.ok&&browserClinic.data?.length===1,'Browser activation verified-clinic fixture');
+    const browserApp=await api('/rest/v1/professional_onboarding_applications?select=id&applicant_id=eq.'+browserApplicant.id,'GET',undefined,service);
+    assert.ok(browserApp.ok&&browserApp.data.length===1,'Synthetic browser application persists');
+    const browserApplicationId=browserApp.data[0].id;
+    const beforeStages=await rpc('issue_reviewed_professional_invitation',{
+     p_application_id:browserApplicationId,p_clinic_id:browserClinic.data[0].id},admin.token);
+    pass('approved browser application cannot activate without four independent reviews',!beforeStages.ok);
+    for(const stage of ['identity','registration','qualifications','clinic']){
+     const attested=await rpc('record_professional_verification_stage',{
+      p_application:browserApplicationId,p_stage:stage,p_state:'verified',
+      p_evidence:'Synthetic browser QA evidence source for '+stage,
+      p_reason:'Disposable independently recorded browser QA review of '+stage
+     },admin.token);
+     pass('browser fixture independently records '+stage+' prior to access',attested.ok&&attested.data===true);
+    }
     await reviewPage.locator('#refresh').click();
     const approvedCard=reviewPage.locator('#approved article').filter({hasText:'QA Browser Clinic'});
     await approvedCard.getByRole('button',{name:'Send verified professional invitation'}).waitFor({timeout:30000});
