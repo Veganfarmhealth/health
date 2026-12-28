@@ -1,7 +1,7 @@
 name: Veganfarm Integrated QA
 on:
   push:
-    branches: [veganfarm-integration-qa, veganfarm-clinical-development, veganfarm-sprint1-clinical-integration-qa]
+    branches: [veganfarm-integration-qa, veganfarm-clinical-development, veganfarm-sprint1-clinical-integration-qa, veganfarm-a07-isolated-reconciliation]
   workflow_dispatch:
 permissions:
   contents: read
