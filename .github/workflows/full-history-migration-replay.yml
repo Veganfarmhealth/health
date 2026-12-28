@@ -13,7 +13,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: full-history-migration-replay
+  group: full-history-migration-replay-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -24,7 +24,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: veganfarm-integration-qa
+          ref: ${{ github.sha }}
+      - name: Verify replay uses exact triggering commit
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
 
       - uses: supabase/setup-cli@v1
         with:
