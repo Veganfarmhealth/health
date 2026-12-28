@@ -4,8 +4,9 @@
 </head><body><main><a class="pro-breadcrumb" href="pro.html">← Health Pro dashboard</a><header class="pro-hero"><p class="eyebrow">VEGANFARM HEALTH · CLINICAL OPERATIONS</p><h1>Doctor scheduling and leave</h1>
 <p class="pro-intro">Manage actual assigned veterinarians at an independently verified clinic. Existing patient bookings are never silently cancelled or reassigned. Staff and doctor names remain private to authorized clinic accounts.</p><div class="pro-workflow" aria-label="Scheduling workflow"><span><strong>01</strong> Choose verified clinic</span><span><strong>02</strong> Assign available session</span><span><strong>03</strong> Review leave and safety</span></div></header>
 <p id="status" class="pro-status" role="status" aria-live="polite">Verifying your professional clinic access…</p>
+<button id="refresh" type="button">Recheck access and refresh</button>
 <div id="workspace" hidden>
-<section class="card"><label>Verified clinic<select id="clinic"></select></label><p id="clinicStatus" class="muted"></p><button id="refresh" type="button">Recheck access and refresh</button></section>
+<section class="card"><label>Verified clinic<select id="clinic"></select></label><p id="clinicStatus" class="muted"></p></section>
 <div class="cols"><section class="card"><h2>Assign a doctor to an open slot</h2><form id="assignForm">
 <label>Current assigned veterinarian<select id="assignDoctor" required></select></label>
 <label>Upcoming clinic slot<select id="slot" required></select></label>
@@ -103,7 +104,10 @@ e('leaveForm').onsubmit=async ev=>{
   e('leaveForm').reset();e('leaveStatus').textContent='Doctor leave recorded; unbooked overlapping slots closed.';await refresh();
  }catch(err){e('leaveStatus').textContent=err.message}finally{btn.disabled=false}
 };
-e('clinic').onchange=refresh;e('refresh').onclick=async()=>{e('refresh').disabled=true;try{await init()}finally{e('refresh').disabled=false}};
+e('clinic').onchange=refresh;
+// A revocation or tab return can invalidate an existing clinic. Keep the refresh
+// control outside the protected workspace so users can recheck and see denial.
+e('refresh').onclick=async()=>{e('refresh').disabled=true;try{await init()}finally{e('refresh').disabled=false}};
 db.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT'){reset();e('status').textContent='Signed out.'}});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)void init()});
 window.addEventListener('pageshow',ev=>{if(ev.persisted)void init()});
