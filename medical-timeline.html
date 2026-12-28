@@ -120,19 +120,42 @@ e('photoForm').onsubmit=async event=>{
  }finally{btn.disabled=false}
 };
 e('photoCompareButton').onclick=async()=>{
- const epoch=recoveryPhotoEpoch,animal=e('animal').value;
- e('photoComparison').replaceChildren();
- const before=recoveryPhotoRows.find(x=>x.stage==='before'),after=recoveryPhotoRows.find(x=>x.stage==='after');
- if(!before||!after){e('photoComparison').append(text('p','Add both before and after photographs to compare privately.'));return}
+ const epoch=recoveryPhotoEpoch,animal=e('animal').value,account=uid,button=e('photoCompareButton');
+ if(button.disabled)return;
+ button.disabled=true;
+ e('photoComparison').replaceChildren(text('p','Loading your private before and after photographs…'));
+ const current=()=>epoch===recoveryPhotoEpoch&&account===uid&&animal===e('animal').value;
+ const pending=[];
  try{
   await auth();
+  if(!current()||!animals.has(animal))return;
+  const result=await db.from('animal_recovery_photos').select('id,stage,storage_path,created_at')
+    .eq('animal_id',animal).order('created_at',{ascending:false}).limit(60);
+  if(!current())return;
+  if(result.error)throw Error('Could not retrieve the private comparison records.');
+  const before=result.data?.find(x=>x.stage==='before'),after=result.data?.find(x=>x.stage==='after');
+  if(!before||!after){e('photoComparison').replaceChildren(text('p','Add both before and after photographs to compare privately.'));return;}
+  const images=[];
   for(const photo of [before,after]){
-   const img=document.createElement('img');img.alt='Private '+photo.stage+' recovery comparison';img.style.cssText='max-width:45%;height:auto;margin:8px;border-radius:10px';
-   img.src=await makePrivatePhotoURL(photo.storage_path);
-   if(epoch!==recoveryPhotoEpoch||animal!==e('animal').value)return;
-   e('photoComparison').append(img);
+   await auth();if(!current())return;
+   const response=await db.storage.from(recoveryPhotoBucket).download(photo.storage_path);
+   if(response.error||!response.data)throw Error('Authenticated private photo download unavailable.');
+   if(!current())return;
+   const url=URL.createObjectURL(response.data);pending.push(url);
+   const img=document.createElement('img');
+   img.alt='Private '+photo.stage+' recovery comparison';
+   img.style.cssText='max-width:45%;height:auto;margin:8px;border-radius:10px';
+   img.src=url;images.push(img);
   }
- }catch(err){e('photoComparison').replaceChildren(text('p','Private recovery comparison unavailable.'))}
+  if(!current())return;
+  photoObjectURLs.push(...pending);pending.length=0;
+  e('photoComparison').replaceChildren(...images);
+ }catch(err){
+  if(current())e('photoComparison').replaceChildren(text('p',err.message||'Private recovery comparison unavailable.'));
+ }finally{
+  for(const url of pending)URL.revokeObjectURL(url);
+  button.disabled=false;
+ }
 };
 
 async function refreshVaccinations(){
