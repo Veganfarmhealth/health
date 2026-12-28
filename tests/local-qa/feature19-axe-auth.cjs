@@ -79,7 +79,7 @@ async function scan(page,role,path,locator){
  for(const g of grants)assert.ok(g.ok,'local role and animal fixtures');
  const browser=await chromium.launch({headless:true});
  try{
-  for(const viewport of [{width:1440,height:900},{width:390,height:844}]){
+  for(const viewport of [{width:320,height:740},{width:360,height:780},{width:390,height:844},{width:430,height:932},{width:768,height:1024},{width:1440,height:900}]){
    for(const [role,who] of [['customer',customer],['owner',owner],['vet',vet],['reception',reception],['admin',admin]]){
     const {page,context}=await browserContext(browser,who,viewport);
     try{
@@ -104,7 +104,7 @@ async function scan(page,role,path,locator){
       await scan(page,role,'/admin.html','#panel');
       await scan(page,role,'/pro.html','#portal');
      }
-     verify('no mobile/desktop horizontal overflow '+role,await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+     verify('no authenticated horizontal overflow '+role+' '+viewport.width,await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
     }finally{await context.close()}
    }
   }
