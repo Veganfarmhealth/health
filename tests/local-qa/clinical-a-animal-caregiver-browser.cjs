@@ -84,10 +84,12 @@ async function open(browser,person){
       'GET',undefined,owner.token);
     pass('authenticated caregiver browser creates actual owner-private recovery entry',
       saved.ok&&saved.data.length===1&&saved.data[0].author_id===carer.id);
-    await own.page.locator('#refresh').click();
+    await own.page.locator('#refresh').evaluate(button=>{button.click();button.click();});
     await own.page.locator('#ownerGrants').getByRole('button',{name:'Revoke caregiver permission'}).waitFor({timeout:30000});
     await own.page.locator('#ownerGrants').getByRole('button',{name:'Revoke caregiver permission'}).click();
     await own.page.getByText('Caregiver permission revoked.').waitFor({timeout:30000});
+    const persisted=await req('/rest/v1/animal_caregiver_grants?select=revoked_at&animal_id=eq.'+aid,'GET',undefined,owner.token);
+    pass('overlapping refreshes preserve successful persisted revocation',persisted.ok&&persisted.data.length===1&&!!persisted.data[0].revoked_at);
     await car.page.locator('#refresh').click();
     await car.page.locator('#caregiverArea').waitFor({state:'hidden',timeout:30000});
     pass('owner revocation immediately removes caregiver form from an active mobile session',
