@@ -69,5 +69,20 @@ async function newUser(label){
  const restored=await api('/rest/v1/customer_animals?select=id&user_id=eq.'+owner.id,'GET',undefined,newSession.data.access_token);
  pass('fresh current session regains its own RLS-authorized records',restored.ok&&restored.data.length===1);
  pass('fresh current session retrieves previous owner-only private image',(await get(newSession.data.access_token)).ok);
+ // Compare exact authenticated bytes, not just HTTP success.
+ const bytes=await fetch(base+'/storage/v1/object/authenticated/'+bucket+'/'+path,{headers:{apikey:anon,Authorization:'Bearer '+newSession.data.access_token}});
+ pass('reauthenticated recovery photo bytes remain identical',bytes.ok&&Buffer.from(await bytes.arrayBuffer()).equals(png));
+ // A service-issued short-lived capability is deliberately tested separately
+ // from user issuance denial. This does not enumerate or revoke historic URLs.
+ const capability=await storage('object/sign/'+bucket+'/'+path,'POST',service,JSON.stringify({expiresIn:2}),'application/json');
+ assert.ok(capability.ok&&capability.data?.signedURL,'Disposable service-issued expiry fixture');
+ const signedPath=capability.data.signedURL;
+ assert.ok(signedPath.startsWith('/object/sign/'),'Expected local Storage relative signed path');
+ const signedUrl=base+'/storage/v1'+signedPath;
+ const initial=await fetch(signedUrl);
+ pass('service-issued short-lived bearer capability initially retrieves exact bytes',initial.ok&&Buffer.from(await initial.arrayBuffer()).equals(png));
+ await new Promise(resolve=>setTimeout(resolve,3500));
+ const expired=await fetch(signedUrl,{cache:'no-store'});
+ pass('expired service-issued bearer capability cannot retrieve private bytes',!expired.ok);
  console.log('A-06 GENUINE AUTH SESSION + SIGNED URL DENIAL '+n+' PASSED; preexisting issued URLs and hosted deployment are NOT certified');
 })().catch(err=>{console.error('FAIL A-06 session boundary '+String(err.stack||err).replace(/[A-Za-z0-9_-]{48,}/g,'[REDACTED]'));process.exitCode=1});
