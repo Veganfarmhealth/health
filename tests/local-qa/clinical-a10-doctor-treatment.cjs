@@ -43,6 +43,24 @@ const future=ms=>new Date(Date.now()+ms).toISOString();
   {clinic_id:cid,user_id:doctor.id,professional_role:'veterinarian'},
   {clinic_id:cid,user_id:clerk.id,professional_role:'receptionist'}
  ],service);assert.ok(members.ok,'Synthetic clinical roles provisioned');
+ // B-09 requires four independently reviewed credential stages before the
+ // veterinarian can use clinical QR, scheduling or treatment privileges.
+ const reviewedApp=await req('/rest/v1/professional_onboarding_applications?select=id&applicant_id=eq.'+doctor.id,'GET',undefined,service);
+ assert.ok(reviewedApp.ok&&reviewedApp.data?.length===1,'Synthetic professional onboarding ID');
+ const applicationId=reviewedApp.data[0].id;
+ pass('reviewed application alone grants no clinical authorization',
+  !(await rpc('issue_reviewed_professional_invitation',{p_application_id:applicationId,p_clinic_id:cid},administrator.token)).ok);
+ const evidence='Synthetic QA evidence reference, not a genuine credential';
+ for(const stage of ['identity','registration','qualifications','clinic']){
+  const r=await rpc('record_professional_verification_stage',{
+   p_application:applicationId,p_stage:stage,p_state:'verified',p_evidence:evidence,
+   p_reason:'Independent synthetic '+stage+' check for disposable clinical workflow'
+  },administrator.token);
+  pass('independent '+stage+' verification required for clinical access',r.ok&&r.data===true);
+ }
+ const memberVerification=await rpc('admin_professional_verification_stages',{p_application:applicationId},administrator.token);
+ pass('four current professional verification stages recorded',
+  memberVerification.ok&&memberVerification.data.length===4&&memberVerification.data.every(x=>x.state==='verified'));
  const animal=await req('/rest/v1/customer_animals?select=id,name','POST',
   {user_id:owner.id,name:'QA Clinical Dog',species:'Dog'},owner.token);
  assert.ok(animal.ok&&animal.data?.length===1,'Owned animal fixture');const animalId=animal.data[0].id;
