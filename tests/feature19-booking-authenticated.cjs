@@ -29,7 +29,8 @@ const dateIST=d=>new Date(new Date(d).getTime()+19800000).toISOString().slice(0,
  const session=await api('/auth/v1/token?grant_type=password','POST',{email,password},anon);
  const user=await api('/auth/v1/user','GET',undefined,session.access_token);
  pass('genuine isolated customer session',user.id===u.id&&!!session.access_token&&!!session.refresh_token);
- await api('/rest/v1/customer_animals?select=*','POST',{user_id:u.id,name:'Synthetic QA Dog',species:'Dog'},session.access_token);
+ const createdAnimals=await api('/rest/v1/customer_animals?select=*','POST',{user_id:u.id,name:'Synthetic QA Dog',species:'Dog'},session.access_token);
+ const registeredAnimal=createdAnimals[0];assert.ok(registeredAnimal?.id,'Registered animal fixture must have a permanent UUID');
  const checkedAt=new Date().toISOString();
  const clinic=[{
   name:'Synthetic Premium Appointment QA Clinic',doctor_details:'Local test veterinarian',
@@ -79,21 +80,28 @@ const dateIST=d=>new Date(new Date(d).getTime()+19800000).toISOString().slice(0,
     await page.locator('#details').waitFor({state:'visible',timeout:30000});
     pass('premium booking form loads '+width,await page.locator('#form').isVisible());
     pass('saved animal loaded from own account '+width,(await page.locator('#animal option').allTextContents()).some(x=>x.includes('Synthetic QA Dog')));
+    await page.locator('#animal').selectOption(registeredAnimal.id);
+    pass('explicit appointment animal UUID matches authenticated registration '+width,(await page.locator('#animal').inputValue())===registeredAnimal.id);
     await page.waitForFunction(id=>Array.from(document.querySelectorAll('#when option')).some(o=>o.value===id),slots[i].id,{timeout:25000});
     await page.locator('#when').selectOption(slots[i].id);
     await page.locator('#reason').fill('Synthetic local QA consultation; no real animal or treatment');
     pass('review displays zero platform booking and advance '+width,(await page.locator('#bookingReview').innerText()).includes('Booking fee: ₹0 · Advance: ₹0'));
     await page.locator('#confirmReview').check();
     await page.locator('#submitBooking').click();
-    await page.locator('#ticket').waitFor({state:'visible',timeout:30000});
+    await page.locator('#ticket').waitFor({state:'visible',timeout:30000}).catch(async original=>{
+     const status=await page.locator('#status').textContent().catch(()=>'(status unavailable)');
+     const formValid=await page.locator('#form').evaluate(el=>el.checkValidity()).catch(()=>false);
+     throw new Error('Customer booking did not produce a ticket. Displayed status: '+status+'; HTML form valid: '+formValid+'; JavaScript errors: '+errors.join('; '));
+    });
     pass('real appointment form submission yields ticket '+width,await page.locator('#ticket').isVisible());
     // Ticket panel becomes visible before an additional async profile read and the action handlers are set.
     // Wait for the actual action to be wired; checking immediately after ticket visibility is racy.
     await page.locator('#ticketActions').waitFor({state:'visible',timeout:15000});
     await page.waitForFunction(()=>typeof document.getElementById('shareTicket')?.onclick==='function',{timeout:15000});
     pass('manual WhatsApp action available '+width,await page.locator('#shareTicket').isVisible());
-    const saved=await api('/rest/v1/appointment_requests?select=id,user_id,clinic_id,slot_id,status&slot_id=eq.'+slots[i].id,'GET',undefined,session.access_token);
+    const saved=await api('/rest/v1/appointment_requests?select=id,user_id,clinic_id,slot_id,status,animal_id&slot_id=eq.'+slots[i].id,'GET',undefined,session.access_token);
     pass('appointment persisted to own local Supabase account '+width,saved.length===1&&saved[0].user_id===u.id&&saved[0].clinic_id===c.id&&saved[0].status==='requested');
+    pass('booking permanently binds the correct owner-animal UUID '+width,saved[0].animal_id===registeredAnimal.id);
     pass('no mobile or tablet horizontal overflow '+width,await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
     pass('no uncaught booking application exceptions '+width,errors.length===0);
    }finally{await context.close()}
