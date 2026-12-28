@@ -1,7 +1,7 @@
 /* A-10: genuine disposable GoTrue/JWT QR → doctor → completion → admin metrics.
  * Never run against hosted patient data or a hosted Supabase API.
  */
-const assert=require('node:assert/strict'),{randomUUID}=require('node:crypto');
+const assert=require('node:assert/strict'),{randomUUID}=require('node:crypto'),{execFileSync}=require('node:child_process');
 const base='http://127.0.0.1:54321',anon=process.env.QA_ANON_KEY,service=process.env.QA_SERVICE_KEY;
 assert.ok(anon&&service,'Disposable Supabase Auth credentials required');
 if(process.env.QA_PROJECT_URL&&process.env.QA_PROJECT_URL!==base)throw Error('Refusing hosted clinical QA');
@@ -50,6 +50,36 @@ const future=ms=>new Date(Date.now()+ms).toISOString();
  const applicationId=reviewedApp.data[0].id;
  pass('reviewed application alone grants no clinical authorization',
   !(await rpc('issue_reviewed_professional_invitation',{p_application_id:applicationId,p_clinic_id:cid},administrator.token)).ok);
+ // The synthetic clinic was created before its professional application,
+ // deliberately exercising B-05's exact-registration conflict detector.
+ // Never auto-clear a real credential dispute: use a separate senior test
+ // account and the documented, audited senior-review RPC.
+ const senior=await user('senior-identity-review');
+ const assigned=await req('/rest/v1/admin_users','POST',{user_id:senior.id},service);
+ assert.ok(assigned.ok,'Disposable senior reviewer administrator fixture');
+ execFileSync('psql',['-X','-v','ON_ERROR_STOP=1','-h','127.0.0.1',
+  '-p','54322','-U','postgres','-d','postgres',
+  '-c',"insert into health_private.senior_account_enforcers(user_id) values ('"+senior.id+"')"],
+  {env:{...process.env,PGPASSWORD:'postgres'}});
+ const cases=await rpc('admin_professional_identity_cases',{p_status:'pending',p_offset:0},senior.token);
+ const flagged=cases.data?.cases?.find(x=>x.application_id===applicationId&&x.matched_clinic_id===cid);
+ pass('senior identifies precise synthetic credential-to-clinic conflict',
+  cases.ok&&!!flagged&&flagged.status==='pending');
+ const ordinaryCannotClear=await rpc('decide_professional_identity_case',{
+  p_case_id:flagged.case_id,p_decision:'not_duplicate',
+  p_reason:'Only the independent senior reviewer may clear this case'
+ },administrator.token);
+ pass('ordinary administrator cannot clear unresolved professional identity conflict',!ordinaryCannotClear.ok);
+ const needsEvidence=await rpc('decide_professional_identity_case',{
+  p_case_id:flagged.case_id,p_decision:'needs_evidence',
+  p_reason:'Separate review required for synthetic clinic and matched applicant'
+ },senior.token);
+ pass('senior records independent need for registration evidence',needsEvidence.ok&&needsEvidence.data===true);
+ const reviewed=await rpc('decide_professional_identity_case',{
+  p_case_id:flagged.case_id,p_decision:'not_duplicate',
+  p_reason:'Synthetic QA matching clinic and applicant independently reconciled, no real registration claim'
+ },senior.token);
+ pass('senior documents and audits clearance of synthetic registration match',reviewed.ok&&reviewed.data===true);
  const evidence='Synthetic QA reviewer citation only: not a real veterinary credential';
  const verifiedSession=await rpc('my_health_account_status',{},administrator.token);
  assert.ok(verifiedSession.ok,'Independent reviewer retains active authorization');
