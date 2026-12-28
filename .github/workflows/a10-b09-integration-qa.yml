@@ -146,6 +146,10 @@ jobs:
           node tests/local-qa/b09-support-attachments.cjs
           node tests/local-qa/b07-service-browser.cjs
           node tests/local-qa/b09-services-browser.cjs
+      - name: Restore migration files for cross-team contract
+        run: |
+          set -euo pipefail
+          cp /tmp/veganfarm-integration-migrations/*.sql supabase/migrations/
       - name: Cross-team source and navigation contract
         run: |
           set -euo pipefail
