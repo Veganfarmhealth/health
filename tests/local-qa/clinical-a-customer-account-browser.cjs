@@ -32,6 +32,11 @@ async function sessionPage(browser,person,width=390,route='account.html'){
   return route.fulfill({response:r,body,contentType:u.pathname.endsWith('.html')?'text/html':'application/javascript'});
  });
  const page=await context.newPage();
+ const diagnostics={pageErrors:0,failedRequests:0,authFailures:0,restFailures:0,servedAccount:false};
+ page.on('pageerror',()=>diagnostics.pageErrors++);
+ page.on('requestfailed',()=>diagnostics.failedRequests++);
+ page.on('response',r=>{const u=new URL(r.url());if(u.origin===base&&r.status()>=400){if(u.pathname.startsWith('/auth/'))diagnostics.authFailures++;if(u.pathname.startsWith('/rest/'))diagnostics.restFailures++;}});
+
  await page.goto(site+'/emergency.html',{waitUntil:'domcontentloaded'});
  await page.evaluate(async({base,anon,session})=>{
   const {createClient}=await import('https://esm.sh/@supabase/supabase-js@2.49.4');
@@ -39,8 +44,17 @@ async function sessionPage(browser,person,width=390,route='account.html'){
   const v=await client.auth.setSession({access_token:session.access_token,refresh_token:session.refresh_token});
   if(v.error||!v.data.session)throw Error('Genuine GoTrue session not persisted');
  },{base,anon,session:person.session});
- await page.goto(site+'/'+route,{waitUntil:'domcontentloaded'});
- await page.locator('#account').waitFor({state:'visible',timeout:30000});
+ const response=await page.goto(site+'/'+route,{waitUntil:'domcontentloaded'});
+ try{
+  diagnostics.servedAccount=!!response&&response.ok()&&(await response.text()).includes('id="verifiedEmail"');
+  assert.ok(diagnostics.servedAccount,'Served account HTML must contain verified email control');
+  await page.locator('#account').waitFor({state:'visible',timeout:30000});
+  await page.waitForFunction(expected=>document.querySelector('#verifiedEmail')?.value===expected,person.email,{timeout:30000});
+ }catch(err){
+  const state=await page.evaluate(()=>({path:location.pathname,accountVisible:!!document.querySelector('#account')&&!document.querySelector('#account').hidden,loginVisible:!!document.querySelector('#login')&&!document.querySelector('#login').hidden,emailControl:!!document.querySelector('#verifiedEmail'),emailPopulated:!!document.querySelector('#verifiedEmail')?.value})).catch(()=>({unavailable:true}));
+  console.error('ACCOUNT READINESS DIAGNOSTICS '+JSON.stringify({ ...diagnostics,state}));
+  await context.close();throw err;
+ }
  return{context,page};
 }
 (async()=>{
