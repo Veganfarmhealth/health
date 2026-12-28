@@ -24,8 +24,7 @@ grant select on public.vfh_treatment_completions to authenticated;
 create policy vfh_treatment_owner_or_authorized_clinician on public.vfh_treatment_completions
  for select to authenticated using(
   health_private.health_account_usable() and
-  (health_private.is_health_admin() or
-   exists(select 1 from public.customer_animals a
+  (exists(select 1 from public.customer_animals a
      where a.id=animal_id and a.user_id=(select auth.uid())) or
    ((select auth.uid())=doctor_id and public.vfh_vet_has_care_consent(animal_id,clinic_id)))
  );
@@ -171,3 +170,64 @@ revoke all on function public.vfh_national_treatment_summary(date) from public,a
 grant execute on function public.vfh_national_treatment_summary(date) to authenticated;
 comment on table public.vfh_treatment_event_outbox is
  'Private, one-event-per-completion durable clinical handoff. Developer B calculates commission separately; welfare transfers and external notification delivery are not implied.';
+
+
+-- Administrator reporting deliberately excludes private diagnoses, treatment notes
+-- and prescriptions. Administrative audit/finance viewers get event metadata only.
+create function public.vfh_admin_treatment_feed(p_limit integer default 35)
+returns table(treatment_id uuid,appointment_id uuid,clinic_id uuid,doctor_id uuid,
+ outcome text,total_charge_paise bigint,completed_at timestamptz,clinic_name text,
+ city text,state text)
+language sql stable security definer set search_path='' as $body$
+ select t.id,t.appointment_id,t.clinic_id,t.doctor_id,t.outcome,
+  t.total_charge_paise,t.completed_at,c.name,c.city,c.state
+ from public.vfh_treatment_completions t
+ join public.clinics c on c.id=t.clinic_id
+ where health_private.health_account_usable() and health_private.is_health_admin()
+ order by t.completed_at desc,t.id
+ limit least(greatest(coalesce(p_limit,35),1),100);
+$body$;
+revoke all on function public.vfh_admin_treatment_feed(integer) from public,anon;
+grant execute on function public.vfh_admin_treatment_feed(integer) to authenticated;
+
+create function public.vfh_national_treatment_breakdown(p_day date default null)
+returns jsonb language plpgsql stable security definer set search_path='' as $body$
+declare selected_day date:=coalesce(p_day,(now() at time zone 'Asia/Kolkata')::date);
+ city_breakdown jsonb; clinic_breakdown jsonb; doctor_breakdown jsonb;
+begin
+ if not health_private.health_account_usable() or not health_private.is_health_admin() then
+  raise exception 'Current Veganfarm administrator required';
+ end if;
+ select coalesce(jsonb_agg(jsonb_build_object('state',x.state,'city',x.city,
+  'completed',x.completed,'charge_paise',x.charge_paise)),'[]'::jsonb)
+ into city_breakdown from (
+  select c.state,c.city,count(*) as completed,sum(t.total_charge_paise) as charge_paise
+  from public.vfh_treatment_completions t join public.clinics c on c.id=t.clinic_id
+  where (t.completed_at at time zone 'Asia/Kolkata')::date=selected_day
+  group by c.state,c.city order by completed desc,c.state,c.city limit 100
+ ) x;
+ select coalesce(jsonb_agg(jsonb_build_object('clinic_id',x.clinic_id,'clinic',x.name,
+  'city',x.city,'state',x.state,'completed',x.completed,'charge_paise',x.charge_paise)),'[]'::jsonb)
+ into clinic_breakdown from (
+  select c.id as clinic_id,c.name,c.city,c.state,count(*) as completed,sum(t.total_charge_paise) as charge_paise
+  from public.vfh_treatment_completions t join public.clinics c on c.id=t.clinic_id
+  where (t.completed_at at time zone 'Asia/Kolkata')::date=selected_day
+  group by c.id,c.name,c.city,c.state order by completed desc,c.id limit 100
+ ) x;
+ select coalesce(jsonb_agg(jsonb_build_object('doctor_id',x.doctor_id,'completed',
+  x.completed,'charge_paise',x.charge_paise)),'[]'::jsonb)
+ into doctor_breakdown from (
+  select t.doctor_id,count(*) as completed,sum(t.total_charge_paise) as charge_paise
+  from public.vfh_treatment_completions t
+  where (t.completed_at at time zone 'Asia/Kolkata')::date=selected_day
+  group by t.doctor_id order by completed desc,t.doctor_id limit 100
+ ) x;
+ return jsonb_build_object('report_date_ist',selected_day,'by_city',city_breakdown,
+  'by_clinic',clinic_breakdown,'by_doctor',doctor_breakdown,
+  'disclaimer','Doctor-declared treatment charges, not collected payments or commission.');
+end $body$;
+revoke all on function public.vfh_national_treatment_breakdown(date) from public,anon;
+grant execute on function public.vfh_national_treatment_breakdown(date) to authenticated;
+
+comment on function public.vfh_admin_treatment_feed(integer) is
+ 'Narrow administrator treatment event feed without private patient diagnosis or medical notes.';
