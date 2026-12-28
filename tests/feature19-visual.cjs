@@ -6,7 +6,7 @@ const app='http://127.0.0.1:4173';
  const browser=await chromium.launch({headless:true});
  let passed=0;const pass=(label,ok)=>{assert.ok(ok,label);passed++;console.log('PASS premium '+label)};
  try{
-  for(const viewport of [{width:1440,height:900},{width:768,height:1024},{width:390,height:844}]){
+  for(const viewport of [{width:320,height:740},{width:360,height:780},{width:390,height:844},{width:430,height:932},{width:768,height:1024},{width:1440,height:900}]){
    const page=await browser.newPage({viewport,reducedMotion:'reduce'});
    await page.route('https://fkktmbffvwyhgcbppwtv.supabase.co/**',route=>route.abort());
    await page.route('**/*',async route=>{
