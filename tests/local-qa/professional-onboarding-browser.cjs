@@ -123,6 +123,16 @@ async function pageFor(browser,who,path,width=390){
  assert.ok(verifiedClinic.ok&&verifiedClinic.data?.length===1,'Disposable verified clinic fixture');
  const clinicId=verifiedClinic.data[0].id;
  const activationArgs={p_application_id:id,p_clinic_id:clinicId};
+ pass('approved application without four verified stages cannot issue invitation',
+  !(await rpc('issue_reviewed_professional_invitation',activationArgs,admin.token)).ok);
+ for(const stage of ['identity','registration','qualifications','clinic']){
+  const decision=await rpc('record_professional_verification_stage',{
+   p_application:id,p_stage:stage,p_state:'verified',
+   p_evidence:'Synthetic disposable QA reviewer source for '+stage,
+   p_reason:'Independent synthetic QA verification attestation for '+stage
+  },admin.token);
+  pass('synthetic '+stage+' review recorded before invitation',decision.ok&&decision.data===true);
+ }
  pass('nonadministrator cannot issue verified professional invitation',
   !(await rpc('issue_reviewed_professional_invitation',activationArgs,applicant.token)).ok);
  pass('unapproved correction application cannot issue professional invitation',
