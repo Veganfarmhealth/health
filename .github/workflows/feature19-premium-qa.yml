@@ -1,7 +1,7 @@
 name: Feature 19 Premium UI QA
 on:
   push:
-    branches: [feature19-premium-experience-qa]
+    branches: [feature19-premium-experience-qa, veganfarm-product-quality-sprint1]
     paths:
       - '*.html'
       - 'assets/feature19-*'
@@ -9,6 +9,8 @@ on:
       - 'tests/feature19-visual.cjs'
       - 'tests/feature19-site.cjs'
       - 'tests/feature19-accessibility.cjs'
+      - 'tests/feature19-axe.cjs'
+      - 'assets/brand.css'
       - 'tests/feature19-performance.cjs'
       - 'tests/feature19-photo.cjs'
       - 'tests/feature19-authenticated.cjs'
@@ -31,7 +33,7 @@ jobs:
           node-version: '22'
       - name: Install Chromium
         run: |
-          npm install --no-save --package-lock=false playwright@1.51.1
+          npm install --no-save --package-lock=false playwright@1.51.1 @axe-core/playwright@4.10.2
           npx playwright install --with-deps chromium
       - name: Test local branch with stubbed customer visual gate
         run: |
@@ -39,6 +41,7 @@ jobs:
           node tests/feature19-visual.cjs
           node tests/feature19-site.cjs
           node tests/feature19-accessibility.cjs
+          node tests/feature19-axe.cjs
           node tests/feature19-performance.cjs
           node tests/feature19-photo.cjs
 
