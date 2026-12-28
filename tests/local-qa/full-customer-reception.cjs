@@ -183,10 +183,10 @@ async function sessionPage(browser,identity,path){
     "/medical-timeline.html?animal="+encodeURIComponent(patient));
   try{
    await ownerMedical.page.locator("#panel").waitFor({state:"visible",timeout:35000});
-   await ownerMedical.page.getByText("Synthetic clinician-authored consultation recorded after verified QR reception",
+   await ownerMedical.page.locator("#timeline").getByText("Synthetic clinician-authored consultation recorded after verified QR reception",
      {exact:false}).waitFor({timeout:35000});
    pass("Customer's medical timeline renders the genuine veterinarian consultation",true);
-   await ownerMedical.page.getByText("Synthetic veterinarian-labelled medicine",
+   await ownerMedical.page.locator("#prescriptions").getByText("Synthetic veterinarian-labelled medicine",
      {exact:false}).waitFor({timeout:35000});
    pass("Customer's medical timeline renders the same prescribed medicine",true);
   }finally{await ownerMedical.context.close()}
