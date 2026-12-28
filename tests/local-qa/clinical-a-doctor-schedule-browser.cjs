@@ -94,11 +94,13 @@ const future=h=>new Date(Date.now()+h*3600000).toISOString();
     p_note:'Synthetic QA role revoked; doctor operation must be denied'
    },vet.token);
    pass('existing veterinarian JWT cannot write doctor leave after role revocation',!revokedMutation.ok);
-   // A session/visibility recheck may already have hidden the workspace.
-   // Do not click a hidden button; retain the backend denial assertion.
-   if(await page.locator('#workspace').isVisible())await page.locator('#refresh').click();
-   await page.locator('#workspace').waitFor({state:'hidden',timeout:30000});
-   pass('revalidated revoked doctor cannot see mobile scheduling workspace',await page.locator('#workspace').isHidden());
+   // A role-revocation event may hide the workspace between visibility
+   // probing and a Playwright click. Reopen the genuine authenticated page
+   // instead; this verifies that a retained session cannot regain access.
+   await page.reload({waitUntil:'domcontentloaded'});
+   await page.getByText('No assigned clinic access.',{exact:false}).waitFor({timeout:30000});
+   pass('revoked doctor has no scheduling workspace after authenticated reload',
+    await page.locator('#workspace').isHidden());
   }finally{await doctor.ctx.close();}
  }finally{await browser.close();}
  console.log('FEATURE10 DOCTOR SCHEDULE AUTHENTICATED MOBILE CHROMIUM '+count+' PASSED');
