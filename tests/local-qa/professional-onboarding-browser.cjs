@@ -207,7 +207,7 @@ async function pageFor(browser,who,path,width=390){
     await pending.waitFor({state:'visible',timeout:30000});
     pass('verified administrator has genuine pending browser review workspace',
      await pending.getByText('SYNTHETIC-VET-NO-REG').isVisible());
-    await pending.locator('textarea').fill('Independent synthetic QA review, no real vet credentials verified');
+    await pending.getByLabel('Independent review note (minimum 15 characters)').fill('Independent synthetic QA review, no real vet credentials verified');
     reviewPage.once('dialog',dialog=>dialog.accept());
     await pending.getByRole('button',{name:'Record independent approval'}).click();
     await reviewPage.getByText('Review recorded.',{exact:false}).waitFor({timeout:30000});
@@ -234,6 +234,20 @@ async function pageFor(browser,who,path,width=390){
     await approvedCard.getByRole('button',{name:'Send verified professional invitation'}).waitFor({timeout:30000});
     pass('administrator browser shows verified applicant-to-clinic activation',
      await approvedCard.getByText('SYNTHETIC-VET-NO-REG',{exact:false}).isVisible());
+    // Approval alone cannot activate a veterinarian. Complete the four
+    // independent, evidence-backed reviews in the real authenticated browser.
+    for(const stage of ['identity','registration','qualifications','clinic']){
+     const stageCard=approvedCard.locator('[data-verification-stage="'+stage+'"]');
+     await stageCard.locator('select').waitFor({state:'visible',timeout:30000});
+     await stageCard.locator('select').selectOption('verified');
+     await stageCard.locator('input').fill('Synthetic browser QA evidence for '+stage+'; no actual veterinary validation');
+     await stageCard.locator('textarea').fill('Independent synthetic '+stage+' verification in the disposable local environment only');
+     reviewPage.once('dialog',dialog=>dialog.accept());
+     await stageCard.getByRole('button',{name:'Record independent stage decision'}).click();
+     await stageCard.getByText('Current review status: verified',{exact:true}).waitFor({timeout:30000});
+     pass('administrator browser independently records '+stage+' verification',true);
+    }
+
     reviewPage.once('dialog',dialog=>dialog.accept());
     await approvedCard.getByRole('button',{name:'Send verified professional invitation'}).click();
     await reviewPage.getByText('Account-bound professional invitation sent.',{exact:false}).waitFor({timeout:30000});
