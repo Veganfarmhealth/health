@@ -18,14 +18,15 @@ async function user(label){
 }
 const rpc=(name,args,token)=>req('/rest/v1/rpc/'+name,'POST',args,token);
 (async()=>{
- const [customer,staff,foreign,guest]=await Promise.all(['customer','staff','foreign','guest'].map(user));
+ const [customer,staff,foreign,guest,secondStaff]=await Promise.all(['customer','staff','foreign','guest','second-staff'].map(user));
  const now=new Date().toISOString();
  const clinic=n=>({name:n,doctor_details:'Queue synthetic',address:'QA street',city:'Mumbai',state:'Maharashtra',pin_code:'400001',phone:'0000000000',latitude:19.0759,longitude:72.8777,consultation_fee_paise:0,services:['consultation'],species:['Dog'],doctor_name:'Queue Vet QA',registration_number:'QA-TEST',registration_authority:'QA',identity_checked_at:now,registration_checked_at:now,qualifications_checked_at:now,clinic_checked_at:now,verification_status:'approved',active:true,published:true});
  const clinics=await req('/rest/v1/clinics?select=*','POST',[clinic('QA queue A'),clinic('QA queue B')],service);
  assert.ok(clinics.ok&&clinics.data.length===2);const [a,b]=clinics.data;
  const roles=await req('/rest/v1/vetnow_staff','POST',[
   {clinic_id:a.id,user_id:staff.id,professional_role:'receptionist'},
-  {clinic_id:b.id,user_id:foreign.id,professional_role:'receptionist'}],service);
+  {clinic_id:b.id,user_id:foreign.id,professional_role:'receptionist'},
+  {clinic_id:a.id,user_id:secondStaff.id,professional_role:'receptionist'}],service);
  assert.ok(roles.ok);
  // Public board is opt-in and must not disclose any queue before staff approval.
  const boardArgs={p_clinic_id:a.id};
@@ -148,13 +149,17 @@ const rpc=(name,args,token)=>req('/rest/v1/rpc/'+name,'POST',args,token);
  const priorityCall=await rpc('call_next_clinic_queue',callArgs,staff.token);
  pass('single server transaction calls the emergency-priority waiting walk-in first',
   priorityCall.ok&&priorityCall.data.called===true&&priorityCall.data.queue_id===w.data.queue_id&&priorityCall.data.emergency_priority===true);
- const parallelCalls=await Promise.all(Array.from({length:5},()=>rpc('call_next_clinic_queue',callArgs,staff.token)));
+ const parallelCalls=await Promise.all(Array.from({length:5},(_,i)=>rpc('call_next_clinic_queue',callArgs,i%2?secondStaff.token:staff.token)));
  const selected=parallelCalls.map(x=>x.data?.queue_id);
- pass('five simultaneous call-next requests select distinct real tokens',
+ pass('five simultaneous call-next requests across two authenticated receptionists select distinct real tokens',
   parallelCalls.every(x=>x.ok&&x.data?.called===true)&&new Set(selected).size===5&&selected.every(x=>x!==w.data.queue_id));
  const restCalls=await Promise.all(Array.from({length:3},()=>rpc('call_next_clinic_queue',callArgs,staff.token)));
  pass('remaining real waiting arrivals can all be called exactly once',
   restCalls.every(x=>x.ok&&x.data?.called===true)&&new Set(restCalls.map(x=>x.data.queue_id)).size===3);
+ const combinedIds=[...selected,...restCalls.map(x=>x.data.queue_id),w.data.queue_id];
+ pass('all nine calls across both receptionists select distinct queue entries',new Set(combinedIds).size===9);
+ const secondAudit=await req('/rest/v1/clinic_queue_audit?select=actor_id,next_status&actor_id=eq.'+secondStaff.id,'GET',undefined,staff.token);
+ pass('second receptionist calls are independently attributed in audit',secondAudit.ok&&secondAudit.data.filter(x=>x.next_status==='called').length===2);
  const queueEmpty=await rpc('call_next_clinic_queue',callArgs,staff.token);
  pass('empty clinic queue returns no token without fabricating an arrival',queueEmpty.ok&&queueEmpty.data.called===false&&!queueEmpty.data.queue_id);
  const auditedCalls=await req('/rest/v1/clinic_queue_audit?select=action,next_status&queue_id=eq.'+w.data.queue_id,'GET',undefined,staff.token);
