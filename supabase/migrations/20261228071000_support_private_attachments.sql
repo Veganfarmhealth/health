@@ -25,7 +25,7 @@ create table public.health_support_attachments(
  updated_at timestamptz not null default now(),
  constraint support_attachment_path check(
   object_path like owner_id::text||'/'||ticket_id::text||'/%'
-  and object_path ~ '^[a-f0-9-]{36}/[a-f0-9-]{36}/[a-f0-9-]{36}\\.(pdf|jpg|png)$'),
+  and object_path ~ '^[a-f0-9-]{36}/[a-f0-9-]{36}/[a-f0-9-]{36}\.(pdf|jpg|png)$'),
  constraint support_cleared_requires_evidence check(
   state<>'cleared' or (scanner_evidence_id is not null
    and char_length(btrim(scanner_evidence_id))>=12 and reviewed_at is not null)),
@@ -105,8 +105,16 @@ begin
  if found then
   if existing.sha256<>p_sha or existing.size_bytes<>p_bytes or
     existing.content_type<>p_mime then raise exception 'Idempotency key content conflict';end if;
+  if existing.state='failed' then
+   update public.health_support_attachments set state='uploading',updated_at=now()
+    where id=existing.id;
+   insert into health_private.health_support_attachment_audit(attachment_id,ticket_id,actor_id,action)
+   values(existing.id,p_ticket,p_actor,'reserved');
+   return jsonb_build_object('id',existing.id,'path',existing.object_path,
+     'state','uploading','reused',true,'retry_allowed',true);
+  end if;
   return jsonb_build_object('id',existing.id,'path',existing.object_path,
-   'state',existing.state,'reused',true);
+   'state',existing.state,'reused',true,'retry_allowed',false);
  end if;
  if (select count(*) from public.health_support_attachments
      where ticket_id=p_ticket and state in('uploading','quarantined','cleared'))>=10
@@ -164,6 +172,31 @@ begin
 end $body$;
 revoke all on function public.service_audit_health_support_download(uuid,uuid) from public,anon,authenticated;
 grant execute on function public.service_audit_health_support_download(uuid,uuid) to service_role;
+
+-- Opportunistic stale-upload cleanup. The trusted Edge endpoint must
+-- remove returned private objects before accepting a new request.
+create function public.service_expire_stale_support_attachments(p_actor uuid,p_ticket uuid)
+returns jsonb language plpgsql security definer set search_path='' as $body$
+declare t public.health_support_tickets%rowtype;expired jsonb;
+begin
+ select * into t from public.health_support_tickets where id=p_ticket;
+ if not found or (p_actor<>t.owner_id and not (
+  exists(select 1 from public.admin_users a where a.user_id=p_actor)
+  and exists(select 1 from health_private.senior_account_enforcers s where s.user_id=p_actor)))
+ then raise exception 'Attachment cleanup not allowed';end if;
+ with stale as (
+  update public.health_support_attachments
+  set state='failed',updated_at=now()
+  where ticket_id=p_ticket and state='uploading'
+  and created_at<now()-interval '20 minutes'
+  returning id,object_path
+ )
+ select coalesce(jsonb_agg(jsonb_build_object('id',id,'path',object_path)),'[]'::jsonb)
+ into expired from stale;
+ return expired;
+end $body$;
+revoke all on function public.service_expire_stale_support_attachments(uuid,uuid) from public,anon,authenticated;
+grant execute on function public.service_expire_stale_support_attachments(uuid,uuid) to service_role;
 
 -- No direct authenticated Storage policies for the dedicated bucket.
 -- A secret-key server processes upload/download following authentication,
