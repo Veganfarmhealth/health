@@ -1,4 +1,4 @@
-/* Feature 19: independent axe-core WCAG audit on all 27 integrated HTML pages.
+/* Feature 19: independent axe-core WCAG 2.0/2.1 A/AA audit on 51 integrated HTML pages (102 viewport scans).
  * Static document pass only. Dynamic authenticated role states require separate audits.
  * Policy: critical/serious violations block CI; moderate/minor are reported for triage.
  */
