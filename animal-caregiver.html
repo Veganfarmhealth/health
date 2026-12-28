@@ -37,15 +37,20 @@ function clear(){
  e('token').value='';
 }
 async function verify(who,v){
+ if(v!==version||uid!==who)return false;
  const r=await db.auth.getUser();
- if(r.error||r.data.user?.id!==who||uid!==who||v!==version){clear();throw Error('Session changed. Sign in again.')}
+ if(v!==version||uid!==who)return false;
+ if(r.error||r.data.user?.id!==who){clear();throw Error('Session changed. Sign in again.')}
  const status=await db.rpc('my_health_account_status');
+ if(v!==version||uid!==who)return false;
  if(status.error||status.data!=='active'){clear();throw Error('This account is not currently authorized to manage caregiver access.')}
  return v===version;
 }
 function showOptions(select,data,fn){select.replaceChildren();for(const item of data){const option=element('option',fn(item));option.value=item.id;select.append(option)}}
 async function refresh(){
  const who=uid,v=++version;if(!who)return;
+ e('ownerGrants').replaceChildren(element('p','Refreshing permissions…'));
+ e('caregiverGrants').replaceChildren(element('p','Refreshing permissions…'));
  try{
   if(!await verify(who,v))return;
   const [mine,inbox]=await Promise.all([
@@ -78,12 +83,9 @@ async function refresh(){
    const title=animals.get(row.animal_id)?.name||'My animal';
    box.append(element('strong',title),element('p',(row.revoked_at?'Revoked':current?'Active until '+format(row.expires_at):'Expired')+' · '+(row.accepted_at?'Accepted by caregiver':'Awaiting acceptance')));
    if(current){const btn=element('button','Revoke caregiver permission');btn.type='button';
-    btn.onclick=async()=>{btn.disabled=true;try{
-      // Recheck the current session epoch, not the epoch when this row was rendered.
-      // Another tab gaining focus may have refreshed the view between render and click.
-      if(!await verify(who,version))throw Error('Caregiver permissions changed. Refresh and retry.');
+    btn.onclick=async()=>{btn.disabled=true;const actionVersion=version;try{if(!await verify(who,actionVersion)){if(uid===who)e('status').textContent='Permissions changed. Refresh and retry.';return;}
       const result=await db.rpc('revoke_animal_caregiver',{p_grant:row.id});if(result.error||result.data!==true)throw Error('Revocation denied.');
-      e('inviteStatus').textContent='Caregiver permission revoked.';await refresh();
+      if(uid===who){e('inviteStatus').textContent='Caregiver permission revoked.';await refresh();}
      }catch(err){e('inviteStatus').textContent=err.message;btn.disabled=false}};box.append(btn)}
    e('ownerGrants').append(box);
   }
@@ -91,9 +93,9 @@ async function refresh(){
   for(const row of inbox.data){const box=element('article','');box.className='entry';
    box.append(element('strong',row.animal_label),element('p','Observation-only access through '+format(row.expires_at)));
    const btn=element('button','Withdraw my caregiver access');btn.type='button';
-   btn.onclick=async()=>{btn.disabled=true;try{if(!await verify(who,v))return;
+   btn.onclick=async()=>{btn.disabled=true;const actionVersion=version;try{if(!await verify(who,actionVersion)){if(uid===who)e('status').textContent='Permissions changed. Refresh and retry.';return;}
      const result=await db.rpc('revoke_animal_caregiver',{p_grant:row.grant_id});if(result.error||result.data!==true)throw Error('Withdrawal denied');
-     e('observationStatus').textContent='Caregiver access withdrawn.';await refresh();
+     if(uid===who){e('observationStatus').textContent='Caregiver access withdrawn.';await refresh();}
     }catch(err){e('observationStatus').textContent=err.message;btn.disabled=false}};box.append(btn);e('caregiverGrants').append(box)}
   e('status').textContent='Caregiver permissions rechecked for the current signed-in account.';
  }catch(err){if(v===version){e('status').textContent=err.message;e('workspace').hidden=true}}
