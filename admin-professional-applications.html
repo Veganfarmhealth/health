@@ -5,6 +5,7 @@
 <p id="status" role="status" aria-live="polite">Checking administrator authorization…</p><section id="workspace" hidden><button id="refresh" type="button">Refresh pending applications</button><div id="requests"></div><h2>Activate approved applications</h2><p class="muted">An approved application never grants clinic access. Select an independently verified and published clinic with a matching veterinary registration, then send a private account-bound invitation. The recipient must accept it.</p><div id="approved"></div><p class="muted">After a legitimate approval, register and independently verify the actual clinic in Doctor Management, then invite the confirmed account through Professional Team. Never auto-approve or auto-publish.</p></section></main>
 <script type="module">
 import{createClient}from'https://esm.sh/@supabase/supabase-js@2.49.4';
+import{renderProfessionalStages}from './assets/professional-verification-stages.js';
 const db=createClient('https://fkktmbffvwyhgcbppwtv.supabase.co','sb_publishable_26iFCMK3wBuxR1kguUBNdw_lrIx9Ed4'),e=id=>document.getElementById(id),say=x=>e('status').textContent=x;
 let uid=null,epoch=0;
 function clear(){epoch++;uid=null;e('workspace').hidden=true;e('requests').replaceChildren();e('approved').replaceChildren();}
@@ -24,7 +25,7 @@ async function load(){const g=++epoch,owner=uid;e('requests').replaceChildren();
   try{if(!await check(g,owner))return;const result=await db.rpc('review_professional_onboarding',{p_application_id:item.id,p_decision:decision,p_review_note:note.value.trim()});if(!await check(g,owner))return;if(result.error||result.data!==true)throw Error('Review was rejected or application already decided.');await load();say('Review recorded. Separate credential verification and access assignment remain required.');}
   catch(err){if(g===epoch){say(err.message);for(const b of actions.querySelectorAll('button'))b.disabled=false;}}
  };}
- card.append(actions);e('requests').append(card);
+ card.append(actions);const stages=node('div','');stages.setAttribute('aria-label','Professional verification stages');card.append(stages);e('requests').append(card);void renderProfessionalStages({db,applicationId:item.id,target:stages,admin:true});
  }
  if(!data.length)e('requests').append(node('p','No pending professional applications.'));
 
@@ -45,7 +46,7 @@ async function load(){const g=++epoch,owner=uid;e('requests').replaceChildren();
  if(invitations.error)throw Error('Unable to inspect professional invitations.');
  const normalize=value=>String(value||'').trim().toLocaleLowerCase('en');
  for(const applicant of approvedQuery.data){
-  const entry=node('article','');
+  const entry=node('article','');const stages=node('div','');stages.setAttribute('aria-label','Independent verification status');entry.append(stages);void renderProfessionalStages({db,applicationId:applicant.id,target:stages,admin:true});
   entry.append(node('h3',applicant.professional_name+' · '+applicant.requested_role.replaceAll('_',' ')));
   entry.append(node('p','Application: '+applicant.clinic_name+' · '+applicant.city+', '+applicant.state+' '+applicant.pin_code));
   entry.append(node('p','Registered professional identifier: '+applicant.registration_number+' · '+applicant.registration_authority));
