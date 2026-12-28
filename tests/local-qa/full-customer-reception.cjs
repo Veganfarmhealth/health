@@ -50,7 +50,7 @@ async function sessionPage(browser,identity,path){
  return{context,page};
 }
 (async()=>{
- const [customer,reception,foreign,other]=await Promise.all(["customer","reception","foreign","other"].map(person));
+ const [customer,reception,foreign,other,vet]=await Promise.all(["customer","reception","foreign","other","vet"].map(person));
  const stamp=new Date().toISOString();
  const clinic=n=>({name:n,doctor_details:"Synthetic local clinic",address:"Synthetic Test Street",
  city:"Mumbai",state:"Maharashtra",pin_code:"400001",phone:"0000000000",
@@ -62,7 +62,8 @@ async function sessionPage(browser,identity,path){
  assert.ok(clinics.ok&&clinics.data.length===2,"Synthetic clinics created");const [a,b]=clinics.data;
  const staff=await api("/rest/v1/vetnow_staff","POST",[
   {clinic_id:a.id,user_id:reception.id,professional_role:"receptionist"},
-  {clinic_id:b.id,user_id:foreign.id,professional_role:"receptionist"}],service);
+  {clinic_id:b.id,user_id:foreign.id,professional_role:"receptionist"},
+  {clinic_id:a.id,user_id:vet.id,professional_role:"veterinarian"}],service);
  pass("Clinic permissions assigned in local database",staff.ok);
  const animal=await api("/rest/v1/customer_animals?select=*","POST",
   {user_id:customer.id,name:"Synthetic Rescue Dog",species:"Dog"},customer.token);
@@ -127,7 +128,80 @@ async function sessionPage(browser,identity,path){
    const replay=await api("/rest/v1/rpc/reception_check_in_qr","POST",{p_clinic_id:a.id,p_qr_payload:qr},reception.token);
    pass("QR replay rejected",!replay.ok||replay.data!==true);
   }finally{await rec.context.close()}
+  // The same genuine customer/appointment/clinic fixture now continues all
+  // the way into clinician-authored care and customer-visible permanent history.
+  const patient=animal.data[0].id;
+  const ownedBooking=await api("/rest/v1/appointment_requests?select=id,animal_id,status&id=eq."+appointmentId,
+    "GET",undefined,customer.token);
+  pass("Original patient UUID is permanently linked to checked-in booking",
+    ownedBooking.ok&&ownedBooking.data.length===1&&ownedBooking.data[0].animal_id===patient);
+  const queue=await api("/rest/v1/clinic_queue_entries?select=appointment_id,token_number,status&appointment_id=eq."+appointmentId,
+    "GET",undefined,customer.token);
+  pass("Customer's actual checked-in appointment has an owner-visible queue entry",
+    queue.ok&&queue.data.length===1&&Number.isInteger(queue.data[0].token_number));
+  const clinicalEntry={
+    p_animal:patient,p_clinic:a.id,p_kind:"consultation",
+    p_note:"Synthetic clinician-authored consultation recorded after verified QR reception",
+    p_follow_up:plusHours(24)
+  };
+  const medication={
+    p_animal:patient,p_clinic:a.id,
+    p_medicine:"Synthetic veterinarian-labelled medicine — not treatment advice",
+    p_directions:"Synthetic veterinarian-authored directions for isolated end-to-end acceptance only",
+    p_cautions:"Synthetic test record only",p_follow_up:plusHours(24)
+  };
+  const unauthorizedBefore=await api("/rest/v1/rpc/record_veterinary_encounter","POST",clinicalEntry,vet.token);
+  pass("Clinician cannot record appointment history without explicit owner consent",!unauthorizedBefore.ok);
+  const ownerConsent=await api("/rest/v1/rpc/authorize_animal_clinical_care","POST",
+    {p_animal:patient,p_clinic:a.id,p_hours:24},customer.token);
+  pass("Customer explicitly authorizes current treating clinic",ownerConsent.ok&&!!ownerConsent.data);
+  const consult=await api("/rest/v1/rpc/record_veterinary_encounter","POST",clinicalEntry,vet.token);
+  pass("Assigned veterinarian records genuine consultation after QR check-in",consult.ok&&!!consult.data);
+  const rx=await api("/rest/v1/rpc/issue_veterinary_prescription","POST",medication,vet.token);
+  pass("Same veterinarian issues an immutable structured prescription under consent",rx.ok&&!!rx.data);
+  const ownerTimeline=await api("/rest/v1/animal_clinical_timeline?select=id,encounter_kind,author_vet_id&animal_id=eq."+patient,
+    "GET",undefined,customer.token);
+  pass("Owner sees consultation and prescription on one real animal clinical timeline",
+    ownerTimeline.ok&&ownerTimeline.data.length===2&&
+    ownerTimeline.data.some(x=>x.encounter_kind==="consultation")&&
+    ownerTimeline.data.some(x=>x.encounter_kind==="prescription"));
+  const otherTimeline=await api("/rest/v1/animal_clinical_timeline?select=id&animal_id=eq."+patient,
+    "GET",undefined,other.token);
+  pass("Unrelated customer never sees private clinician-authored records",
+    otherTimeline.ok&&otherTimeline.data.length===0);
+  const customerHistory=await sessionPage(browser,customer,
+    "/account.html?animal="+encodeURIComponent(patient)+"#appointments");
+  try{
+   await customerHistory.page.locator("#appointmentList .appointment-row").waitFor({state:"visible",timeout:35000});
+   const history=await customerHistory.page.locator("#appointmentList").innerText();
+   pass("Customer sees linked appointment, check-in and queue in authenticated history",
+     history.includes("Checked in")&&history.includes("Queue token")&&history.includes("Integrated Clinic A"));
+   pass("Customer history displays one appointment for the exact animal ID",
+     await customerHistory.page.locator("#appointmentList .appointment-row").count()===1);
+  }finally{await customerHistory.context.close()}
+  const ownerMedical=await sessionPage(browser,customer,
+    "/medical-timeline.html?animal="+encodeURIComponent(patient));
+  try{
+   await ownerMedical.page.locator("#panel").waitFor({state:"visible",timeout:35000});
+   await ownerMedical.page.locator("#timeline").getByText("Synthetic clinician-authored consultation recorded after verified QR reception",
+     {exact:false}).waitFor({timeout:35000});
+   pass("Customer's medical timeline renders the genuine veterinarian consultation",true);
+   await ownerMedical.page.locator("#prescriptions").getByText("Synthetic veterinarian-labelled medicine",
+     {exact:false}).waitFor({timeout:35000});
+   pass("Customer's medical timeline renders the same prescribed medicine",true);
+  }finally{await ownerMedical.context.close()}
+  const revoke=await api("/rest/v1/rpc/revoke_animal_clinical_care","POST",
+    {p_consent:ownerConsent.data},customer.token);
+  pass("Owner revokes clinician access after consultation",revoke.ok&&revoke.data===true);
+  const revokedVet=await api("/rest/v1/animal_clinical_timeline?select=id&animal_id=eq."+patient,
+    "GET",undefined,vet.token);
+  pass("Revoked veterinarian's existing session immediately loses clinical read",
+    revokedVet.ok&&revokedVet.data.length===0);
+  const retained=await api("/rest/v1/animal_clinical_timeline?select=id&animal_id=eq."+patient,
+    "GET",undefined,customer.token);
+  pass("Owner retains both permanent records after revoking clinic consent",
+    retained.ok&&retained.data.length===2);
   pass("No production Supabase requests",prodRequests===0);
-  console.log("CONTINUOUS CUSTOMER TO RECEPTION TOTAL "+passed+" PASSED; manual QR scanner fallback, synthetic local data");
+  console.log("COMPLETE CUSTOMER TO CLINICAL HISTORY TOTAL "+passed+" PASSED; manual QR scanning only, physical camera certification pending");
  }finally{await browser.close()}
 })().catch(e=>{console.error("FAIL continuous journey "+String(e.message||e).replace(/[a-f0-9]{48}/g,"[REDACTED]"));process.exitCode=1});
