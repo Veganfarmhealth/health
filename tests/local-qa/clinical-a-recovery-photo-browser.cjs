@@ -74,7 +74,18 @@ async function sessionPage(browser,person,animal){
    const rows=await api('/rest/v1/animal_recovery_photos?select=id,stage,storage_path&animal_id=eq.'+animal,'GET',undefined,owner.token);
    pass('two metadata rows preserve separate before and after stages',rows.ok&&rows.data.length===2);
    await page.locator('#photoCompareButton').click();
-   await page.locator('#photoComparison img').first().waitFor({state:'visible',timeout:30000});
+   try{
+    await page.locator('#photoComparison img').first().waitFor({state:'visible',timeout:30000});
+   }catch(err){
+    const diagnostics=await page.evaluate(()=>({
+      comparisonText:document.querySelector('#photoComparison')?.textContent?.slice(0,180)||'',
+      comparisonImageCount:document.querySelectorAll('#photoComparison img').length,
+      privatePhotoRowCount:document.querySelectorAll('#photoList .entry').length,
+      comparisonButtonDisabled:!!document.querySelector('#photoCompareButton')?.disabled
+    })).catch(()=>({unavailable:true}));
+    console.error('PRIVATE PHOTO COMPARISON DIAGNOSTICS '+JSON.stringify(diagnostics));
+    throw err;
+   }
    pass('before and after comparison displays two locally downloaded private images',
      await page.locator('#photoComparison img').count()===2&&
      await page.locator('#photoComparison img').first().getAttribute('src').then(x=>x.startsWith('blob:')));
