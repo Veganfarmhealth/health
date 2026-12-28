@@ -97,7 +97,21 @@ function medicalForAnimal(card,a,expected,epoch){
  const files=node('a','Manage private medical documents');files.href='account.html#medicalRecords';
  const caregivers=node('a','Manage animal caregiver permissions');caregivers.href='animal-caregiver.html?animal='+encodeURIComponent(a.id);
  const disclaimer=node('p','Clinical access requires your explicit, revocable consent. Caregiver permissions are separate and never grant access to medical files or prescriptions.');disclaimer.className='identity-help';
- section.append(title,detail,link,node('p',''),files,node('p',''),caregivers,disclaimer);card.append(section);
+ const careStatus=node('p','Checking the latest verified treatment outcome…');careStatus.className='identity-help';careStatus.setAttribute('role','status');
+ const clinicalLink=node('a','View treatment and recovery history');clinicalLink.href='medical-timeline.html?animal='+encodeURIComponent(a.id);
+ section.append(title,detail,link,node('p',''),files,node('p',''),caregivers,disclaimer,node('h4','Doctor-confirmed treatment status'),careStatus,clinicalLink);card.append(section);
+ void (async()=>{
+  try{
+   if(!await sessionValid(expected,epoch))return;
+   const report=await db.from('vfh_animal_treatment_status').select('outcome,updated_at').eq('animal_id',a.id).maybeSingle();
+   if(!await sessionValid(expected,epoch))return;
+   if(report.error)throw Error('status unavailable');
+   if(!report.data){careStatus.textContent='No veterinarian-confirmed treatment completion has been recorded for this animal.';return}
+   const labels={treatment_completed:'Treatment completed',fully_recovered:'Fully recovered',recovery_in_progress:'Recovery in progress',follow_up_required:'Follow-up required',referred:'Referred for further treatment'};
+   careStatus.textContent=(labels[report.data.outcome]||'Clinical outcome recorded')+' · '+new Date(report.data.updated_at).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})+
+    '. Treatment completion and full recovery are different outcomes.';
+  }catch{if(await sessionValid(expected,epoch))careStatus.textContent='Latest treatment status unavailable. Open the private medical timeline.'}
+ })();
  void (async()=>{
   try{
    if(!await sessionValid(expected,epoch))return;
