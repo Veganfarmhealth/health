@@ -22,17 +22,119 @@ body{background:#f8f4e8}main{max-width:1010px}.medical-hero{padding:clamp(22px,4
 <label>Symptoms observed<textarea id="symptoms" maxlength="600" rows="3" placeholder="Describe what you saw, without guessing a diagnosis"></textarea></label>
 <label>Care notes<textarea id="note" maxlength="600" rows="3"></textarea></label><button type="submit" id="saveRecovery">Save private observation</button>
 </form><p id="recoveryStatus" role="status" aria-live="polite"></p></section>
-<section class="card"><h2>Private vaccination history</h2><p class="note">Record vaccinations already administered. Enter a reminder date agreed with your veterinarian. These are personal reminders, not a recommended vaccination schedule.</p><form id="vaccinationForm"><label>Vaccine name<input id="vaccine" required maxlength="120"></label><label>Date administered<input id="administered" type="date" required></label><label>Optional reminder date<input id="reminder" type="date"></label><button type="submit">Save vaccination record</button></form><p id="vaccinationStatus" role="status"></p><div id="vaccinations" aria-live="polite"></div></section><section class="card"><h2>Veterinarian-authored history</h2><div id="timeline" aria-live="polite"></div></section>
+<section class="card"><h2>Private vaccination history</h2><p class="note">Record vaccinations already administered. Enter a reminder date agreed with your veterinarian. These are personal reminders, not a recommended vaccination schedule.</p><form id="vaccinationForm"><label>Vaccine name<input id="vaccine" required maxlength="120"></label><label>Date administered<input id="administered" type="date" required></label><label>Optional reminder date<input id="reminder" type="date"></label><button type="submit">Save vaccination record</button></form><p id="vaccinationStatus" role="status"></p><div id="vaccinations" aria-live="polite"></div></section><section class="card"><h2>Private recovery photographs</h2><p class="note">Owner-only upload; photograph metadata and original bytes remain private. Caregiver permission never grants photo access. A currently consented veterinarian may view according to verified clinic access. These images are observations, not diagnoses.</p>
+<form id="photoForm"><label>Recovery stage<select id="photoStage"><option value="before">Before treatment</option><option value="during">During treatment</option><option value="after">After treatment</option></select></label>
+<label>Private recovery image (PNG or JPEG, maximum 2 MB)<input id="photoFile" type="file" accept="image/png,image/jpeg" required></label>
+<label>Optional observation note<textarea id="photoNote" maxlength="240" rows="2"></textarea></label>
+<button id="photoSubmit" type="submit">Save private recovery photograph</button></form><p id="photoStatus" role="status" aria-live="polite"></p>
+<div id="photoList" aria-live="polite"></div><button id="photoCompareButton" type="button">Compare before and after photographs</button>
+<div id="photoComparison" aria-live="polite"></div></section>
+<section class="card"><h2>Veterinarian-authored history</h2><div id="timeline" aria-live="polite"></div></section>
 <section class="card"><h2>Veterinarian-authored prescriptions</h2><p class="note">These are records of instructions provided by your veterinarian, not automated medical advice. Contact the prescriber before changing any treatment.</p><div id="prescriptions" aria-live="polite"></div></section><section class="card"><h2>Owner-reported recovery updates</h2><div id="reports" aria-live="polite"></div></section>
 </div>
 <p class="note">Do not share medical records in public posts. Clinic consent can be revoked immediately for future access; clinicians may retain copies already lawfully downloaded. For suspected emergencies, use <a href="emergency.html">public SOS guidance</a> without waiting for this page.</p>
 </main><script type="module">
 import{createClient}from'https://esm.sh/@supabase/supabase-js@2.49.4';
+import{verifyMedicalFile}from'./assets/medical-file-validation.mjs';
 const db=createClient('https://fkktmbffvwyhgcbppwtv.supabase.co','sb_publishable_26iFCMK3wBuxR1kguUBNdw_lrIx9Ed4');
 const e=id=>document.getElementById(id);let uid=null,animals=new Map();
 const text=(tag,value)=>{const el=document.createElement(tag);el.textContent=value;return el};
 async function auth(){const r=await db.auth.getUser();if(r.error||r.data.user?.id!==uid)throw Error('Account session ended. Please sign in again.');}
 let vaccinationEpoch=0;
+
+const recoveryPhotoBucket='vfh-recovery-photos-private';
+let recoveryPhotoEpoch=0,photoObjectURLs=[],recoveryPhotoRows=[];
+function clearRecoveryPhotos(){
+ ++recoveryPhotoEpoch;
+ for(const url of photoObjectURLs)URL.revokeObjectURL(url);
+ photoObjectURLs=[];recoveryPhotoRows=[];
+ e('photoList').replaceChildren();e('photoComparison').replaceChildren();
+ e('photoStatus').textContent='';
+}
+const makePrivatePhotoURL=async path=>{
+ await auth();
+ const response=await db.storage.from(recoveryPhotoBucket).download(path);
+ if(response.error||!response.data)throw Error('Private photo download unavailable. Check ownership or clinic consent.');
+ const url=URL.createObjectURL(response.data);photoObjectURLs.push(url);return url;
+};
+async function refreshRecoveryPhotos(){
+ const token=++recoveryPhotoEpoch,animal=e('animal').value,account=uid;
+ for(const url of photoObjectURLs)URL.revokeObjectURL(url);
+ photoObjectURLs=[];recoveryPhotoRows=[];e('photoList').replaceChildren();e('photoComparison').replaceChildren();
+ if(!account||!animals.has(animal))return;
+ await auth();
+ const response=await db.from('animal_recovery_photos')
+  .select('id,animal_id,stage,storage_path,observation_note,created_at')
+  .eq('animal_id',animal).order('created_at',{ascending:false}).limit(60);
+ if(token!==recoveryPhotoEpoch||uid!==account||e('animal').value!==animal)return;
+ if(response.error){e('photoList').append(text('p','Private recovery photo list unavailable.'));return}
+ recoveryPhotoRows=response.data||[];
+ if(!recoveryPhotoRows.length){e('photoList').append(text('p','No private recovery photographs recorded yet.'));return}
+ for(const photo of recoveryPhotoRows){
+  const row=text('article','');row.className='entry';
+  row.append(text('strong',photo.stage+' · '+new Date(photo.created_at).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})));
+  if(photo.observation_note)row.append(text('p',photo.observation_note));
+  const img=document.createElement('img');img.alt='Owner-private '+photo.stage+' recovery observation';img.style.cssText='max-width:100%;max-height:240px;display:block;margin:9px 0;border-radius:9px';row.append(img);
+  try{const url=await makePrivatePhotoURL(photo.storage_path);if(token!==recoveryPhotoEpoch||uid!==account||e('animal').value!==animal)return;img.src=url}
+  catch{row.append(text('p','Private preview unavailable.'))}
+  const del=text('button','Remove private photo');del.type='button';del.onclick=async()=>{
+   if(!confirm('Permanently remove this private recovery photograph?'))return;
+   del.disabled=true;
+   try{
+    await auth();
+    const remove=await db.storage.from(recoveryPhotoBucket).remove([photo.storage_path]);
+    if(remove.error)throw Error('Storage deletion failed; metadata was preserved.');
+    const unlinked=await db.rpc('unlink_animal_recovery_photo',{p_photo:photo.id,p_expected_path:photo.storage_path});
+    if(unlinked.error||unlinked.data!==true)throw Error('Metadata unlink failed. Retry with the authorized account.');
+    e('photoStatus').textContent='Private photograph removed from Storage and its metadata audit updated.';
+    await refreshRecoveryPhotos();
+   }catch(err){e('photoStatus').textContent=err.message;del.disabled=false}
+  };row.append(del);e('photoList').append(row);
+ }
+}
+e('photoForm').onsubmit=async event=>{
+ event.preventDefault();const btn=e('photoSubmit'),animal=e('animal').value,file=e('photoFile').files[0],account=uid;
+ btn.disabled=true;e('photoStatus').textContent='Validating private recovery image…';
+ let path=null,uploaded=false;
+ try{
+  await auth();if(!animals.has(animal))throw Error('Current owned animal required.');
+  const metadata=await verifyMedicalFile(file);
+  if(metadata.mime!=='image/png'&&metadata.mime!=='image/jpeg')throw Error('Select a PNG or JPEG recovery image.');
+  if(file.size>2097152)throw Error('Private recovery photo must be 2 MB or smaller.');
+  path=account+'/'+animal+'/'+crypto.randomUUID()+'.'+metadata.extension;
+  const added=await db.storage.from(recoveryPhotoBucket).upload(path,file,{contentType:metadata.mime,upsert:false});
+  if(added.error)throw Error('Authenticated private Storage upload rejected.');
+  uploaded=true;
+  const record=await db.rpc('record_animal_recovery_photo',{
+   p_animal:animal,p_path:path,p_mime:metadata.mime,p_size:file.size,
+   p_stage:e('photoStage').value,p_note:e('photoNote').value.trim()||null,p_update:null
+  });
+  if(record.error||!record.data)throw Error('Private photo metadata registration failed.');
+  uploaded=false;
+  e('photoStatus').textContent='Your private recovery photograph was saved with an audit record.';
+  e('photoFile').value='';e('photoNote').value='';
+  await refreshRecoveryPhotos();
+ }catch(err){
+  if(uploaded&&path){try{await db.storage.from(recoveryPhotoBucket).remove([path])}catch{}}
+  e('photoStatus').textContent=err.message||'Private recovery photo could not be saved.';
+ }finally{btn.disabled=false}
+};
+e('photoCompareButton').onclick=async()=>{
+ const epoch=recoveryPhotoEpoch,animal=e('animal').value;
+ e('photoComparison').replaceChildren();
+ const before=recoveryPhotoRows.find(x=>x.stage==='before'),after=recoveryPhotoRows.find(x=>x.stage==='after');
+ if(!before||!after){e('photoComparison').append(text('p','Add both before and after photographs to compare privately.'));return}
+ try{
+  await auth();
+  for(const photo of [before,after]){
+   const img=document.createElement('img');img.alt='Private '+photo.stage+' recovery comparison';img.style.cssText='max-width:45%;height:auto;margin:8px;border-radius:10px';
+   img.src=await makePrivatePhotoURL(photo.storage_path);
+   if(epoch!==recoveryPhotoEpoch||animal!==e('animal').value)return;
+   e('photoComparison').append(img);
+  }
+ }catch(err){e('photoComparison').replaceChildren(text('p','Private recovery comparison unavailable.'))}
+};
+
 async function refreshVaccinations(){
  const epoch=++vaccinationEpoch,id=e('animal').value;
  e('vaccinations').replaceChildren();
@@ -67,6 +169,7 @@ async function refreshVaccinations(){
 e('vaccinationForm').onsubmit=async ev=>{ev.preventDefault();const b=ev.currentTarget.querySelector('button');b.disabled=true;try{await auth();const r=await db.from('animal_vaccinations').insert({animal_id:e('animal').value,vaccine:e('vaccine').value.trim(),administered_on:e('administered').value,reminder_on:e('reminder').value||null});if(r.error)throw Error('Record rejected. Check dates and animal ownership.');e('vaccinationStatus').textContent='Private vaccination saved.';ev.target.reset();await refreshVaccinations()}catch(err){e('vaccinationStatus').textContent=err.message}finally{b.disabled=false}};
 async function refresh(){
  await refreshVaccinations();
+ await refreshRecoveryPhotos();
  const id=e('animal').value;if(!animals.has(id))return;
  await auth();
  const [history,updates,permissions,prescriptions]=await Promise.all([
@@ -105,7 +208,7 @@ async function refresh(){
 }
 function showAnimalReference(){e('selectedAnimalId').textContent=animals.has(e('animal').value)?e('animal').value:'No authorized animal';}
 e('copyAnimalId').onclick=async()=>{if(!animals.has(e('animal').value))return;try{await auth();await navigator.clipboard.writeText(e('animal').value);e('status').textContent='Private animal reference copied. Share only with an authorized veterinarian.';}catch{e('status').textContent='Clipboard access unavailable. Select the reference to copy manually.';}};
-e('animal').onchange=()=>{showAnimalReference();refresh().catch(err=>e('status').textContent=err.message)};
+e('animal').onchange=()=>{clearRecoveryPhotos();showAnimalReference();refresh().catch(err=>e('status').textContent=err.message)};
 e('consentForm').onsubmit=async ev=>{ev.preventDefault();
  try{await auth();if(!confirm('Allow assigned veterinarians at this selected verified clinic to access and author clinical records for the chosen time?'))return;
  const r=await db.rpc('authorize_animal_clinical_care',{p_animal:e('animal').value,p_clinic:e('clinic').value,p_hours:Number(e('duration').value)});
@@ -132,6 +235,6 @@ async function init(){try{const u=await db.auth.getUser();if(u.error||!u.data.us
  if(!clinics.data.length)e('consentForm').hidden=true;
  e('panel').hidden=false;await refresh();
  }catch(err){e('status').textContent=err.message}}
-db.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT'){uid=null;vaccinationEpoch++;e('vaccinations').replaceChildren();e('panel').hidden=true;e('status').textContent='Signed out.'}});
+db.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT'){clearRecoveryPhotos();uid=null;vaccinationEpoch++;e('vaccinations').replaceChildren();e('panel').hidden=true;e('status').textContent='Signed out.'}});
 init();
 </script></body></html>
