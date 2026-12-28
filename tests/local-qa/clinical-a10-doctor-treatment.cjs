@@ -112,8 +112,6 @@ const future=ms=>new Date(Date.now()+ms).toISOString();
  const card=await rows('vfh_animal_treatment_status','?select=outcome&animal_id=eq.'+animalId,owner.token);
  pass('animal card correctly displays follow-up required, not fully recovered',
   card.ok&&card.data[0]?.outcome==='follow_up_required');
- const events=await rows('vfh_treatment_event_outbox','?select=treatment_id& treatment_id=eq.'+completionId,administrator.token);
- // Query with a normal URL below, independent from whitespace-robust REST parsing.
  const realEvents=await rows('vfh_treatment_event_outbox','?select=treatment_id&treatment_id=eq.'+completionId,administrator.token);
  pass('one durable notification/financial event despite four concurrent requests',
   realEvents.ok&&realEvents.data.length===1&&realEvents.data[0].treatment_id===completionId);
@@ -122,6 +120,20 @@ const future=ms=>new Date(Date.now()+ms).toISOString();
    (await rows('vfh_treatment_event_outbox','',owner.token)).data.length===0);
  pass('ordinary doctor cannot view nationwide aggregate',
   !(await rpc('vfh_national_treatment_summary',{p_day:null},doctor.token)).ok);
+ const hidden=await rows('vfh_treatment_completions','?select=diagnosis&id=eq.'+completionId,administrator.token);
+ pass('general admin cannot directly read owner-private diagnosis',
+  !hidden.ok||hidden.data.length===0);
+ const feed=await rpc('vfh_admin_treatment_feed',{p_limit:35},administrator.token);
+ pass('restricted admin feed contains charges and doctor without private clinical notes',
+  feed.ok&&feed.data.some(x=>x.treatment_id===completionId&&x.total_charge_paise===15000)
+  &&feed.data.every(x=>x.diagnosis===undefined&&x.treatment_performed===undefined));
+ const breakdown=await rpc('vfh_national_treatment_breakdown',{p_day:null},administrator.token);
+ pass('national breakdown has one doctor and one city with correct doctor-set value',
+  breakdown.ok&&breakdown.data.by_doctor.length===1
+  &&breakdown.data.by_city.some(x=>x.city==='Mumbai'&&x.completed===1)
+  &&breakdown.data.by_doctor[0].charge_paise===15000);
+ pass('ordinary veterinarian cannot inspect national treatment breakdown',
+  !(await rpc('vfh_national_treatment_breakdown',{p_day:null},doctor.token)).ok);
  const report=await rpc('vfh_national_treatment_summary',{p_day:null},administrator.token);
  pass('administrator sees one real treatment with doctor-set ₹150 total',
   report.ok&&report.data.total_completed===1&&report.data.by_state.some(x=>x.state==='Maharashtra'));
