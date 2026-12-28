@@ -26,7 +26,6 @@ function verifyType(bytes:Uint8Array):string|null{
  if(prefix([0x25,0x50,0x44,0x46,0x2d]) &&
   new TextDecoder().decode(bytes.subarray(Math.max(0,bytes.length-1024))).includes("%%EOF"))return"application/pdf";
  if(bytes.length>=24&&prefix([137,80,78,71,13,10,26,10])&&
-   prefix.length!==0 &&
    // IEND signature is the final 12 bytes in a normal PNG.
    bytes.subarray(-8,-4).every((v,i)=>v===[73,69,78,68][i])
    &&bytes[bytes.length-4]!==undefined)return"image/png";
@@ -97,6 +96,12 @@ Deno.serve(async(req)=>{
    if(!kind||!ext(name,kind)||file.type!==kind)
     return json({error:"File signature, type and extension must match PDF, JPEG or PNG"},415,headers);
    const digest=await sha(bytes);
+   const expired=await admin.rpc("service_expire_stale_support_attachments",{p_actor:actor,p_ticket:ticket});
+   if(expired.error)return json({error:"Failed to validate interrupted uploads"},503,headers);
+   if(Array.isArray(expired.data)&&expired.data.length){
+    const removed=await admin.storage.from(bucket).remove(expired.data.map((x:{path:string})=>x.path));
+    if(removed.error)return json({error:"Stale attachment cleanup unavailable"},503,headers);
+   }
    const {data:reservation,error:reserveError}=await admin.rpc("service_reserve_health_support_attachment",{
     p_actor:actor,p_ticket:ticket,p_key:requestKey,p_name:name,
     p_mime:kind,p_bytes:bytes.length,p_sha:digest,
@@ -105,7 +110,7 @@ Deno.serve(async(req)=>{
     return json({error:"Upload denied, limited or already in progress"},409,headers);
    if(reservation.reused&&["quarantined","cleared"].includes(reservation.state))
     return json({id:reservation.id,state:reservation.state,reused:true},200,headers);
-   if(reservation.reused&&reservation.state==="uploading")
+   if(reservation.reused&&reservation.state==="uploading"&&!reservation.retry_allowed)
     return json({error:"Upload is already processing. Retry after its state changes."},409,headers);
    const up=await admin.storage.from(bucket).upload(reservation.path,bytes,{
     contentType:kind,upsert:false,cacheControl:"0",
