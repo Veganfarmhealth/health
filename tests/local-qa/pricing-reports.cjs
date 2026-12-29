@@ -70,6 +70,10 @@ async function user(label){const email='qa-price-'+label+'-'+randomUUID()+'@exam
   adminRecognized.ok&&adminRecognized.data===true);
  const unauthorizedReview=await api('/rest/v1/rpc/admin_review_pricing_entry','POST',{p_entry_id:priceId,p_approve:true},customer.token);
  pass('ordinary customer cannot approve treatment prices',!unauthorizedReview.ok);
+ const receptionistReview=await api('/rest/v1/rpc/admin_review_pricing_entry','POST',{p_entry_id:priceId,p_approve:true},reception.token);
+ pass('receptionist cannot publish treatment prices',!receptionistReview.ok);
+ const staffReview=await api('/rest/v1/rpc/admin_review_pricing_entry','POST',{p_entry_id:priceId,p_approve:true},staff.token);
+ pass('clinic administrator cannot self-approve pricing',!staffReview.ok);
  const directReview=await api('/rest/v1/pricing_entries?id=eq.'+priceId,'PATCH',{reviewed_at:now},admin.token);
  pass('administrator cannot bypass narrow review action through direct table update',!directReview.ok);
  const approved=await api('/rest/v1/rpc/admin_review_pricing_entry','POST',{p_entry_id:priceId,p_approve:true},admin.token);
@@ -94,7 +98,7 @@ async function user(label){const email='qa-price-'+label+'-'+randomUUID()+'@exam
  pass('customer cannot resolve or rewrite discrepancy',!(await api('/rest/v1/pricing_reports?id=eq.'+reportId,'PATCH',{status:'resolved'},customer.token)).ok);
  pass('unrelated customer cannot alter discrepancy',!(await api('/rest/v1/pricing_reports?id=eq.'+reportId,'PATCH',{status:'resolved'},other.token)).ok);
  const directModeration=await api('/rest/v1/pricing_reports?id=eq.'+reportId,'PATCH',{status:'reviewed'},admin.token);
- pass('administrator moderation uses the narrow audited RPC rather than direct table update',!directModeration.ok);
+ pass('report status cannot be changed through direct Data API update',!directModeration.ok);
  const resolved=await api('/rest/v1/rpc/admin_moderate_pricing_report','POST',{p_report_id:reportId,p_status:'reviewed'},admin.token);
  pass('administrator can moderate discrepancy',resolved.ok);
  const final=await api('/rest/v1/pricing_reports?select=status&id=eq.'+reportId,'GET',undefined,customer.token);
@@ -102,5 +106,23 @@ async function user(label){const email='qa-price-'+label+'-'+randomUUID()+'@exam
  const audit=await api('/rest/v1/pricing_audit?select=action,before_record,after_record&action=eq.REPORT_STATUS_UPDATE','GET',undefined,admin.token);
  pass('administrator can inspect discrepancy moderation audit history',
   audit.ok&&audit.data.some(x=>x.after_record?.report_id===reportId&&x.after_record?.status==='reviewed'));
+ const reject=await api('/rest/v1/rpc/admin_review_pricing_entry','POST',{p_entry_id:priceId,p_approve:false},admin.token);
+ pass('platform administrator can reject an active price',reject.ok);
+ const rejectedPublic=await api('/rest/v1/public_treatment_pricing?select=id&id=eq.'+priceId,'GET',undefined,anon);
+ pass('rejected price remains hidden from public directory',rejectedPublic.ok&&rejectedPublic.data.length===0);
+ const reapprove=await api('/rest/v1/rpc/admin_review_pricing_entry','POST',{p_entry_id:priceId,p_approve:true},admin.token);
+ pass('platform administrator can reapprove a corrected active price',reapprove.ok);
+ const privateEvidence=await api('/rest/v1/pricing_private_reviews?select=entry_id','POST',{
+  entry_id:priceId,private_notes:'Synthetic QA evidence record',evidence_path:'qa/pricing/synthetic-proof.pdf'
+ },admin.token);
+ pass('administrator can attach private pricing evidence',privateEvidence.ok);
+ const evidenceInvalidated=await api('/rest/v1/pricing_entries?select=id,reviewed_at&id=eq.'+priceId,'GET',undefined,admin.token);
+ pass('adding private evidence invalidates prior publication approval',
+  evidenceInvalidated.ok&&evidenceInvalidated.data[0]?.reviewed_at===null);
+ const evidenceHidden=await api('/rest/v1/public_treatment_pricing?select=id&id=eq.'+priceId,'GET',undefined,anon);
+ pass('price is removed from public directory after evidence changes',evidenceHidden.ok&&evidenceHidden.data.length===0);
+ const priceAudit=await api('/rest/v1/pricing_audit?select=action,entry_id,before_record,after_record&entry_id=eq.'+priceId,'GET',undefined,admin.token);
+ pass('approval, rejection and evidence invalidation preserve price audit history',
+  priceAudit.ok&&priceAudit.data.filter(x=>x.action==='UPDATE').length>=3);
  console.log('FEATURE08 PRICING DISCREPANCY '+passed+' PASSED; disposable local Supabase only');
 })().catch(e=>{console.error('FAIL pricing reports '+String(e.stack||e));process.exitCode=1});
