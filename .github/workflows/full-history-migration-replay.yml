@@ -130,6 +130,8 @@ jobs:
           export QA_ANON_KEY="$ANON_KEY" QA_SERVICE_KEY="$SERVICE_ROLE_KEY"
           node --check tests/local-qa/b10-rescue-coordination.cjs
           node tests/local-qa/b10-rescue-coordination.cjs
+          node --check tests/local-qa/b13-trust-score-emergency-independence.cjs
+          node tests/local-qa/b13-trust-score-emergency-independence.cjs
           node tests/local-qa/b10-handover-grievance.cjs
           node --check tests/local-qa/b10-handover-grievance.cjs
           node --check tests/local-qa/phase2-evidence-boundaries.cjs
