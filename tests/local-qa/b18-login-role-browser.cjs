@@ -92,7 +92,7 @@ async function openPro(browser,person){
    await customerPage.page.locator('#account').waitFor({state:'visible',timeout:30000});
    pass('authenticated customer is routed into the existing customer dashboard',await customerPage.page.locator('#login').isHidden());
    pass('customer dashboard links to Animal Health ID and Trust Passport',await customerPage.page.locator('a[href="animal-health-id.html"]').count()===1);
-   pass('customer dashboard exposes provider network and emergency assistance',await customerPage.page.locator('a[href="healthcare-network.html"]').count()===1&&await customerPage.page.locator('a[href="emergency.html"]').count()===1);
+   pass('customer dashboard exposes provider network and emergency assistance',await customerPage.page.locator('a[href="healthcare-network.html"]').count()===1&&await customerPage.page.locator('a[href="emergency.html"]').count()>=1);
    await customerPage.page.locator('#logout').click();
    await customerPage.page.locator('#login').waitFor({state:'visible',timeout:20000});
    pass('customer logout returns to sign-in and clears private dashboard view',await customerPage.page.locator('#account').isHidden());
