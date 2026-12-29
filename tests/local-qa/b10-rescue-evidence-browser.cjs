@@ -82,28 +82,10 @@ async function visit(browser,person,emergency){
      offsetParent:!!el.offsetParent,animations:el.getAnimations().length};
    });
    console.log('B10 EVIDENCE SUBMIT PRECLICK '+JSON.stringify(beforeClick));
-   const scrollDiagnostic=await page.evaluate(async()=>{
-    document.documentElement.style.setProperty('scroll-behavior','auto','important');
-    document.body.style.setProperty('scroll-behavior','auto','important');
-    const el=document.getElementById('submit');
-    const top=el.getBoundingClientRect().top+window.scrollY;
-    window.scrollTo(0,Math.max(0,top-window.innerHeight/2));
-    const frames=[];
-    for(let i=0;i<6;i++){
-     await new Promise(resolve=>requestAnimationFrame(resolve));
-     const r=el.getBoundingClientRect();
-     frames.push({x:r.x,y:r.y,width:r.width,height:r.height,scrollY:window.scrollY,
-      scrollHeight:document.documentElement.scrollHeight,
-      scrollBehavior:getComputedStyle(document.documentElement).scrollBehavior,
-      animations:el.getAnimations().length});
-    }
-    return frames;
-   });
-   console.log('B10 EVIDENCE WEBKIT SCROLL STABILITY '+JSON.stringify(scrollDiagnostic));
-   const last=scrollDiagnostic.slice(-3);
-   if(!last.every((r,i)=>i===0||(r.x===last[0].x&&r.y===last[0].y&&r.width===last[0].width&&r.height===last[0].height)))
-    throw Error('Evidence submit control did not settle after native non-smooth scroll');
-   await submit.waitFor({state:'visible',timeout:15000});
+   // Use real wheel input instead of programmatic scroll APIs. The latter caused
+   // a WebKit page/context closure in the disposable browser runner.
+   await page.mouse.wheel(0,1200);
+   await page.waitForTimeout(200);
    await submit.click({timeout:15000});
    await page.getByText('Evidence privately received into quarantine.',{exact:false}).waitFor({timeout:30000});
    pass('owner submits actual file and sees quarantined metadata',
