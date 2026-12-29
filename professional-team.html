@@ -3,13 +3,54 @@ import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.49.4';
 const db=createClient('https://fkktmbffvwyhgcbppwtv.supabase.co','sb_publishable_26iFCMK3wBuxR1kguUBNdw_lrIx9Ed4'),e=id=>document.getElementById(id),msg=t=>e('status').textContent=t;
 const roles={clinic_owner:'Clinic owner',veterinarian:'Veterinarian',clinic_administrator:'Clinic administrator',receptionist:'Receptionist',legacy_staff:'Legacy staff'};
 async function invitations(){const {data,error}=await db.from('professional_staff_invitations').select('id,clinic_id,user_id,professional_role,expires_at,accepted_at,revoked_at').is('accepted_at',null).is('revoked_at',null).gt('expires_at',new Date().toISOString());if(error)throw error;e('inviteList').replaceChildren();e('invitations').hidden=false;for(const i of data){const row=node('article',roles[i.professional_role]+' · Clinic '+i.clinic_id,e('inviteList'));if(i.user_id===uid){const b=node('button','Accept invitation',row);b.onclick=async()=>{const x=await db.rpc('accept_professional_invitation',{p_id:i.id});if(x.error)msg(x.error.message);else location.reload();};}else if(admin){const b=node('button','Revoke invitation',row);b.onclick=async()=>{const x=await db.rpc('revoke_professional_invitation',{p_id:i.id});if(x.error)msg(x.error.message);else await invitations();};}}}
-let admin=false,uid=null,allowed=new Set(),version=0,busy=false;
+let admin=false,uid=null,allowed=new Set(),rolesByClinic=new Map(),version=0,busy=false;
 function options(el,role){for(const [k,v] of Object.entries(roles)){const o=document.createElement('option');o.value=k;o.textContent=v;el.append(o);}if(role)el.value=role;}
 options(e('role'),'receptionist');for(const restricted of ['legacy_staff','veterinarian','clinic_owner'])e('role').querySelector('option[value='+restricted+']').remove();
 function node(tag,t,parent){const n=document.createElement(tag);n.textContent=t;parent.append(n);return n;}
-async function load(){const id=e('clinic').value,g=++version;if(!allowed.has(id))return;e('back').href='pro.html?clinic='+encodeURIComponent(id);e('list').textContent='Loading team…';const {data,error}=await db.from('vetnow_staff').select('clinic_id,user_id,professional_role').eq('clinic_id',id).order('professional_role').order('user_id');if(g!==version)return;if(error){e('list').textContent='Unable to load team. Refresh to retry.';msg(error.message);return;}e('list').replaceChildren();if(!data.length)node('p','No assigned staff.',e('list'));for(const row of data){const a=document.createElement('article');node('strong',roles[row.professional_role]||row.professional_role,a);node('p','Account ID: '+row.user_id+(row.user_id===uid?' (you)':''),a);node('p','Clinic: '+e('clinic').selectedOptions[0].textContent,a);if(admin&&row.user_id!==uid){const bar=document.createElement('div');bar.className='bar';const sel=document.createElement('select');sel.setAttribute('aria-label','New role');options(sel,row.professional_role);bar.append(sel);const save=node('button','Change role',bar),remove=node('button','Revoke access',bar);save.onclick=()=>mutate(id,row.user_id,sel.value,'update');remove.onclick=()=>mutate(id,row.user_id,null,'delete');a.append(bar);}e('list').append(a);}msg('Team loaded.');}
-async function mutate(id,target,role,action){if(busy||!admin||target===uid||!allowed.has(id)||id!==e('clinic').value)return;if(!confirm(action==='delete'?'Revoke clinic access for this account?':'Confirm professional role assignment?'))return;busy=true;e('clinic').disabled=e('add').disabled=e('refresh').disabled=true;try{const u=await db.auth.getUser(),a=await db.rpc('check_health_admin');if(u.error||u.data.user?.id!==uid||a.error||a.data!==true)throw Error('Administrator permission required');if(action==='insert'){const x=await db.rpc('issue_professional_invitation',{p_clinic:id,p_user:target,p_role:role});if(x.error)throw x.error;await invitations();msg('Invitation issued. Recipient must accept.');return;}let q=action==='insert'?db.from('vetnow_staff').insert({clinic_id:id,user_id:target,professional_role:role}):action==='update'?db.from('vetnow_staff').update({professional_role:role}).eq('clinic_id',id).eq('user_id',target):db.from('vetnow_staff').delete().eq('clinic_id',id).eq('user_id',target);const result=await q.select('user_id').single();if(result.error)throw result.error;await load();msg('Team access updated successfully.');e('form').reset();}catch(err){msg('Team change failed: '+err.message);}finally{busy=false;e('clinic').disabled=e('add').disabled=e('refresh').disabled=false;}}
+async function load(){const id=e('clinic').value,g=++version;if(!allowed.has(id))return;const clinicManager=admin||['clinic_owner','clinic_administrator'].includes(rolesByClinic.get(id));e('assign').hidden=!clinicManager;if(!admin){e('role').value='receptionist';e('role').disabled=true;}else e('role').disabled=false;e('back').href='pro.html?clinic='+encodeURIComponent(id);e('list').textContent='Loading team…';const {data,error}=await db.from('vetnow_staff').select('clinic_id,user_id,professional_role').eq('clinic_id',id).order('professional_role').order('user_id');if(g!==version)return;if(error){e('list').textContent='Unable to load team. Refresh to retry.';msg(error.message);return;}e('list').replaceChildren();if(!data.length)node('p','No assigned staff.',e('list'));for(const row of data){const a=document.createElement('article');node('strong',roles[row.professional_role]||row.professional_role,a);node('p','Account ID: '+row.user_id+(row.user_id===uid?' (you)':''),a);node('p','Clinic: '+e('clinic').selectedOptions[0].textContent,a);if(admin&&row.user_id!==uid){const bar=document.createElement('div');bar.className='bar';const sel=document.createElement('select');sel.setAttribute('aria-label','New role');options(sel,row.professional_role);bar.append(sel);const save=node('button','Change role',bar),remove=node('button','Revoke access',bar);save.onclick=()=>mutate(id,row.user_id,sel.value,'update');remove.onclick=()=>mutate(id,row.user_id,null,'delete');a.append(bar);}e('list').append(a);}msg('Team loaded.');}
+async function mutate(id,target,role,action){
+ const manager=admin||['clinic_owner','clinic_administrator'].includes(rolesByClinic.get(id));
+ if(busy||!manager||target===uid||!allowed.has(id)||id!==e('clinic').value)return;
+ if(!admin&&(action!=='insert'||role!=='receptionist'))return;
+ if(!confirm(action==='delete'?'Revoke clinic access for this account?':'Send a receptionist invitation to this existing account?'))return;
+ busy=true;e('clinic').disabled=e('add').disabled=e('refresh').disabled=true;
+ try{
+  const u=await db.auth.getUser();if(u.error||u.data.user?.id!==uid)throw Error('Sign in again.');
+  const a=await db.rpc('check_health_admin');if(a.error)throw a.error;
+  if(admin&&a.data!==true)throw Error('Platform administrator permission required.');
+  if(!admin){
+   const membership=await db.from('vetnow_staff').select('professional_role').eq('clinic_id',id).eq('user_id',uid).maybeSingle();
+   if(membership.error||!['clinic_owner','clinic_administrator'].includes(membership.data?.professional_role))throw Error('Clinic administrator permission is no longer active.');
+   if(action!=='insert'||role!=='receptionist')throw Error('Clinic administrators may invite receptionist accounts only.');
+  }
+  if(action==='insert'){
+   const x=admin
+    ?await db.rpc('issue_professional_invitation',{p_clinic:id,p_user:target,p_role:role})
+    :await db.rpc('issue_clinic_receptionist_invitation',{p_clinic:id,p_user:target});
+   if(x.error)throw x.error;await invitations();msg('Invitation issued. The recipient must accept it before clinic access is created.');e('form').reset();return;
+  }
+  if(!admin)throw Error('Only platform administrators can change or revoke existing staff memberships.');
+  const q=action==='update'?db.from('vetnow_staff').update({professional_role:role}).eq('clinic_id',id).eq('user_id',target):db.from('vetnow_staff').delete().eq('clinic_id',id).eq('user_id',target);
+  const result=await q.select('user_id').single();if(result.error)throw result.error;await load();msg('Team access updated successfully.');e('form').reset();
+ }catch(err){msg('Team change failed: '+err.message);}
+ finally{busy=false;e('clinic').disabled=e('add').disabled=e('refresh').disabled=false;}
+}
 e('form').onsubmit=ev=>{ev.preventDefault();mutate(e('clinic').value,e('uid').value.trim(),e('role').value,'insert');};e('clinic').onchange=load;e('refresh').onclick=load;
-async function init(){try{const u=await db.auth.getUser();if(u.error||!u.data.user)throw Error('Sign in through Pro first.');uid=u.data.user.id;const a=await db.rpc('check_health_admin');if(a.error)throw a.error;admin=a.data===true;await invitations();let q=db.from('clinics').select('id,name').order('name');if(!admin){const s=await db.from('vetnow_staff').select('clinic_id').eq('user_id',uid);if(s.error)throw s.error;if(!s.data.length)throw Error('No assigned clinics.');q=q.in('id',s.data.map(x=>x.clinic_id));}const c=await q;if(c.error||!c.data.length)throw Error('No accessible clinics.');allowed=new Set(c.data.map(x=>x.id));const wanted=new URLSearchParams(location.search).get('clinic');if(wanted&&!allowed.has(wanted))throw Error('Requested clinic not authorized.');for(const row of c.data){const o=document.createElement('option');o.value=row.id;o.textContent=row.name;e('clinic').append(o);}if(wanted)e('clinic').value=wanted;e('panel').hidden=false;e('assign').hidden=!admin;await load();}catch(err){msg(err.message);}}
+async function init(){try{
+ const u=await db.auth.getUser();if(u.error||!u.data.user)throw Error('Sign in through Pro first.');uid=u.data.user.id;
+ const a=await db.rpc('check_health_admin');if(a.error)throw a.error;admin=a.data===true;
+ let q=db.from('clinics').select('id,name').order('name');
+ if(!admin){
+  const s=await db.from('vetnow_staff').select('clinic_id,professional_role').eq('user_id',uid);
+  if(s.error)throw s.error;if(!s.data.length)throw Error('No assigned clinics.');
+  rolesByClinic=new Map(s.data.map(x=>[x.clinic_id,x.professional_role]));q=q.in('id',s.data.map(x=>x.clinic_id));
+  e('role').querySelectorAll('option').forEach(option=>{if(option.value!=='receptionist')option.remove();});
+ }
+ await invitations();const c=await q;if(c.error||!c.data.length)throw Error('No accessible clinics.');
+ allowed=new Set(c.data.map(x=>x.id));const wanted=new URLSearchParams(location.search).get('clinic');
+ if(wanted&&!allowed.has(wanted))throw Error('Requested clinic not authorized.');
+ for(const row of c.data){const o=document.createElement('option');o.value=row.id;o.textContent=row.name;e('clinic').append(o);}
+ if(wanted)e('clinic').value=wanted;e('panel').hidden=false;await load();
+}catch(err){msg(err.message);}}
 db.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT'){version++;allowed.clear();admin=false;uid=null;e('invitations').hidden=true;e('inviteList').replaceChildren();e('panel').hidden=true;e('list').replaceChildren();e('form').reset();msg('Signed out.');}});init();
 </script></body></html>
