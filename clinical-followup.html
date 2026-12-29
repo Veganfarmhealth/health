@@ -42,7 +42,7 @@ const db=createClient('https://fkktmbffvwyhgcbppwtv.supabase.co','sb_publishable
 const el=id=>document.getElementById(id),node=(tag,value)=>{const n=document.createElement(tag);n.textContent=String(value??'');return n};
 let uid=null,version=0;
 function status(msg){el('status').textContent=msg}
-function clear(){version++;uid=null;el('workspace').hidden=true;el('treatments').replaceChildren();el('doctorInbox').replaceChildren();el('reportForm').hidden=true;el('treatment').replaceChildren()}
+function clear(){version++;uid=null;el('workspace').hidden=true;el('treatments').replaceChildren();el('doctorInbox').replaceChildren();el('reportForm').hidden=true;el('treatment').replaceChildren();el('observation').value='';}
 function date(value){return value?new Date(value).toLocaleString():'Not scheduled'}
 async function current(){const r=await db.auth.getUser();if(r.error||!r.data.user||r.data.user.id!==uid)throw Error('Session changed. Sign in again.')}
 function item(parent,title,details){const card=node('article','');card.className='entry';card.append(node('h3',title),node('p',details));parent.append(card);return card}
@@ -73,5 +73,9 @@ el('reportForm').addEventListener('submit',async event=>{event.preventDefault();
  catch(e){status(e.message||'Unable to save observation.')}finally{button.disabled=false;}});
 el('refresh').addEventListener('click',()=>load());
 db.auth.onAuthStateChange((event,session)=>{if(!session||session.user?.id!==uid){clear();status('Authentication changed. Sign in through your account.');}});
-(async()=>{const r=await db.auth.getUser();if(r.error||!r.data.user){status('Please sign in from your account to access this private follow-up page.');return;}uid=r.data.user.id;await load()})();
+async function init(){const r=await db.auth.getUser();if(r.error||!r.data.user){status('Please sign in from your account to access this private follow-up page.');return;}uid=r.data.user.id;await load()}
+window.addEventListener('pagehide',clear);
+window.addEventListener('pageshow',event=>{if(event.persisted&&!document.hidden)void init();});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)clear();else void init();});
+void init();
 </script></body></html>

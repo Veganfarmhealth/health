@@ -28,7 +28,7 @@ import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.49.4';
 const db=createClient('https://fkktmbffvwyhgcbppwtv.supabase.co','sb_publishable_26iFCMK3wBuxR1kguUBNdw_lrIx9Ed4');
 const el=id=>document.getElementById(id),node=(tag,value)=>{const e=document.createElement(tag);e.textContent=String(value??'');return e};
 let owner=null,version=0;
-function reset(){version++;owner=null;el('panel').hidden=true;el('refresh').hidden=true;el('history').replaceChildren();}
+function reset(){version++;owner=null;el('panel').hidden=true;el('refresh').hidden=true;el('history').replaceChildren();;el('score').textContent='';el('classification').textContent='';}
 function status(message){el('status').textContent=message;}
 async function check(){const r=await db.auth.getUser();if(r.error||!r.data.user||r.data.user.id!==owner)throw Error('Session changed. Sign in again.');}
 async function load(){const current=++version;
@@ -52,5 +52,9 @@ async function load(){const current=++version;
 }
 el('refresh').onclick=load;
 db.auth.onAuthStateChange((_,s)=>{if(owner&&s?.user?.id!==owner){reset();status('Session changed; please sign in again.');}});
-(async()=>{const r=await db.auth.getUser();if(r.error||!r.data.user){status('Sign in through My Account to view your score.');return;}owner=r.data.user.id;await load();})();
+async function init(){const r=await db.auth.getUser();if(r.error||!r.data.user){status('Sign in through My Account to view your score.');return;}owner=r.data.user.id;await load();}
+window.addEventListener('pagehide',reset);
+window.addEventListener('pageshow',event=>{if(event.persisted&&!document.hidden)void init();});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)reset();else void init();});
+void init();
 </script></body></html>
