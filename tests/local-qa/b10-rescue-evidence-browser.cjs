@@ -2,7 +2,7 @@
  * Private local Supabase Edge and Storage; not an operational medical release.
  */
 const assert=require('node:assert/strict'),{randomUUID}=require('node:crypto');
-const {chromium}=require('playwright');
+const {chromium,webkit}=require('playwright');
 const root='http://127.0.0.1:54321',site='http://127.0.0.1:4173';
 const anon=process.env.QA_ANON_KEY,service=process.env.QA_SERVICE_KEY;
 assert.ok(anon&&service);
@@ -59,7 +59,7 @@ async function visit(browser,person,emergency){
   p_situation:'Synthetic browser quarantine demonstration',
   p_pickup_area:'Synthetic Mumbai rescue location'},owner.token);
  assert.ok(created.ok);const emergency=created.data;
- const browser=await chromium.launch();
+ const browser=await (process.env.QA_BROWSER==='webkit'?webkit:chromium).launch();
  try{
   const signed=await visit(browser,owner,emergency);
   try{
