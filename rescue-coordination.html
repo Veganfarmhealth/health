@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
+<title>Private rescue coordination | Veganfarm Health</title>
+<link rel="stylesheet" href="assets/brand.css"><link rel="stylesheet" href="assets/feature19-site.css">
+<style>[hidden]{display:none!important}body{background:#f8f4e8}main{max-width:900px}.hero{background:#153d30;color:#fff;padding:clamp(19px,4vw,34px);border-radius:18px;margin:14px 0}.hero h1{color:#fff}.hero p{color:#e8efe9;line-height:1.6}.hero a{color:#fff}section{margin:18px 0}.entry{padding:15px 0;border-top:1px solid #d7e5d9;overflow-wrap:anywhere}.entry:first-child{border-top:0}label{display:grid;gap:8px;margin:14px 0}.hint{color:#4a6051;line-height:1.6}button{cursor:pointer}button:disabled{opacity:.6}textarea{max-width:100%;min-height:110px}[hidden]{display:none!important}</style>
+</head><body><main><header class="hero"><a href="emergency.html">← Emergency guidance</a>
+<h1>Rescue coordination requests</h1>
+<p>Request manual assistance for a rescue animal already registered in your private Animal Health ID records. Submitting a request does not automatically dispatch an ambulance or guarantee treatment.</p></header>
+<p class="hint"><strong>Immediate danger:</strong> Contact a veterinary hospital or local emergency rescue provider directly. Do not rely on this form for time-critical help.</p>
+<p id="status" role="status" aria-live="polite">Checking authenticated rescue access…</p>
+<div id="workspace" hidden>
+<section><h2>Request assistance</h2>
+<form id="create"><label>Current rescue identity<select id="rescue" required></select></label>
+<label>Reported urgency<select id="urgency" required><option value="urgent">Urgent — assistance needed</option><option value="critical">Critical — call a veterinarian immediately</option></select></label>
+<label>Situation (15–800 characters)<textarea id="situation" minlength="15" maxlength="800" required placeholder="Describe observable symptoms or rescue needs. Do not include diagnosis or unnecessary personal information."></textarea></label>
+<label>Approximate pickup area (8–250 characters)<textarea id="pickupArea" minlength="8" maxlength="250" required placeholder="Area, city and a nearby landmark; avoid publishing a private home address."></textarea></label>
+<button id="submit" type="submit">Submit private coordination request</button></form>
+<p id="none" class="hint" hidden>No rescue identities are currently assigned to your account. Register the animal through Animal Health ID first.</p>
+</section>
+<section><h2>My coordination requests</h2><button id="refresh" type="button">Refresh verified status</button><div id="cases" aria-live="polite"></div></section>
+</div><p class="hint">Availability and assignment are manually verified by approved platform staff. Resolved status is a coordination state, not evidence of clinical recovery or financial settlement.</p>
+</main><script type="module">
+import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.49.4';
+const db=createClient('https://fkktmbffvwyhgcbppwtv.supabase.co','sb_publishable_26iFCMK3wBuxR1kguUBNdw_lrIx9Ed4');
+const el=id=>document.getElementById(id),node=(tag,text)=>{const n=document.createElement(tag);n.textContent=String(text??'');return n};
+let uid=null,epoch=0;
+function status(s){el('status').textContent=s}
+function clear(){epoch++;uid=null;el('workspace').hidden=true;el('rescue').replaceChildren();el('cases').replaceChildren()}
+async function current(){const r=await db.auth.getUser();if(r.error||!r.data.user||r.data.user.id!==uid)throw Error('Your sign-in has changed. Please sign in again.')}
+async function load(){
+ const token=++epoch;try{await current();
+  const [animals,cases]=await Promise.all([
+   db.from('rescue_animal_registry').select('id,rescue_health_id,animal_label,registered_by,owner_user_id').or('registered_by.eq.'+uid+',owner_user_id.eq.'+uid).limit(100),
+   db.rpc('vfh_my_rescue_emergencies')]);
+  await current();if(token!==epoch)return;
+  if(animals.error)throw animals.error;if(cases.error)throw cases.error;
+  el('rescue').replaceChildren();el('cases').replaceChildren();
+  for(const a of animals.data||[]){if((a.owner_user_id||a.registered_by)!==uid)continue;
+   const option=node('option',a.animal_label+' · '+a.rescue_health_id);option.value=a.id;el('rescue').append(option);}
+  el('create').hidden=!el('rescue').options.length;el('none').hidden=!!el('rescue').options.length;
+  const requests=Array.isArray(cases.data)?cases.data:[];
+  for(const c of requests){const item=node('article','');item.className='entry';
+   item.append(node('h3',c.urgency.toUpperCase()+' · '+c.state),node('p',c.situation),
+    node('p','Pickup area: '+c.pickup_area),node('p','Last update: '+new Date(c.updated_at).toLocaleString()),
+    node('p','Assigned provider: '+(c.provider_name||'Not yet confirmed')));
+   if(['requested','assigned'].includes(c.state)){const form=document.createElement('form'),label=node('label','Cancellation reason (8–500 characters)'),input=document.createElement('textarea'),button=node('button','Cancel pending request');
+    input.required=true;input.minLength=8;input.maxLength=500;label.append(input);form.append(label,button);
+    form.addEventListener('submit',async ev=>{ev.preventDefault();button.disabled=true;try{await current();const r=await db.rpc('vfh_cancel_rescue_emergency',{p_emergency:c.id,p_reason:input.value.trim()});if(r.error)throw r.error;status('Pending coordination request cancelled.');await load()}catch(e){status(e.message||'Unable to cancel.');button.disabled=false}});item.append(form);}
+   el('cases').append(item);}
+  if(!requests.length)el('cases').append(node('p','No rescue coordination requests yet.'));
+  el('workspace').hidden=false;status('Private rescue coordination records loaded.');
+ }catch(e){if(token===epoch){clear();status(e.message||'Unable to load rescue records.')}}}
+el('create').addEventListener('submit',async ev=>{ev.preventDefault();const button=el('submit');button.disabled=true;try{await current();const r=await db.rpc('vfh_request_rescue_emergency',{p_rescue:el('rescue').value,p_urgency:el('urgency').value,p_situation:el('situation').value.trim(),p_pickup_area:el('pickupArea').value.trim()});if(r.error)throw r.error;el('situation').value='';status('Coordination request saved; no ambulance has been dispatched.');await load()}catch(e){status(e.message||'Unable to create request.')}finally{button.disabled=false}});
+el('refresh').addEventListener('click',()=>load());
+db.auth.onAuthStateChange((event,session)=>{if(!session||session.user?.id!==uid){clear();status('Authentication changed. Sign in again.')}});
+(async()=>{const r=await db.auth.getUser();if(r.error||!r.data.user){status('Please sign in through your account before accessing rescue coordination.');return;}uid=r.data.user.id;await load()})();
+</script></body></html>

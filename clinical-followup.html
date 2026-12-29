@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
+<title>Private treatment follow-up | Veganfarm Health</title>
+<link rel="stylesheet" href="assets/brand.css"><link rel="stylesheet" href="assets/feature19-site.css">
+<style>
+[hidden]{display:none!important}body{background:#f8f4e8;color:#153d30}main{max-width:1000px}
+.hero{background:#153d30;color:#fff;border-radius:20px;padding:clamp(20px,4vw,36px);margin:16px 0}.hero h1{color:#fff;margin:12px 0}
+.hero p{color:#e4efe5;line-height:1.6}.hero a{color:#fff}
+.card{background:#fff;border:1px solid #d5e2d8;border-radius:16px;padding:clamp(16px,3vw,24px);margin:16px 0;overflow-wrap:anywhere}
+label{display:grid;gap:8px;margin:10px 0}textarea,select{max-width:100%;width:100%}
+.note{color:#465e50;line-height:1.6}.entry{border-top:1px solid #dfe9df;padding:15px 0;overflow-wrap:anywhere}
+.entry:first-child{border-top:0}.actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.actions button{flex:1 1 160px}
+#status{padding:14px}button{cursor:pointer}button:disabled{cursor:not-allowed;opacity:.58}
+:focus-visible{outline:3px solid #c5a66a;outline-offset:3px}@media(max-width:480px){main{padding:0 14px 30px}.hero{border-radius:14px}}
+</style></head><body><main>
+<header class="hero"><a href="medical-timeline.html">← Animal medical history</a>
+<h1>Recovery check-ins and clinical follow-up</h1>
+<p>Owners can record daily observations after completed treatment. Only the verified treating veterinarian with current animal-care consent can review them. Observations are not diagnoses; this feature does not send messages or dispatch emergency services.</p></header>
+<p id="status" role="status" aria-live="polite">Checking your private session…</p>
+<div id="workspace" hidden>
+<section class="card" id="ownerPanel">
+<h2>My recent treatment follow-ups</h2><p class="note">One check-in per treatment per day, within 90 days of completion. Fully recovered treatment records do not accept additional check-ins.</p>
+<div id="treatments" aria-live="polite"></div>
+<form id="reportForm" hidden><h3>Submit today's observation</h3>
+<label>Treatment<select id="treatment" required></select></label>
+<label>Appetite<select id="appetite" required><option value="normal">Normal</option><option value="reduced">Reduced</option><option value="none">None</option><option value="unknown">Unknown</option></select></label>
+<label>Activity<select id="activity" required><option value="normal">Normal</option><option value="reduced">Reduced</option><option value="immobile">Immobile</option><option value="unknown">Unknown</option></select></label>
+<label>Observation (10–800 characters)<textarea id="observation" minlength="10" maxlength="800" required placeholder="Describe changes, appetite and symptoms without making a diagnosis."></textarea></label>
+<button id="submit" type="submit">Save private observation</button></form>
+</section>
+<section class="card"><h2>For the treating veterinarian</h2>
+<p class="note">Only check-ins for your own completed treatments appear when current clinical consent and verified veterinarian access remain valid. Each review is final.</p>
+<div id="doctorInbox" aria-live="polite"></div>
+</section>
+<div class="actions"><button id="refresh" type="button">Refresh authorized records</button><a href="pro.html">Professional dashboard</a></div>
+</div>
+<p class="note">If an animal has trouble breathing, serious injury, seizure or rapidly worsening symptoms, contact an available veterinarian immediately. This page is not monitored as an emergency channel.</p>
+</main><script type="module">
+import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.49.4';
+const db=createClient('https://fkktmbffvwyhgcbppwtv.supabase.co','sb_publishable_26iFCMK3wBuxR1kguUBNdw_lrIx9Ed4');
+const el=id=>document.getElementById(id),node=(tag,value)=>{const n=document.createElement(tag);n.textContent=String(value??'');return n};
+let uid=null,version=0;
+function status(msg){el('status').textContent=msg}
+function clear(){version++;uid=null;el('workspace').hidden=true;el('treatments').replaceChildren();el('doctorInbox').replaceChildren();el('reportForm').hidden=true;el('treatment').replaceChildren()}
+function date(value){return value?new Date(value).toLocaleString():'Not scheduled'}
+async function current(){const r=await db.auth.getUser();if(r.error||!r.data.user||r.data.user.id!==uid)throw Error('Session changed. Sign in again.')}
+function item(parent,title,details){const card=node('article','');card.className='entry';card.append(node('h3',title),node('p',details));parent.append(card);return card}
+async function load(){
+ const stamp=++version;try{await current();const [mine,inbox]=await Promise.all([db.rpc('vfh_my_treatment_followups'),db.rpc('vfh_my_clinical_followup_inbox')]);await current();
+ if(stamp!==version)return;if(mine.error)throw mine.error;if(inbox.error)throw inbox.error;
+ const treatments=Array.isArray(mine.data)?mine.data:[],rows=Array.isArray(inbox.data)?inbox.data:[];
+ el('treatments').replaceChildren();el('doctorInbox').replaceChildren();el('treatment').replaceChildren();
+ for(const t of treatments){const card=item(el('treatments'),'Treatment '+String(t.treatment_id).slice(0,8),'Outcome: '+t.outcome+' · Completed '+date(t.completed_at)+' · Follow-up '+date(t.follow_up_at));
+  for(const c of (t.checkins||[])){const p=node('p',date(c.observed_on)+' · '+c.review_state+' · Appetite '+c.appetite+' · Activity '+c.activity);card.append(p,node('p',c.observation));if(c.reviewer_note)card.append(node('p','Veterinarian response: '+c.reviewer_note));}
+  if(t.outcome!=='fully_recovered'){const option=document.createElement('option');option.value=t.treatment_id;option.textContent='Animal '+String(t.animal_id).slice(0,8)+' · '+date(t.completed_at);el('treatment').append(option);}
+ }
+ if(!treatments.length)el('treatments').append(node('p','No completed treatment follow-ups currently available for this account.'));
+ el('reportForm').hidden=!el('treatment').options.length;
+ for(const c of rows){const card=item(el('doctorInbox'),'Observation '+String(c.id).slice(0,8),date(c.reported_at)+' · '+c.review_state+' · Appetite '+c.appetite+' · Activity '+c.activity);
+  card.append(node('p',c.observation));if(c.reviewer_note)card.append(node('p','Clinician review: '+c.reviewer_note));
+  if(c.review_state==='pending'){const form=document.createElement('form'),label=node('label','Clinical review note (10–800 characters)'),note=document.createElement('textarea'),choice=document.createElement('input'),wrap=node('label','Follow-up examination advised'),button=node('button','Save treating-vet review');
+   note.required=true;note.minLength=10;note.maxLength=800;choice.type='checkbox';wrap.prepend(choice);button.type='submit';label.append(note);form.append(label,wrap,button);
+   form.addEventListener('submit',async event=>{event.preventDefault();button.disabled=true;
+    try{await current();const res=await db.rpc('vfh_review_treatment_followup',{p_checkin:c.id,p_needs_followup:choice.checked,p_note:note.value.trim()});if(res.error)throw res.error;status('Clinician review saved.');await load()}
+    catch(e){status(e.message||'Unable to save clinician review.');button.disabled=false;}});card.append(form);}
+ }
+ if(!rows.length)el('doctorInbox').append(node('p','No authorized clinician check-ins available.'));
+ status('Private follow-up records loaded.');el('workspace').hidden=false;
+ }catch(e){if(stamp===version){clear();status(e.message||'Unable to load private follow-up records.')}}}
+el('reportForm').addEventListener('submit',async event=>{event.preventDefault();const button=el('submit');button.disabled=true;
+ try{await current();const result=await db.rpc('vfh_submit_treatment_followup',{p_treatment:el('treatment').value,p_appetite:el('appetite').value,p_activity:el('activity').value,p_observation:el('observation').value.trim()});if(result.error)throw result.error;el('observation').value='';status('Observation saved privately.');await load();}
+ catch(e){status(e.message||'Unable to save observation.')}finally{button.disabled=false;}});
+el('refresh').addEventListener('click',()=>load());
+db.auth.onAuthStateChange((event,session)=>{if(!session||session.user?.id!==uid){clear();status('Authentication changed. Sign in through your account.');}});
+(async()=>{const r=await db.auth.getUser();if(r.error||!r.data.user){status('Please sign in from your account to access this private follow-up page.');return;}uid=r.data.user.id;await load()})();
+</script></body></html>

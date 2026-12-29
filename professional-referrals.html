@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="strict-origin">
+<title>Destination Veterinarian Referrals | Veganfarm Health Pro</title>
+<link rel="stylesheet" href="assets/brand.css"><link rel="stylesheet" href="assets/feature19-site.css">
+<style>
+*{box-sizing:border-box}[hidden]{display:none!important}body{background:#f4f6f1;color:#183a2d;font:16px system-ui,sans-serif;margin:0}
+main{max-width:980px;margin:0 auto;padding:clamp(16px,4vw,38px)}h1{font-size:clamp(28px,4.5vw,42px);line-height:1.13}
+.card,.request{background:white;border:1px solid #d9e4dc;border-radius:16px;padding:clamp(16px,3vw,24px);margin:18px 0}
+label{display:grid;gap:9px;font-weight:600}select,button{font:inherit;padding:12px;border:1px solid #a6bbaa;border-radius:10px;max-width:100%;min-height:44px}
+select{width:100%;background:#fff;color:#173d30}button{cursor:pointer;background:#174c38;color:white}button:disabled{opacity:.55;cursor:not-allowed}
+button.secondary{background:#fff;color:#174c38;border:2px solid #174c38}
+button:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid #a88640;outline-offset:3px}
+.actions{display:flex;gap:10px;flex-wrap:wrap}.actions button{flex:1 1 140px}
+.muted{color:#53675c;line-height:1.55}.request{overflow-wrap:anywhere}.request h3{margin:0 0 10px}
+#status{padding:14px 0;min-height:34px;overflow-wrap:anywhere}
+@media(max-width:540px){.actions{display:grid}.actions button{width:100%}}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
+</style></head><body><main>
+<a href="pro.html">← Professional dashboard</a>
+<h1>Destination veterinary referrals</h1>
+<p class="muted">Only an authenticated veterinarian currently assigned to the selected destination clinic can review owner-consented, unexpired referrals. This coordination inbox never grants access to medical records or private documents. Acceptance is not a confirmed appointment or guarantee of availability.</p>
+<p id="status" role="status" aria-live="polite">Checking veterinarian permissions…</p>
+<div id="workspace" hidden>
+<section class="card">
+<h2>Choose assigned clinic</h2>
+<label>Destination clinic<select id="clinic" aria-describedby="clinicHint"></select></label>
+<p id="clinicHint" class="muted">Switching clinics clears the previous inbox. Access is checked again before every decision.</p>
+<button type="button" id="refresh">Refresh authorized referrals</button>
+</section>
+<section class="card"><h2>Active referral requests</h2>
+<p class="muted">Requests disappear when the owner withdraws consent, the care authorization expires, the clinic/provider relationship is revoked, or a clinician loses the authorized role. Previously read text cannot be remotely erased.</p>
+<div id="requests" aria-live="polite"></div>
+</section>
+</div><p class="muted">Booking fee ₹0 · Advance ₹0 · Platform commission ₹0. Pay clinics directly. If an animal needs immediate treatment, contact emergency veterinary services; referrals are not an emergency dispatch tool.</p></main>
+<script type="module">
+import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.49.4';
+const db=createClient('https://fkktmbffvwyhgcbppwtv.supabase.co','sb_publishable_26iFCMK3wBuxR1kguUBNdw_lrIx9Ed4');
+const e=id=>document.getElementById(id), node=(tag,label)=>{const n=document.createElement(tag);n.textContent=label;return n};
+let uid=null,requestEpoch=0,refreshTimer=null,authorized=new Set();
+function say(message){e('status').textContent=message}
+function hide(){requestEpoch++;authorized.clear();uid=null;e('workspace').hidden=true;e('requests').replaceChildren();e('clinic').replaceChildren();if(refreshTimer){clearInterval(refreshTimer);refreshTimer=null}}
+async function ensureVet(id){
+ const result=await db.auth.getUser();
+ if(result.error||!result.data.user||result.data.user.id!==uid)throw Error('Professional session expired. Sign in again.');
+ if(!authorized.has(id)||id!==e('clinic').value)throw Error('Choose an assigned clinic.');
+ const role=await db.from('vetnow_staff').select('clinic_id,professional_role').eq('clinic_id',id).eq('user_id',uid).eq('professional_role','veterinarian').maybeSingle();
+ if(role.error||!role.data)throw Error('Destination veterinarian role has been revoked.');
+ const clinic=await db.from('clinics').select('id').eq('id',id).eq('active',true).eq('published',true).eq('verification_status','approved').maybeSingle();
+ if(clinic.error||!clinic.data)throw Error('Clinic verification or publication is no longer active.');
+}
+const readableTime=iso=>{try{return new Intl.DateTimeFormat(undefined,{dateStyle:'medium',timeStyle:'short'}).format(new Date(iso))}catch{return 'Expiry not available'}};
+async function refresh(){
+ const clinic=e('clinic').value,version=++requestEpoch;
+ e('requests').replaceChildren();if(!clinic)return;
+ try{
+  await ensureVet(clinic);say('Loading consented destination referrals…');
+  const result=await db.rpc('network_destination_inbox',{p_clinic:clinic});
+  if(result.error)throw Error('Unable to fetch authorized referral inbox.');
+  await ensureVet(clinic);
+  if(version!==requestEpoch||clinic!==e('clinic').value)return;
+  if(!result.data?.length)e('requests').append(node('p','No active owner-consented referrals for this clinic. Expired, declined or revoked requests are not displayed.'));
+  for(const ref of result.data||[]){
+   if(Date.parse(ref.expires_at)<=Date.now())continue;
+   const article=node('article','');article.className='request';
+   article.append(node('h3','Animal: '+ref.animal_name));
+   article.append(node('p','Source clinic: '+ref.source_clinic_name));
+   article.append(node('p','Verified destination provider: '+ref.provider_name));
+   article.append(node('p','Owner-authorized reason: '+ref.reason));
+   article.append(node('p','Status: '+ref.status+' · Expires: '+readableTime(ref.expires_at)));
+   if(ref.status==='requested'){
+    const actions=node('div','');actions.className='actions';
+    for(const [accept,label] of [[true,'Accept referral'],[false,'Decline referral']]){
+     const button=node('button',label);button.type='button';if(!accept)button.className='secondary';
+     button.setAttribute('aria-label',label+' for '+ref.animal_name);
+     button.onclick=async()=>{
+      button.disabled=true;try{
+       await ensureVet(clinic);
+       const fresh=await db.rpc('network_destination_inbox',{p_clinic:clinic});
+       if(fresh.error||!fresh.data?.some(x=>x.referral_id===ref.referral_id&&x.status==='requested'))throw Error('Referral is no longer available, or consent has been withdrawn.');
+       if(version!==requestEpoch||e('clinic').value!==clinic)throw Error('Clinic changed.');
+       const decision=await db.rpc('network_decide_referral',{p_referral:ref.referral_id,p_accept:accept});
+       if(decision.error||decision.data!==true)throw Error('Decision rejected: referral may have expired, been revoked or reassigned.');
+       say('Your '+(accept?'acceptance':'decline')+' was recorded. Confirm availability directly with the animal owner.');await refresh();
+      }catch(error){say(error.message);button.disabled=false}
+     };actions.append(button)
+    }article.append(actions);
+   }
+   e('requests').append(article);
+  }
+  say('Displaying active referrals only. Refresh to recheck consent and clinical access.');
+ }catch(error){if(version===requestEpoch){e('requests').replaceChildren();say(error.message)}}
+}
+e('clinic').onchange=()=>{requestEpoch++;e('requests').replaceChildren();refresh()};
+e('refresh').onclick=refresh;
+db.auth.onAuthStateChange((event)=>{if(event==='SIGNED_OUT'){hide();say('Signed out. Sign in through the professional dashboard.')}});
+(async()=>{try{
+ const user=await db.auth.getUser();if(user.error||!user.data.user)throw Error('Sign in through the professional dashboard.');
+ uid=user.data.user.id;
+ const assignments=await db.from('vetnow_staff').select('clinic_id,professional_role').eq('user_id',uid).eq('professional_role','veterinarian').limit(100);
+ if(assignments.error||!assignments.data?.length)throw Error('No destination veterinarian assignment found.');
+ const ids=assignments.data.map(x=>x.clinic_id);
+ const clinics=await db.from('clinics').select('id,name,city').in('id',ids).eq('active',true).eq('published',true).eq('verification_status','approved').order('name');
+ if(clinics.error||!clinics.data?.length)throw Error('No currently verified assigned destination clinic.');
+ authorized=new Set(clinics.data.map(x=>x.id));
+ for(const clinic of clinics.data){const option=node('option',clinic.name+' · '+clinic.city);option.value=clinic.id;e('clinic').append(option)}
+ e('workspace').hidden=false;await refresh();
+ refreshTimer=setInterval(()=>{if(!document.hidden&&uid)refresh()},30000);
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&uid)refresh()});
+}catch(error){hide();say(error.message)}})();
+</script></body></html>

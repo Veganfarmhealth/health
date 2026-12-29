@@ -1,0 +1,65 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="strict-origin"><title>Consent-based medical sharing | Veganfarm Health Pro</title>
+<link rel="stylesheet" href="assets/brand.css"><link rel="stylesheet" href="assets/feature19-site.css">
+<style>*{box-sizing:border-box}body{margin:0;background:#f4f6f1;color:#173d30;font:16px system-ui,sans-serif}
+main{max-width:720px;margin:0 auto;padding:clamp(16px,4vw,36px)}.card{background:white;padding:24px;border:1px solid #dce4d8;border-radius:17px;margin:18px 0}
+form,label{display:grid;gap:10px}form{gap:20px}input,select,button{width:100%;padding:12px;font:inherit;border-radius:9px;border:1px solid #8fa79b}
+button{background:#164a38;color:#fff;cursor:pointer}button:disabled{opacity:.55}a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #a98842;outline-offset:3px}
+.note{line-height:1.6;color:#485e50}.status{overflow-wrap:anywhere} [hidden]{display:none!important}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}</style></head>
+<body><main><a href="pro.html">← Veganfarm Health Pro</a><h1>Private medical records shared with your clinic</h1>
+<p class="note">A signed-in authorized veterinarian may download a specific owner-authorized record while consent remains active. Never request account passwords. Do not diagnose or prescribe based on an unverified document.</p>
+<p id="status" role="status" aria-live="polite">Checking professional permissions…</p>
+<section class="card" id="panel" hidden><h2>Consent-controlled download</h2>
+<form id="lookup"><label>Verified clinic<select id="clinic" required></select></label>
+<label>Owner-provided sharing reference<input id="grant" required maxlength="36" autocomplete="off" spellcheck="false" placeholder="36-character sharing reference"></label>
+<button id="download" type="submit">Verify consent and download privately</button></form>
+<p id="outcome" role="status" aria-live="polite" class="status"></p>
+<p class="note">Access is recorded when you request a document. Previously downloaded files cannot be remotely revoked. No public download link is generated.</p></section>
+<p class="note">Medical documents remain in the private animal-owner bucket. Only current authorized veterinarians at the clinic named in the owner's consent can retrieve them.</p></main>
+<script type="module">
+import{createClient}from'https://esm.sh/@supabase/supabase-js@2.49.4';
+const db=createClient('https://fkktmbffvwyhgcbppwtv.supabase.co','sb_publishable_26iFCMK3wBuxR1kguUBNdw_lrIx9Ed4');
+const e=id=>document.getElementById(id);let uid=null;
+async function validate(clinic){
+ const u=await db.auth.getUser();if(u.error||!u.data.user||u.data.user.id!==uid)throw Error('Your session has ended. Sign in again.');
+ const {data,error}=await db.from('vetnow_staff').select('clinic_id,professional_role').eq('clinic_id',clinic).eq('user_id',uid).maybeSingle();
+ if(error||data?.professional_role!=='veterinarian')throw Error('Current authorized veterinarian access is required.');
+ const c=await db.from('clinics').select('active,published,verification_status').eq('id',clinic).maybeSingle();
+ if(c.error||!c.data||!c.data.active||!c.data.published||c.data.verification_status!=='approved')throw Error('Clinic verification is no longer active.');
+}
+async function init(){
+ try{
+  const u=await db.auth.getUser();if(u.error||!u.data.user)throw Error('Sign in through the professional portal before opening confidential documents.');
+  uid=u.data.user.id;
+  const {data,error}=await db.from('vetnow_staff').select('clinic_id,professional_role').eq('user_id',uid).eq('professional_role','veterinarian');
+  if(error||!data?.length)throw Error('No veterinarian permissions are assigned to your account.');
+  const ids=data.map(x=>x.clinic_id),c=await db.from('clinics').select('id,name').in('id',ids).eq('active',true).eq('published',true).eq('verification_status','approved').order('name');
+  if(c.error||!c.data?.length)throw Error('No verified clinic with current veterinarian permissions.');
+  for(const clinic of c.data){const o=document.createElement('option');o.value=clinic.id;o.textContent=clinic.name;e('clinic').append(o);}
+  await validate(e('clinic').value);e('panel').hidden=false;e('status').textContent='Veterinarian permissions verified.';
+ }catch(err){e('panel').hidden=true;e('status').textContent=err.message;}
+}
+e('lookup').onsubmit=async ev=>{
+ ev.preventDefault();const btn=e('download'),clinic=e('clinic').value,grant=e('grant').value.trim();
+ btn.disabled=true;e('outcome').textContent='Rechecking clinic membership and owner consent…';
+ try{
+  if(!/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(grant))throw Error('Enter a valid sharing reference.');
+  await validate(clinic);
+  const {data:path,error}=await db.rpc('request_shared_medical_document',{p_grant_id:grant});
+  if(error||!path)throw Error('No active authorization for this document and clinic. Ask the owner to verify or renew consent.');
+  // The RPC confirms professional membership and creates an audit record; Storage separately rechecks
+  // consent/role at the precise moment of the authenticated download.
+  await validate(clinic);
+  const {data:blob,error:failed}=await db.storage.from('vfh-medical-private').download(path);
+  if(failed||!blob)throw Error('Document access was revoked or file unavailable. Do not retry without owner approval.');
+  const ext=blob.type==='application/pdf'?'pdf':blob.type==='image/png'?'png':blob.type==='image/jpeg'?'jpg':'bin';
+  const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='veganfarm-shared-medical-document.'+ext;
+  document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),10000);
+  e('outcome').textContent='Private document downloaded. Follow your clinic confidentiality policies.';
+ }catch(err){e('outcome').textContent=err.message;}
+ finally{btn.disabled=false;}
+};
+db.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT'){uid=null;e('panel').hidden=true;e('status').textContent='Signed out.';}});
+init();
+</script></body></html>
