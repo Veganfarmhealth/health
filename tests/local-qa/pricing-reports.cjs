@@ -1,0 +1,63 @@
+/* Feature 08: authenticated discrepancy reporting against a genuinely published synthetic price.
+ * Disposable local Supabase only. Never contacts a hosted project.
+ */
+const assert=require('node:assert/strict'),{randomUUID}=require('node:crypto');
+const base='http://127.0.0.1:54321',anon=process.env.QA_ANON_KEY,service=process.env.QA_SERVICE_KEY;
+assert.ok(anon&&service,'Disposable Supabase credentials required');
+if(process.env.QA_PROJECT_URL&&process.env.QA_PROJECT_URL!==base)throw Error('Hosted database forbidden');
+let passed=0;function pass(name,value){assert.ok(value,name);passed++;console.log('PASS pricing reports '+name)}
+async function api(path,method='GET',body,token=anon){
+ const r=await fetch(base+path,{method,headers:{apikey:anon,Authorization:'Bearer '+token,Prefer:'return=representation',...(body===undefined?{}:{'Content-Type':'application/json'})},...(body===undefined?{}:{body:JSON.stringify(body)})});
+ let data=null;try{data=await r.json()}catch{}return{ok:r.ok,status:r.status,data};
+}
+async function user(label){const email='qa-price-'+label+'-'+randomUUID()+'@example.invalid',password=randomUUID()+randomUUID();
+ const made=await api('/auth/v1/admin/users','POST',{email,password,email_confirm:true},service);assert.ok(made.ok);
+ const signed=await api('/auth/v1/token?grant_type=password','POST',{email,password});assert.ok(signed.ok);
+ return{id:made.data.id,token:signed.data.access_token};}
+(async()=>{
+ const [admin,staff,customer,other]=await Promise.all(['admin','staff','customer','other'].map(user));
+ assert.ok((await api('/rest/v1/admin_users','POST',{user_id:admin.id},service)).ok);
+ const now=new Date().toISOString();
+ const clinic=await api('/rest/v1/clinics?select=*','POST',{
+  name:'Synthetic Pricing QA Clinic',doctor_details:'Synthetic price publication fixture',
+  address:'123 QA Pricing Road',city:'Mumbai',state:'Maharashtra',pin_code:'400001',
+  phone:'0000000000',latitude:19.076,longitude:72.878,consultation_fee_paise:0,
+  services:['consultation'],species:['Dog'],doctor_name:'Synthetic QA Vet',
+  registration_number:'QA-PRICE-'+randomUUID().slice(0,8),registration_authority:'QA Synthetic Authority',
+  qualifications:'Synthetic QA qualification',identity_checked_at:now,registration_checked_at:now,
+  qualifications_checked_at:now,clinic_checked_at:now,verification_status:'approved',active:true,published:true
+ },service);
+ assert.ok(clinic.ok&&clinic.data?.length===1,'synthetic verified clinic fixture');
+ const clinicId=clinic.data[0].id;
+ const staffLink=await api('/rest/v1/vetnow_staff','POST',{clinic_id:clinicId,user_id:staff.id,professional_role:'receptionist'},service);
+ assert.ok(staffLink.ok,'authorized synthetic clinic staff');
+ const created=await api('/rest/v1/pricing_entries?select=id','POST',{
+  clinic_id:clinicId,service_code:'qa_consultation',service_name:'QA consultation',
+  species:['Dog'],price_type:'fixed',price_min_paise:25000,price_max_paise:null,
+  rescuer_min_paise:null,rescuer_max_paise:null,inclusions:'Synthetic consultation fixture',
+  exclusions:'None',concession_terms:'None',is_active:true
+ },staff.token);
+ assert.ok(created.ok&&created.data?.length===1,'clinic staff creates unpublished price');
+ const priceId=created.data[0].id;
+ const hidden=await api('/rest/v1/public_treatment_pricing?select=id&id=eq.'+priceId,'GET',undefined,anon);
+ pass('unreviewed treatment price is not public',hidden.ok&&hidden.data.length===0);
+ const approved=await api('/rest/v1/pricing_entries?id=eq.'+priceId,'PATCH',{reviewed_at:now},admin.token);
+ assert.ok(approved.ok,'administrator reviews price');
+ const visible=await api('/rest/v1/public_treatment_pricing?select=id,clinic_id,price_type,price_min_paise&id=eq.'+priceId,'GET',undefined,anon);
+ pass('only reviewed price becomes public',visible.ok&&visible.data.length===1&&visible.data[0].price_min_paise===25000);
+ const reportBody={pricing_id:priceId,clinic_id:clinicId,details:'Synthetic discrepancy: displayed amount differs from the written clinic estimate.'};
+ pass('anonymous cannot submit a price discrepancy',!(await api('/rest/v1/pricing_reports','POST',reportBody,anon)).ok);
+ const report=await api('/rest/v1/pricing_reports?select=id,reporter,status','POST',reportBody,customer.token);
+ assert.ok(report.ok&&report.data?.length===1,'customer submits discrepancy for an actually published price');
+ const reportId=report.data[0].id;
+ pass('customer can read own discrepancy',((await api('/rest/v1/pricing_reports?select=id&id=eq.'+reportId,'GET',undefined,customer.token)).data||[]).length===1);
+ pass('another customer cannot read private discrepancy',((await api('/rest/v1/pricing_reports?select=id&id=eq.'+reportId,'GET',undefined,other.token)).data||[]).length===0);
+ pass('clinic staff cannot read reporter identity or private discrepancy',((await api('/rest/v1/pricing_reports?select=id&id=eq.'+reportId,'GET',undefined,staff.token)).data||[]).length===0);
+ pass('customer cannot resolve or rewrite discrepancy',!(await api('/rest/v1/pricing_reports?id=eq.'+reportId,'PATCH',{status:'resolved'},customer.token)).ok);
+ pass('unrelated customer cannot alter discrepancy',!(await api('/rest/v1/pricing_reports?id=eq.'+reportId,'PATCH',{status:'resolved'},other.token)).ok);
+ const resolved=await api('/rest/v1/pricing_reports?id=eq.'+reportId,'PATCH',{status:'reviewed'},admin.token);
+ pass('administrator can moderate discrepancy',resolved.ok);
+ const final=await api('/rest/v1/pricing_reports?select=status&id=eq.'+reportId,'GET',undefined,customer.token);
+ pass('reporter sees moderated status without admin-only data',final.ok&&final.data?.[0]?.status==='reviewed'&&!('reviewed_by' in final.data[0]));
+ console.log('FEATURE08 PRICING DISCREPANCY '+passed+' PASSED; disposable local Supabase only');
+})().catch(e=>{console.error('FAIL pricing reports '+String(e.stack||e));process.exitCode=1});
