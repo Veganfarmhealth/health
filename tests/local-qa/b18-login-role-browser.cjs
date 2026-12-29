@@ -60,6 +60,18 @@ async function openPro(browser,person){
   {clinic_id:a.id,user_id:reception.id,professional_role:'receptionist'}
  ],service);
  assert.ok(memberships.ok&&memberships.data.length===5,'Assign server-controlled roles and two clinic memberships');
+ const ownerInvite=await api('/rest/v1/rpc/issue_clinic_receptionist_invitation','POST',{p_clinic:a.id,p_user:customer.id},owner.token);
+ pass('clinic owner can issue only a pending receptionist invitation',ownerInvite.ok&&typeof ownerInvite.data==='string');
+ const adminInvite=await api('/rest/v1/rpc/issue_clinic_receptionist_invitation','POST',{p_clinic:b.id,p_user:reception.id},manager.token);
+ pass('clinic administrator can issue a receptionist invitation for an assigned clinic',adminInvite.ok&&typeof adminInvite.data==='string');
+ const notYetMember=await api('/rest/v1/vetnow_staff?select=user_id&clinic_id=eq.'+a.id+'&user_id=eq.'+customer.id,'GET',undefined,service);
+ pass('invitation does not grant clinic membership before recipient acceptance',notYetMember.ok&&notYetMember.data.length===0);
+ const receptionistInvite=await api('/rest/v1/rpc/issue_clinic_receptionist_invitation','POST',{p_clinic:a.id,p_user:customer.id},reception.token);
+ pass('receptionist cannot issue staff invitations',!receptionistInvite.ok);
+ const doctorInvite=await api('/rest/v1/rpc/issue_clinic_receptionist_invitation','POST',{p_clinic:a.id,p_user:customer.id},doctor.token);
+ pass('veterinarian cannot issue staff invitations',!doctorInvite.ok);
+ const customerInvite=await api('/rest/v1/rpc/issue_clinic_receptionist_invitation','POST',{p_clinic:a.id,p_user:reception.id},customer.token);
+ pass('unassigned customer cannot issue staff invitations',!customerInvite.ok);
  const browser=await engine.launch();
  try{
   const chooser=await browser.newPage({viewport:{width:390,height:844}});
