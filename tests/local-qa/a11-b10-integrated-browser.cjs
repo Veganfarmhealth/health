@@ -4,7 +4,9 @@
  */
 const assert=require('node:assert/strict');
 const {randomUUID}=require('node:crypto');
-const {chromium}=require('playwright');
+const {chromium,webkit}=require('playwright');
+const engine=process.env.QA_BROWSER||'chromium';
+assert.ok(['chromium','webkit'].includes(engine),'Unsupported QA browser');
 const root='http://127.0.0.1:54321',site='http://127.0.0.1:4173';
 const anon=process.env.QA_ANON_KEY,service=process.env.QA_SERVICE_KEY;
 assert.ok(anon&&service,'Disposable Supabase keys required');
@@ -53,7 +55,7 @@ async function visit(browser,who,path,width=390){
  return {ctx,page,errors};
 }
 async function fits(page,label){
- for(const width of [320,390,430,768,1440]){
+ for(const width of [320,360,375,390,414,430,768,1440]){
   await page.setViewportSize({width,height:850});
   pass(label+' mobile/desktop width '+width,await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
  }
@@ -100,7 +102,7 @@ async function fits(page,label){
   p_emergency:id,p_clinic:clinicId,
   p_reason:'Synthetic transfer proposal for receiving-clinic Chromium acceptance'
  },admin.token)).data,true);
- const browser=await chromium.launch();
+ const browser=await ({chromium,webkit}[engine]).launch();
  try{
   const trust=await visit(browser,owner,'trust-score.html');
   try{
@@ -146,7 +148,7 @@ async function fits(page,label){
    pass('signed-out viewer never sees private trust score',await unsigned.page.locator('#panel').isHidden());
   }finally{await unsigned.ctx.close()}
  }finally{await browser.close()}
- console.log('A11 B10 INTEGRATED CHROMIUM '+passed+' PASSED on disposable local Supabase');
+ console.log('A11 B10 INTEGRATED '+engine+' '+passed+' PASSED on disposable local Supabase');
 })().catch(error=>{
  console.error('FAIL RC browser '+String(error.stack||error).replace(/[A-Za-z0-9_-]{48,}/g,'[REDACTED]'));
  process.exitCode=1;

@@ -2,7 +2,7 @@ name: Full historical migration replay (disposable)
 
 on:
   push:
-    branches: [veganfarm-integration-qa, veganfarm-a10-unified-integration-qa, veganfarm-a10-b09-unified-integration-qa, veganfarm-a11-clinical-expansion, veganfarm-b10-emergency-services, a11-b10-integrated-rc-v1]
+    branches: [veganfarm-integration-qa, veganfarm-a10-unified-integration-qa, veganfarm-a10-b09-unified-integration-qa, veganfarm-a11-clinical-expansion, veganfarm-b10-emergency-services, a11-b10-integrated-rc-v1, a11-b10-release-certification-final]
     paths:
       - '.github/workflows/full-history-migration-replay.yml'
       - '.github/workflows/local-auth-qa.yml'
@@ -162,10 +162,10 @@ jobs:
         run: |
           set -euo pipefail
           npm install --no-save --package-lock=false playwright@1.51.1
-          npx playwright install --with-deps chromium
+          npx playwright install --with-deps chromium webkit
 
       - name: A-11 and B-10 integrated authenticated Chromium and responsive QA
-        timeout-minutes: 8
+        timeout-minutes: 16
         shell: bash
         run: |
           set -euo pipefail
@@ -179,6 +179,7 @@ jobs:
           trap 'kill "$web_pid" 2>/dev/null || true' EXIT
           node --check tests/local-qa/a11-b10-integrated-browser.cjs
           timeout --kill-after=10s 420s node tests/local-qa/a11-b10-integrated-browser.cjs
+          QA_BROWSER=webkit timeout --kill-after=10s 420s node tests/local-qa/a11-b10-integrated-browser.cjs
 
       - name: Serve quarantined rescue evidence Edge service on disposable Supabase
         timeout-minutes: 3
