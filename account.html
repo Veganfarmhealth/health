@@ -140,7 +140,10 @@ async function appointments(){
  actions.append(makeButton('Print / Save PDF',()=>VFAppointment.printCard(card)),
    makeButton('Download card',()=>VFAppointment.downloadText(card)),
    makeButton('Share WhatsApp',()=>VFAppointment.whatsapp(card)));
-  if(['requested','confirmed'].includes(a.status)&&new Date(a.requested_at)>new Date()){
+  if(['requested','confirmed'].includes(a.status)&&new Date(a.requested_at)>new Date()&&(checkedIn||queue)){
+   const info=document.createElement('p');info.className='appointment-muted';info.textContent='Already checked in: contact clinic reception for any cancellation or queue changes.';actions.append(info);
+  }
+  if(['requested','confirmed'].includes(a.status)&&new Date(a.requested_at)>new Date()&&!checkedIn&&!queue){
    actions.append(makeButton('Cancel appointment',async()=>{if(!confirm('Cancel the appointment? This releases your confirmed or pending reservation.'))return;
      const {data:ok,error}=await db.rpc('cancel_own_appointment',{p_id:a.id});
      msg(error?'Cancellation failed: '+error.message:ok?'Appointment cancelled.':'Cancellation unavailable; refresh your appointments.');
