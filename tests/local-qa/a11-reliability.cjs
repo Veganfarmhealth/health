@@ -19,8 +19,9 @@ async function person(label){
  assert.ok(s.ok&&s.data?.access_token);return{id:a.data.id,token:s.data.access_token};
 }
 (async()=>{
- const [owner,other,admin,doctor]=await Promise.all(['owner','other','admin','doctor'].map(person));
+ const [owner,other,admin,doctor,reviewer]=await Promise.all(['owner','other','admin','doctor','reviewer'].map(person));
  const role=await api('/rest/v1/admin_users','POST',{user_id:admin.id},service);assert.ok(role.ok);
+ const independentRole=await api('/rest/v1/admin_users','POST',{user_id:reviewer.id},service);assert.ok(independentRole.ok);
  check('anonymous reliability access denied',!(await rpc('a11_my_reliability',{},anon)).ok);
  const initial=await rpc('a11_my_reliability',{},owner.token);
  check('initial score 60 neutral with no automatic deductions',initial.ok&&initial.data.score===60&&initial.data.classification==='neutral'&&initial.data.automatic_deductions_enabled===false&&initial.data.emergency_eligibility_unchanged===true);
@@ -57,7 +58,8 @@ async function person(label){
  check('pending appeal is visible to owner',pending.ok&&pending.data.pending_appeals===1);
  const decide={p_appeal:appeal.data,p_accept:true,p_review_note:'Synthetic independent QA reviewer accepted mistaken deduction and reversed it'};
  check('nonadmin cannot decide an appeal',!(await rpc('a11_admin_review_reliability_appeal',decide,other.token)).ok);
- const approved=await rpc('a11_admin_review_reliability_appeal',decide,admin.token);
+ check('the adjustment author cannot decide its own appeal',!(await rpc('a11_admin_review_reliability_appeal',decide,admin.token)).ok);
+ const approved=await rpc('a11_admin_review_reliability_appeal',decide,reviewer.token);
  check('independent admin records reversible appeal decision',approved.ok&&approved.data===true);
  const restored=await rpc('a11_my_reliability',{},owner.token);
  check('accepted appeal restores score to 60',restored.ok&&restored.data.score===60&&restored.data.pending_appeals===0);
@@ -65,7 +67,7 @@ async function person(label){
  check('legacy score reconciles accepted appeal reversal',afterAppeal.ok&&afterAppeal.data?.score===60&&afterAppeal.data?.history_count===2);
  const audit=await rpc('a11_my_reliability_history',{},owner.token);
  check('history preserves deduction and audited reversal',audit.ok&&audit.data?.length===2&&audit.data.some(x=>x.kind==='appeal_reversal'&&x.reversed_event_id===recorded.data));
- check('appeal decision cannot be replayed',!(await rpc('a11_admin_review_reliability_appeal',decide,admin.token)).ok);
+ check('appeal decision cannot be replayed',!(await rpc('a11_admin_review_reliability_appeal',decide,reviewer.token)).ok);
  const doctorEvent=await rpc('a11_admin_record_reliability',{p_subject:doctor.id,p_kind:'doctor',p_appointment:null,
  p_event_kind:'manual_correction',p_delta:-10,p_evidence:'Synthetic doctor reliability ledger correction with independent review'},admin.token);
  check('doctor reliability events remain separate',doctorEvent.ok);
