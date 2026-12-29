@@ -181,7 +181,7 @@ jobs:
         timeout-minutes: 15
         run: |
           set -euo pipefail
-          npm install --no-save --package-lock=false playwright@1.51.1
+          npm install --no-save --package-lock=false playwright@1.51.1 @axe-core/playwright
           npx playwright install --with-deps chromium webkit
 
       - name: Serve quarantined rescue evidence Edge service on disposable Supabase
