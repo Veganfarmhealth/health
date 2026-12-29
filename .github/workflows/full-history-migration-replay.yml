@@ -193,10 +193,27 @@ jobs:
           echo "::add-mask::$SERVICE_ROLE_KEY"
           export QA_ANON_KEY="$ANON_KEY" QA_SERVICE_KEY="$SERVICE_ROLE_KEY" QA_PROJECT_URL="http://127.0.0.1:54321"
           python3 -m http.server 4173 --bind 127.0.0.1 >/tmp/veganfarm-b10-evidence-web.log 2>&1 &
-          node --check tests/local-qa/verified-reviews.cjs
-          timeout --kill-after=10s 240s node tests/local-qa/verified-reviews.cjs
           web_pid=$!
           trap 'kill "$web_pid" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:4173/emergency.html >/dev/null; then
+              echo "Disposable local browser fixture server is responding (PID $web_pid)."
+              break
+            fi
+            if ! kill -0 "$web_pid" 2>/dev/null; then
+              echo "::error::Disposable local browser fixture server exited unexpectedly."
+              cat /tmp/veganfarm-b10-evidence-web.log
+              exit 1
+            fi
+            sleep 1
+          done
+          curl --fail --silent http://127.0.0.1:4173/emergency.html >/dev/null || {
+            echo "::error::Disposable local browser fixture server did not become ready."
+            cat /tmp/veganfarm-b10-evidence-web.log
+            exit 1
+          }
+          node --check tests/local-qa/verified-reviews.cjs
+          timeout --kill-after=10s 240s node tests/local-qa/verified-reviews.cjs
           node --check tests/local-qa/b10-rescue-evidence.cjs
           timeout --kill-after=10s 240s node tests/local-qa/b10-rescue-evidence.cjs
           node --check tests/local-qa/b10-rescue-evidence-browser.cjs
