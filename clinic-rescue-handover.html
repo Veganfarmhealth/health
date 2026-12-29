@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
+<title>Private receiving-clinic rescue handovers | Veganfarm Health</title>
+<link rel="stylesheet" href="assets/brand.css"><link rel="stylesheet" href="assets/feature19-site.css">
+<style>
+[hidden]{display:none!important}*{box-sizing:border-box}body{background:#f8f4e8;color:#153d30}
+main{max-width:940px;margin:auto;padding:16px}.hero{padding:clamp(18px,4vw,34px);border-radius:18px;background:#153d30;color:white}
+.hero h1,.hero p,.hero a{color:white}.case{padding:clamp(18px,3vw,25px);background:#fff;border:1px solid #c9dccb;border-radius:14px;margin:16px 0;overflow-wrap:anywhere}
+.actions{display:flex;gap:12px;flex-wrap:wrap;margin:12px 0}button{background:#153d30;color:white;padding:12px;border:0;border-radius:10px;cursor:pointer}
+button:disabled{opacity:.6;cursor:not-allowed}input{padding:12px;max-width:100%;width:100%;border:1px solid #aac1af;border-radius:9px}
+label{display:grid;gap:8px}.note{color:#3b5943;line-height:1.6}:focus-visible{outline:3px solid #c5a66a;outline-offset:3px}
+</style></head><body><main>
+<header class="hero"><a href="pro.html">← Professional dashboard</a>
+<h1>Rescue handovers for receiving clinics</h1>
+<p>Clinic staff can independently acknowledge or decline a proposed animal rescue handover. Proposal status is not an ambulance dispatch or clinical recovery confirmation.</p></header>
+<p id="status" aria-live="polite" role="status">Checking your private clinic access…</p>
+<section class="case"><form id="clinicForm"><label>My verified clinic
+<select id="clinic" required></select></label><button type="submit">Load handovers for my clinic</button></form>
+<p class="note">Only clinics where your signed-in account has current operational permissions are available. Do not enter unrelated clinic IDs.</p></section>
+<section id="records" hidden aria-live="polite"></section>
+<button id="refresh" type="button" hidden>Refresh clinic handovers</button>
+</main><script type="module">
+import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.49.4';
+const db=createClient('https://fkktmbffvwyhgcbppwtv.supabase.co','sb_publishable_26iFCMK3wBuxR1kguUBNdw_lrIx9Ed4');
+const el=id=>document.getElementById(id),node=(tag,value)=>{const n=document.createElement(tag);n.textContent=String(value??'');return n};
+let uid=null,epoch=0,clinic=null;const status=x=>el('status').textContent=x;
+async function check(){const r=await db.auth.getUser();if(r.error||!r.data.user||r.data.user.id!==uid)throw Error('Clinic session changed. Sign in again.');}
+function clear(){epoch++;uid=null;clinic=null;el('clinic').replaceChildren();el('records').replaceChildren();el('records').hidden=true;el('refresh').hidden=true}
+async function load(){const attempt=++epoch;
+ try{await check();if(!clinic)throw Error('Choose a clinic.');const r=await db.rpc('vfh_my_clinic_rescue_handovers',{p_clinic:clinic});await check();if(attempt!==epoch)return;
+ if(r.error)throw r.error;const cases=Array.isArray(r.data)?r.data:[];const target=el('records');target.replaceChildren();
+ target.append(node('h2','Private receiving-clinic handovers'));
+ if(!cases.length)target.append(node('p','No documented rescue handovers for your verified clinic.'));
+ for(const c of cases){const item=node('article','');item.className='case';
+ item.append(node('h3','Rescue case '+String(c.emergency_id).slice(0,8)),
+  node('p','Handover state: '+c.status+' · Proposed '+new Date(c.created_at).toLocaleString('en-IN')),
+  node('p','Coordinator handover purpose: '+c.reason));
+ if(c.responded_at)item.append(node('p','Clinic response: '+new Date(c.responded_at).toLocaleString('en-IN')));
+ if(c.status==='proposed'){
+  const actions=node('div','');actions.className='actions';const accept=node('button','Acknowledge receiving clinic acceptance'),
+   decline=node('button','Decline proposed handover');accept.type=decline.type='button';
+  const decision=async yes=>{accept.disabled=decline.disabled=true;try{await check();
+   const response=await db.rpc('vfh_clinic_respond_rescue_handover',{p_emergency:c.emergency_id,p_accept:yes});
+   if(response.error)throw response.error;if(response.data!==true)throw Error('This proposal is no longer available.');
+   status(yes?'Receiving clinic acknowledgement saved.':'Receiving clinic declined this proposal.');await load();
+  }catch(err){status(err.message||'Unable to record clinic response.');accept.disabled=decline.disabled=false}};
+  accept.onclick=()=>decision(true);decline.onclick=()=>decision(false);actions.append(accept,decline);item.append(actions);
+ }
+ target.append(item);
+ }target.hidden=false;el('refresh').hidden=false;status('Authorized clinic handovers loaded.');
+ }catch(e){if(attempt===epoch){el('records').hidden=true;status(e.message||'Unable to load receiving clinic handovers.');}}
+}
+el('clinicForm').onsubmit=e=>{e.preventDefault();clinic=el('clinic').value;load()};
+el('refresh').onclick=load;
+db.auth.onAuthStateChange((_,s)=>{if(uid&&s?.user?.id!==uid){clear();status('Session changed. Sign in again.')}});
+(async()=>{try{const user=await db.auth.getUser();if(user.error||!user.data.user){status('Sign in through your professional account to access handovers.');return;}uid=user.data.user.id;
+ const r=await db.from('vetnow_staff').select('clinic_id').eq('user_id',uid).limit(100);if(r.error)throw r.error;
+ for(const item of r.data||[]){const option=node('option','Clinic '+String(item.clinic_id).slice(0,8));option.value=item.clinic_id;el('clinic').append(option);}
+ status(r.data?.length?'Choose your verified clinic to open handover records.':'No clinic membership is available for this account.');
+ }catch(e){status(e.message||'Clinic selection unavailable.');}})();
+</script></body></html>
