@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
+<title>Private appointment accountability | Veganfarm Health</title>
+<link rel="stylesheet" href="assets/brand.css"><link rel="stylesheet" href="assets/feature19-site.css">
+<style>
+[hidden]{display:none!important}*{box-sizing:border-box}body{background:#f8f4e8;color:#153d30}
+main{max-width:900px;margin:auto;padding:16px}.hero{background:#153d30;color:white;padding:clamp(18px,4vw,34px);border-radius:18px}
+.hero h1{color:white}.hero a{color:#fff}.hero p{color:#f3f8f3}
+.card{background:#fff;padding:clamp(16px,3vw,25px);margin:16px 0;border:1px solid #cddfd1;border-radius:15px;overflow-wrap:anywhere}
+.note{line-height:1.6;color:#435c4a}textarea{display:block;width:100%;max-width:100%;min-height:110px;margin:8px 0;padding:12px}
+button{background:#153d30;color:white;border:0;border-radius:10px;padding:12px;cursor:pointer}
+button:disabled{opacity:.55;cursor:not-allowed}label{display:block;font-weight:600}:focus-visible{outline:3px solid #c5a66a;outline-offset:3px}
+</style></head><body><main>
+<header class="hero"><a href="account.html#appointments">← My appointments</a>
+<h1>Appointment attendance reviews</h1>
+<p>Review a reported missed appointment and send your own explanation. Reports are not automatic penalties. A separate administrator must review the evidence.</p></header>
+<p id="status" aria-live="polite" role="status">Verifying your private account…</p>
+<section class="card" id="cases" hidden aria-label="My attendance cases"></section>
+<p class="note">A report cannot prevent emergency animal treatment. For emergencies, contact a veterinary clinic directly. This page is not an emergency service.</p>
+<button id="refresh" type="button" hidden>Refresh my cases</button>
+</main><script type="module">
+import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.49.4';
+const db=createClient('https://fkktmbffvwyhgcbppwtv.supabase.co','sb_publishable_26iFCMK3wBuxR1kguUBNdw_lrIx9Ed4');
+const el=id=>document.getElementById(id),text=(tag,value)=>{const e=document.createElement(tag);e.textContent=String(value??'');return e};
+let account=null,request=0;
+const say=msg=>el('status').textContent=msg;
+async function session(){const r=await db.auth.getUser();if(r.error||!r.data.user||r.data.user.id!==account)throw Error('Your session changed. Sign in again.')}
+function reset(){request++;account=null;el('cases').replaceChildren();el('cases').hidden=true;el('refresh').hidden=true;}
+function timestamp(x){return x?new Date(x).toLocaleString('en-IN'):'Not provided'}
+async function load(){const current=++request;
+ try{await session();const r=await db.rpc('vfh_my_appointment_accountability');await session();
+ if(current!==request)return;if(r.error)throw r.error;
+ const cases=Array.isArray(r.data)?r.data:[];const target=el('cases');target.replaceChildren();
+ target.append(text('h2','My private attendance cases'));
+ if(!cases.length)target.append(text('p','No attendance reports are currently recorded for your account.'));
+ for(const c of cases){
+  const article=text('article','');article.className='card';article.append(text('h3','Appointment '+String(c.appointment_id).slice(0,8)));
+  article.append(text('p','State: '+c.state+' · Reported '+timestamp(c.reported_at)));
+  article.append(text('p','Reported evidence: '+c.reason));
+  if(c.customer_statement)article.append(text('p','Your explanation: '+c.customer_statement));
+  if(c.review_note)article.append(text('p','Independent review note: '+c.review_note));
+  if(c.reviewed_at)article.append(text('p','Reviewed '+timestamp(c.reviewed_at)));
+  if(c.state==='pending'){
+   const form=document.createElement('form'),label=text('label','Dispute this attendance report (20–1200 characters)'),input=document.createElement('textarea'),button=text('button','Submit my explanation');
+   input.required=true;input.minLength=20;input.maxLength=1200;input.setAttribute('aria-label','Dispute explanation');button.type='submit';label.append(input);form.append(label,button);
+   form.addEventListener('submit',async e=>{e.preventDefault();button.disabled=true;
+    try{await session();const result=await db.rpc('vfh_dispute_appointment_no_show',{p_appointment:c.appointment_id,p_statement:input.value.trim()});
+     if(result.error)throw result.error;if(result.data!==true)throw Error('This report can no longer accept a new dispute.');
+     say('Your explanation was submitted privately.');await load();}
+    catch(err){say(err.message||'Could not submit the explanation.');button.disabled=false;}});
+   article.append(form);
+  }target.append(article);
+ }
+ target.hidden=false;el('refresh').hidden=false;say('Private attendance information loaded.');
+ }catch(e){if(current===request){reset();say(e.message||'Unable to open your private cases.');}}
+}
+el('refresh').onclick=load;
+db.auth.onAuthStateChange((_,s)=>{if(account&&s?.user?.id!==account){reset();say('Session changed. Sign in again from My Account.');}});
+(async()=>{const r=await db.auth.getUser();if(r.error||!r.data.user){say('Please sign in to your account before viewing attendance cases.');return;}account=r.data.user.id;await load();})();
+</script></body></html>

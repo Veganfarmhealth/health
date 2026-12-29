@@ -14,6 +14,11 @@ on:
       - 'admin-rescue-coordination.html'
       - 'clinic-rescue-handover.html'
       - 'pro.html'
+      - 'account.html'
+      - 'admin.html'
+      - 'appointment-accountability.html'
+      - 'admin-appointment-accountability.html'
+      - 'trust-score.html'
   workflow_dispatch:
 
 permissions:
@@ -133,6 +138,10 @@ jobs:
           echo "::add-mask::$ANON_KEY"
           echo "::add-mask::$SERVICE_ROLE_KEY"
           export QA_ANON_KEY="$ANON_KEY" QA_SERVICE_KEY="$SERVICE_ROLE_KEY"
+          node --check tests/local-qa/a11-appointment-accountability.cjs
+          node tests/local-qa/a11-appointment-accountability.cjs
+          node --check tests/local-qa/a11-trust-score.cjs
+          node tests/local-qa/a11-trust-score.cjs
           node --check tests/local-qa/a11-followup.cjs
           node --check tests/local-qa/b10-rescue-coordination.cjs
           node tests/local-qa/a11-followup.cjs
@@ -141,7 +150,7 @@ jobs:
           node tests/local-qa/b10-handover-grievance.cjs
           node - <<'NODE'
           const fs=require('node:fs'),cp=require('node:child_process');
-          for (const page of ['clinical-followup.html','rescue-coordination.html','admin-rescue-coordination.html','clinic-rescue-handover.html']) {
+          for (const page of ['clinical-followup.html','rescue-coordination.html','admin-rescue-coordination.html','clinic-rescue-handover.html','appointment-accountability.html','admin-appointment-accountability.html','trust-score.html']) {
             const html=fs.readFileSync(page,'utf8');
             const scripts=[...html.matchAll(/<script type="module">([\s\S]*?)<\/script>/g)];
             if(!scripts.length)throw Error('Missing active module frontend: '+page);
