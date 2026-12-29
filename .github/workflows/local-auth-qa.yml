@@ -1,6 +1,11 @@
 name: Local Supabase Auth QA
 on:
   push:
+    # C-20 runs these same disposable Auth suites inside the full-history replay.
+    # Suppress the duplicate workflow on C-20 so both jobs do not contend for the
+    # shared local Supabase ports; other branches retain standalone Local Auth QA.
+    branches-ignore:
+      - c20-autonomous-certification
     paths:
       - 'supabase/config.toml'
       - 'tests/local-qa/**'
