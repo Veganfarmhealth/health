@@ -133,9 +133,10 @@ jobs:
           node - <<'NODE'
           const fs=require('node:fs'),cp=require('node:child_process');
           const html=fs.readFileSync('account.html','utf8');
-          const scripts=[...html.matchAll(/<script(?: type="module")?>([\\s\\S]*?)<\\/script>/g)];
+          const begin=html.indexOf('<script type="module">'),end=html.indexOf('</script>',begin);
+          const scripts=begin<0||end<0?[]:[html.slice(begin+22,end)];
           if(!scripts.length)throw Error('Account frontend script missing');
-          fs.writeFileSync('/tmp/a11-account-frontend.mjs',scripts[0][1]);
+          fs.writeFileSync('/tmp/a11-account-frontend.mjs',scripts[0]);
           cp.execFileSync('node',['--check','/tmp/a11-account-frontend.mjs'],{stdio:'inherit'});
           console.log('PASS A11 account frontend syntax');
           NODE
