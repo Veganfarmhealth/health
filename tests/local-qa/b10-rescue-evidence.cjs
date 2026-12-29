@@ -51,9 +51,29 @@ async function list(emergency,token,action='list'){
  assert.ok(req.ok);const emergency=req.data;
  pass('anonymous cannot list evidence',!(await list(emergency,anon)).ok);
  pass('unrelated account cannot list case evidence',!(await list(emergency,outsider.token)).ok);
- pass('unrelated account cannot upload evidence',!(await upload({emergency,token:outsider.token})).ok);
+ const snapshot=async()=>{
+  const metadata=await api('/rest/v1/vfh_rescue_evidence?select=id&emergency_id=eq.'+emergency,'GET',undefined,service);
+  const objects=await api('/storage/v1/object/list/vfh-rescue-evidence-private','POST',{prefix:emergency+'/',limit:100},service);
+  assert.ok(metadata.ok&&Array.isArray(metadata.data),'Privileged metadata snapshot available');
+  assert.ok(objects.ok&&Array.isArray(objects.data),'Privileged Storage snapshot available');
+  return {metadata:metadata.data.length,objects:objects.data.length};
+ };
+ const initial=await snapshot();
+ assert.deepEqual(initial,{metadata:0,objects:0},'Fresh case has no evidence side effects');
+ const denied=await upload({emergency,token:outsider.token});
+ pass('unrelated account cannot upload evidence',denied.status===403);
+ const after=await snapshot();
+ pass('unauthorized upload creates no metadata or Storage objects',after.metadata===0&&after.objects===0);
  const before=await list(emergency,owner.token);
- pass('authorized owner starts with empty private evidence list',before.ok&&before.data.evidence.length===0);
+ const authorization=await rpc('can_access_vfh_rescue_evidence',{p_emergency:emergency,p_action:'list'},owner.token);
+ console.log('B11 redacted owner list diagnostic '+JSON.stringify({
+  status:before.status,ok:before.ok,
+  responseType:before.data===null?'null':typeof before.data,
+  hasEvidence:Array.isArray(before.data?.evidence),
+  evidenceCount:Array.isArray(before.data?.evidence)?before.data.evidence.length:null,
+  authorizationStatus:authorization.status,authorizationAllowed:authorization.data===true
+ }));
+ pass('authorized owner starts with empty private evidence list',before.ok&&Array.isArray(before.data?.evidence)&&before.data.evidence.length===0);
  pass('invalid actual file signature rejected',(await upload({emergency,token:owner.token,bytes:Buffer.from('not a PDF')})).status===415);
  pass('mismatched extension and MIME rejected',(await upload({emergency,token:owner.token,filename:'proof.png'})).status===415);
  pass('oversized evidence rejected',[400,413].includes((await upload({emergency,token:owner.token,bytes:Buffer.alloc(5242881,65)})).status));
