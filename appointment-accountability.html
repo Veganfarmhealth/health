@@ -57,5 +57,9 @@ async function load(){const current=++request;
 }
 el('refresh').onclick=load;
 db.auth.onAuthStateChange((_,s)=>{if(account&&s?.user?.id!==account){reset();say('Session changed. Sign in again from My Account.');}});
-(async()=>{const r=await db.auth.getUser();if(r.error||!r.data.user){say('Please sign in to your account before viewing attendance cases.');return;}account=r.data.user.id;await load();})();
+async function init(){const r=await db.auth.getUser();if(r.error||!r.data.user){say('Please sign in to your account before viewing attendance cases.');return;}account=r.data.user.id;await load();}
+window.addEventListener('pagehide',reset);
+window.addEventListener('pageshow',event=>{if(event.persisted&&!document.hidden)void init();});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)reset();else void init();});
+void init();
 </script></body></html>
