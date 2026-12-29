@@ -99,5 +99,8 @@ async function user(label){const email='qa-price-'+label+'-'+randomUUID()+'@exam
  pass('administrator can moderate discrepancy',resolved.ok);
  const final=await api('/rest/v1/pricing_reports?select=status&id=eq.'+reportId,'GET',undefined,customer.token);
  pass('reporter sees moderated status without admin-only data',final.ok&&final.data?.[0]?.status==='reviewed'&&!('reviewed_by' in final.data[0]));
+ const audit=await api('/rest/v1/pricing_audit?select=action,before_record,after_record&action=eq.REPORT_STATUS_UPDATE','GET',undefined,admin.token);
+ pass('administrator can inspect discrepancy moderation audit history',
+  audit.ok&&audit.data.some(x=>x.after_record?.report_id===reportId&&x.after_record?.status==='reviewed'));
  console.log('FEATURE08 PRICING DISCREPANCY '+passed+' PASSED; disposable local Supabase only');
 })().catch(e=>{console.error('FAIL pricing reports '+String(e.stack||e));process.exitCode=1});
