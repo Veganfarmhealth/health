@@ -57,3 +57,12 @@ Follow [final-certification-runbook.md](final-certification-runbook.md). Freeze 
 - Follow-up certification fix `fa4c97ea7bec64806d80a18060728456c1cf3bf6` preserves original handover timeout/crash diagnostics with bounded DOM interrogation. **This is diagnostic hardening, not proof that the WebKit crash or handover problem is fixed.** No exact-commit CI success is claimed for this commit.
 - A clinical accountability branch `a4954ca` is wholly behind the certification branch by 79 commits in a compare, so no new A implementation needs an unreviewed merge at this checkpoint. B `veganfarm-b10-emergency-services` diverges, with one ahead commit and 73 behind; review its eight changed paths and compare against the already-integrated evidence implementation before any merge. Do not overwrite C additions.
 - **Final verdict remains NOT CERTIFIED.** No production merges, hosted migrations, payments, or real dispatch authorized.
+
+
+## C-15 reconciliation checkpoint (29 December 2026)
+
+- B-11 source `069932a`: replay 52558613244 and Auth 52558613115 passed; 23 evidence runtime and 32 rescue coordination assertions verified. Selective import `45c6af41`; existing Edge, quarantine migration and browser files unchanged.
+- A-12 source `d6a5543`: replay 52558559832 and Auth 52558559775 passed; 20 session and 49 caregiver assertions verified. Selective imports `8e3e595` and `b604887`. Separate integrated run 52558559752 still running at inspection.
+- Residual risk: previously issued service-signed medical bearer URLs remain redeemable after caregiver revocation until expiry; new user-issued bearer URLs denied. No hosted revocation certification.
+- Engineering candidate `b604887bb23bda4d3861bba25f433da5b21b648d`: Auth 52560187569 running; combined 52560187588 pending at inspection. Earlier WebKit correction combined 52558862644 cancelled; no browser pass inferred. Previous 52558001704 running. B-12 not imported pending QA.
+- NOT CERTIFIED. Hosted parity, physical camera and operational acceptance remain separate gates. No production changes authorized.
