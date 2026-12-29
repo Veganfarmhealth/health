@@ -200,6 +200,7 @@ jobs:
           test "$qa_failures" -eq 0
 
       - name: Install Chromium and WebKit for RC authenticated browser acceptance
+        if: always()
         timeout-minutes: 15
         run: |
           set -euo pipefail
