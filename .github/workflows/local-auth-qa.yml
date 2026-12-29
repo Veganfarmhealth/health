@@ -11,6 +11,10 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: veganfarm-health-local-supabase
+  cancel-in-progress: false
+
 jobs:
   local-auth:
     runs-on: ubuntu-24.04
