@@ -94,6 +94,46 @@ const future=ms=>new Date(Date.now()+ms).toISOString();
  const memberVerification=await rpc('admin_professional_verification_stages',{p_application:applicationId},administrator.token);
  pass('four current professional verification stages recorded',
   memberVerification.ok&&memberVerification.data.length===4&&memberVerification.data.every(x=>x.state==='verified'));
+ 
+ const pendingTrial=await rpc('begin_verified_doctor_dashboard_trial',{p_clinic:cid},doctor.token);
+ pass('independently verified doctor without reviewed identity link does not start trial',
+  pendingTrial.ok&&pendingTrial.data?.status==='identity_review_required');
+ pass('clinic receptionist cannot start veterinarian lifetime trial',
+  !(await rpc('begin_verified_doctor_dashboard_trial',{p_clinic:cid},clerk.token)).ok);
+ pass('foreign account cannot start veterinarian lifetime trial',
+  !(await rpc('begin_verified_doctor_dashboard_trial',{p_clinic:cid},other.token)).ok);
+ pass('doctor cannot start trial for an unassigned clinic',
+  !(await rpc('begin_verified_doctor_dashboard_trial',{p_clinic:randomUUID()},doctor.token)).ok);
+ // Only the trusted disposable database fixture provisions the independently
+ // reviewed permanent credential and account link. Clients cannot self-link.
+ const createDoctorIdentity="with identity as (insert into health_private.vfh_doctor_verified_identities "+
+  "(registration_authority,registration_number,independently_verified_by,evidence_reference) values "+
+  "('QA Test Council','QA-TEST-NO-REAL-CREDENTIAL','"+administrator.id+
+  "','Synthetic QA independent credential review evidence') returning id) "+
+  "insert into health_private.vfh_doctor_identity_accounts "+
+  "(account_id,identity_id,reviewed_by,review_evidence) select '"+doctor.id+
+  "',id,'"+administrator.id+"','Synthetic independent account identity matching evidence' from identity";
+ execFileSync('psql',['-X','-v','ON_ERROR_STOP=1','-h','127.0.0.1','-p','54322',
+  '-U','postgres','-d','postgres','-c',createDoctorIdentity],
+  {env:{...process.env,PGPASSWORD:'postgres'}});
+ const trialRequests=await Promise.all(Array.from({length:8},()=>
+  rpc('begin_verified_doctor_dashboard_trial',{p_clinic:cid},doctor.token)));
+ pass('eight concurrent authenticated dashboard openings create one lifetime entitlement',
+  trialRequests.every(x=>x.ok&&x.data?.status==='trial_active')&&
+  new Set(trialRequests.map(x=>x.data.started_at)).size===1);
+ const trial=trialRequests[0].data;
+ pass('trial ends exactly 90 consecutive 24-hour days after its first start',
+  new Date(trial.ends_at).getTime()-new Date(trial.started_at).getTime()===90*86400000);
+ const privateTrial=await req('/rest/v1/vfh_doctor_lifetime_trials?select=*','GET',undefined,doctor.token);
+ pass('authenticated doctor cannot access private entitlement table directly',!privateTrial.ok);
+ const immutableStart="update health_private.vfh_doctor_lifetime_trials "+
+  "set started_at=now() where first_account_id='"+doctor.id+"'";
+ let blocked=false;
+ try{execFileSync('psql',['-X','-v','ON_ERROR_STOP=1','-h','127.0.0.1',
+  '-p','54322','-U','postgres','-d','postgres','-c',immutableStart],
+  {env:{...process.env,PGPASSWORD:'postgres'},stdio:'pipe'});}catch{blocked=true}
+ pass('lifetime trial clock cannot be reset through direct SQL update',blocked);
+
  const animal=await req('/rest/v1/customer_animals?select=id,name','POST',
   {user_id:owner.id,name:'QA Clinical Dog',species:'Dog'},owner.token);
  assert.ok(animal.ok&&animal.data?.length===1,'Owned animal fixture');const animalId=animal.data[0].id;
