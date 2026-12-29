@@ -55,6 +55,10 @@ async function user(label){
  pass('unrelated account cannot report',!(await rpc('vfh_report_appointment_no_show',args,outsider.token)).ok);
  pass('clinic staff can submit evidence for past no-show',(await rpc('vfh_report_appointment_no_show',args,clinicStaff.token)).data===true);
  pass('repeat reporting is idempotently rejected',(await rpc('vfh_report_appointment_no_show',args,clinicStaff.token)).data===false);
+ const queue=await rpc('vfh_admin_appointment_accountability_queue',{},reviewer.token);
+ pass('independent administrator sees reported case',queue.ok&&queue.data?.some(c=>c.appointment_id===appointmentId&&c.state==='pending'));
+ const outsiderQueue=await rpc('vfh_admin_appointment_accountability_queue',{},outsider.token);
+ pass('unrelated account cannot enumerate independent review queue',!outsiderQueue.ok||outsiderQueue.data?.length===0);
  const list=await rpc('vfh_my_appointment_accountability',{},owner.token);
  pass('customer sees own reported case',list.ok&&list.data?.some(a=>a.appointment_id===appointmentId&&a.state==='pending'));
  pass('outsider cannot enumerate cases',(await rpc('vfh_my_appointment_accountability',{},outsider.token)).data?.length===0);
@@ -62,11 +66,15 @@ async function user(label){
  const dispute={p_appointment:appointmentId,p_statement:'Synthetic owner contests attendance; supporting records must be reviewed.'};
  pass('outsider cannot dispute',!(await rpc('vfh_dispute_appointment_no_show',dispute,outsider.token)).data);
  pass('owner can submit independent dispute',(await rpc('vfh_dispute_appointment_no_show',dispute,owner.token)).data===true);
+ const disputedQueue=await rpc('vfh_admin_appointment_accountability_queue',{},reviewer.token);
+ pass('administrator sees customer dispute explanation',disputedQueue.ok&&disputedQueue.data?.some(c=>c.appointment_id===appointmentId&&c.state==='disputed'&&c.customer_statement===dispute.p_statement));
  pass('duplicate dispute blocked',(await rpc('vfh_dispute_appointment_no_show',dispute,owner.token)).data===false);
  pass('staff cannot independently decide',!(await rpc('vfh_review_appointment_no_show',{p_appointment:appointmentId,p_confirm:true,p_note:'Unverified decision must never be allowed'},clinicStaff.token)).ok);
  pass('independent administrator may dismiss disputed report',(await rpc('vfh_review_appointment_no_show',{p_appointment:appointmentId,p_confirm:false,p_note:'Synthetic review finds no independent attendance evidence'},reviewer.token)).data===true);
  pass('review is final',(await rpc('vfh_review_appointment_no_show',{p_appointment:appointmentId,p_confirm:true,p_note:'Attempt to reverse an independently decided case'},reviewer.token)).data===false);
  const after=await rpc('vfh_my_appointment_accountability',{},owner.token);
  pass('owner can see final dismissal',after.ok&&after.data?.some(a=>a.appointment_id===appointmentId&&a.state==='dismissed'));
+ const finalQueue=await rpc('vfh_admin_appointment_accountability_queue',{},reviewer.token);
+ pass('final review disappears from pending administrator queue',finalQueue.ok&&!finalQueue.data?.some(c=>c.appointment_id===appointmentId));
  console.log('A11 ACCOUNTABILITY QA '+passed+' PASSED, no real hosted accounts or appointments');
 })().catch(e=>{console.error('FAIL A11 ACCOUNTABILITY '+String(e.stack||e));process.exitCode=1});
