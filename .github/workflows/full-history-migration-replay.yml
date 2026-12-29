@@ -135,7 +135,6 @@ jobs:
           node tests/local-qa/clinic-queue.cjs
           node tests/local-qa/healthcare-network.cjs
           node tests/local-qa/network-provider-detail.cjs
-          node tests/local-qa/verified-reviews.cjs
           node tests/pricing-calculator.mjs
           psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 54322 -U postgres -d postgres -f tests/pricing-readonly.sql
           node tests/local-qa/b10-handover-grievance.cjs
@@ -194,6 +193,8 @@ jobs:
           echo "::add-mask::$SERVICE_ROLE_KEY"
           export QA_ANON_KEY="$ANON_KEY" QA_SERVICE_KEY="$SERVICE_ROLE_KEY" QA_PROJECT_URL="http://127.0.0.1:54321"
           python3 -m http.server 4173 --bind 127.0.0.1 >/tmp/veganfarm-b10-evidence-web.log 2>&1 &
+          node --check tests/local-qa/verified-reviews.cjs
+          timeout --kill-after=10s 240s node tests/local-qa/verified-reviews.cjs
           web_pid=$!
           trap 'kill "$web_pid" 2>/dev/null || true' EXIT
           node --check tests/local-qa/b10-rescue-evidence.cjs
