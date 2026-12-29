@@ -64,5 +64,10 @@ grant execute on function public.admin_moderate_pricing_report(uuid,text) to aut
 comment on function public.admin_moderate_pricing_report(uuid,text) is
  'Narrow administrator-only discrepancy moderation action.';
 
+-- The legacy grant allowed UPDATE(reviewed_at), but the BEFORE trigger also sets
+-- reviewed_by, a deliberately ungranted private column. Revoke the partial grant;
+-- only the SECURITY DEFINER administrator RPC may change review state.
+revoke update(reviewed_at) on public.pricing_entries from authenticated;
+
 -- Route status changes through the audited administrator RPC, not direct Data API PATCH.
 revoke update(status) on public.pricing_reports from authenticated;
