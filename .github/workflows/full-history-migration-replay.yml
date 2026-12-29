@@ -2,7 +2,7 @@ name: Full historical migration replay (disposable)
 
 on:
   push:
-    branches: [veganfarm-integration-qa, veganfarm-a10-unified-integration-qa, veganfarm-a10-b09-unified-integration-qa, veganfarm-b10-emergency-services]
+    branches: [veganfarm-integration-qa, veganfarm-a10-unified-integration-qa, veganfarm-a10-b09-unified-integration-qa, veganfarm-b10-emergency-services, veganfarm-a11-b10-stage1-integration]
     paths:
       - '.github/workflows/full-history-migration-replay.yml'
       - 'supabase/migrations/**'
@@ -128,16 +128,20 @@ jobs:
           echo "::add-mask::$ANON_KEY"
           echo "::add-mask::$SERVICE_ROLE_KEY"
           export QA_ANON_KEY="$ANON_KEY" QA_SERVICE_KEY="$SERVICE_ROLE_KEY"
+          node --check tests/local-qa/a11-followup.cjs
           node --check tests/local-qa/b10-rescue-coordination.cjs
+          node tests/local-qa/a11-followup.cjs
           node tests/local-qa/b10-rescue-coordination.cjs
           node - <<'NODE'
           const fs=require('node:fs'),cp=require('node:child_process');
-          const html=fs.readFileSync('rescue-coordination.html','utf8');
-          const scripts=[...html.matchAll(/<script type="module">([\s\S]*?)<\/script>/g)];
-          if(!scripts.length)throw Error('Missing active module frontend');
-          fs.writeFileSync('/tmp/vfh-feature-qa.mjs',scripts.at(-1)[1]);
-          cp.execFileSync('node',['--check','/tmp/vfh-feature-qa.mjs'],{stdio:'inherit'});
-          console.log('PASS isolated frontend module syntax');
+          for (const page of ['clinical-followup.html','rescue-coordination.html','admin-rescue-coordination.html']) {
+            const html=fs.readFileSync(page,'utf8');
+            const scripts=[...html.matchAll(/<script type="module">([\s\S]*?)<\/script>/g)];
+            if(!scripts.length)throw Error('Missing active module frontend: '+page);
+            fs.writeFileSync('/tmp/vfh-feature-qa.mjs',scripts.at(-1)[1]);
+            cp.execFileSync('node',['--check','/tmp/vfh-feature-qa.mjs'],{stdio:'inherit'});
+            console.log('PASS isolated frontend module syntax '+page);
+          }
           NODE
 
       - name: Stop and discard disposable Supabase
