@@ -122,6 +122,7 @@ jobs:
           node-version: '22'
 
       - name: New workstream authenticated authorization QA and page JS syntax
+        timeout-minutes: 16
         shell: bash
         run: |
           set -euo pipefail
@@ -130,57 +131,73 @@ jobs:
           echo "::add-mask::$ANON_KEY"
           echo "::add-mask::$SERVICE_ROLE_KEY"
           export QA_ANON_KEY="$ANON_KEY" QA_SERVICE_KEY="$SERVICE_ROLE_KEY"
-          node --check tests/local-qa/a11-care.cjs
-          node tests/local-qa/a11-care.cjs
-          node --check tests/local-qa/a11-reliability.cjs
-          node tests/local-qa/a11-reliability.cjs
-          node --check tests/local-qa/a11-followup.cjs
-          node tests/local-qa/a11-followup.cjs
-          node --check tests/local-qa/a11-appointment-accountability.cjs
-          node tests/local-qa/a11-appointment-accountability.cjs
-          node --check tests/local-qa/a11-trust-score.cjs
-          node tests/local-qa/a11-trust-score.cjs
-          node --check tests/local-qa/b10-rescue-coordination.cjs
-          node tests/local-qa/b10-rescue-coordination.cjs
-          node --check tests/local-qa/b10-handover-grievance.cjs
-          node tests/local-qa/b10-handover-grievance.cjs
-          node --check tests/local-qa/clinic-queue.cjs
-          node tests/local-qa/clinic-queue.cjs
-          node --check tests/local-qa/healthcare-network.cjs
-          node tests/local-qa/healthcare-network.cjs
-          node --check tests/local-qa/network-provider-detail.cjs
-          node tests/local-qa/network-provider-detail.cjs
-          node --check tests/local-qa/b13-trust-score-emergency-independence.cjs
-          node tests/local-qa/b13-trust-score-emergency-independence.cjs
-          node --check tests/local-qa/clinical-a-animal-appointment-binding.cjs
-          node --check tests/local-qa/clinical-a-live-session-boundaries.cjs
-          node tests/local-qa/clinical-a-live-session-boundaries.cjs
-          node --check tests/local-qa/clinical-a-recovery-photos.cjs
-          node tests/local-qa/clinical-a-recovery-photos.cjs
-          node --check tests/local-qa/clinical-a-rescue-caregivers.cjs
-          node tests/local-qa/clinical-a-rescue-caregivers.cjs
-          node --check tests/pricing-calculator.mjs
-          PGPASSWORD=postgres psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 54322 -U postgres -d postgres -f tests/pricing-readonly.sql
-          PGPASSWORD=postgres psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 54322 -U postgres -d postgres -f tests/local-qa/pricing-acl-diagnostic.sql
-          node --check tests/local-qa/pricing-reports.cjs
-          node tests/local-qa/pricing-reports.cjs
+          qa_failures=0
+          run_qa() {
+            local label="$1"; shift
+            echo "RUN QA: $label"
+            if "$@"; then
+              echo "PASS QA: $label"
+            else
+              code=$?
+              echo "::error::$label failed with exit code $code"
+              qa_failures=1
+            fi
+          }
+          run_qa "A11 care syntax" node --check tests/local-qa/a11-care.cjs
+          run_qa "A11 care" timeout --kill-after=10s 240s node tests/local-qa/a11-care.cjs
+          run_qa "A11 reliability syntax" node --check tests/local-qa/a11-reliability.cjs
+          run_qa "A11 reliability" timeout --kill-after=10s 240s node tests/local-qa/a11-reliability.cjs
+          run_qa "A11 follow-up syntax" node --check tests/local-qa/a11-followup.cjs
+          run_qa "A11 follow-up" timeout --kill-after=10s 240s node tests/local-qa/a11-followup.cjs
+          run_qa "A11 appointment accountability syntax" node --check tests/local-qa/a11-appointment-accountability.cjs
+          run_qa "A11 appointment accountability" timeout --kill-after=10s 240s node tests/local-qa/a11-appointment-accountability.cjs
+          run_qa "A11 Trust Score syntax" node --check tests/local-qa/a11-trust-score.cjs
+          run_qa "A11 Trust Score" timeout --kill-after=10s 240s node tests/local-qa/a11-trust-score.cjs
+          run_qa "B10 rescue coordination syntax" node --check tests/local-qa/b10-rescue-coordination.cjs
+          run_qa "B10 rescue coordination" timeout --kill-after=10s 240s node tests/local-qa/b10-rescue-coordination.cjs
+          run_qa "B10 handover/grievance syntax" node --check tests/local-qa/b10-handover-grievance.cjs
+          run_qa "B10 handover/grievance" timeout --kill-after=10s 240s node tests/local-qa/b10-handover-grievance.cjs
+          run_qa "Feature16 clinic queue syntax" node --check tests/local-qa/clinic-queue.cjs
+          run_qa "Feature16 clinic queue" timeout --kill-after=10s 240s node tests/local-qa/clinic-queue.cjs
+          run_qa "Feature17 healthcare network syntax" node --check tests/local-qa/healthcare-network.cjs
+          run_qa "Feature17 healthcare network" timeout --kill-after=10s 240s node tests/local-qa/healthcare-network.cjs
+          run_qa "Feature17 provider detail syntax" node --check tests/local-qa/network-provider-detail.cjs
+          run_qa "Feature17 provider detail" timeout --kill-after=10s 240s node tests/local-qa/network-provider-detail.cjs
+          run_qa "B13 Trust/emergency independence syntax" node --check tests/local-qa/b13-trust-score-emergency-independence.cjs
+          run_qa "B13 Trust/emergency independence" timeout --kill-after=10s 240s node tests/local-qa/b13-trust-score-emergency-independence.cjs
+          run_qa "A clinical appointment binding syntax" node --check tests/local-qa/clinical-a-animal-appointment-binding.cjs
+          run_qa "A clinical live session syntax" node --check tests/local-qa/clinical-a-live-session-boundaries.cjs
+          run_qa "A clinical live session" timeout --kill-after=10s 240s node tests/local-qa/clinical-a-live-session-boundaries.cjs
+          run_qa "A clinical recovery photos syntax" node --check tests/local-qa/clinical-a-recovery-photos.cjs
+          run_qa "A clinical recovery photos" timeout --kill-after=10s 240s node tests/local-qa/clinical-a-recovery-photos.cjs
+          run_qa "A clinical rescue caregivers syntax" node --check tests/local-qa/clinical-a-rescue-caregivers.cjs
+          run_qa "A clinical rescue caregivers" timeout --kill-after=10s 240s node tests/local-qa/clinical-a-rescue-caregivers.cjs
+          run_qa "Pricing calculator syntax" node --check tests/pricing-calculator.mjs
+          run_qa "Pricing calculator" timeout --kill-after=10s 120s node tests/pricing-calculator.mjs
+          run_qa "Pricing read-only security" timeout --kill-after=10s 120s env PGPASSWORD=postgres psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 54322 -U postgres -d postgres -f tests/pricing-readonly.sql
+          run_qa "Pricing ACL diagnostic" timeout --kill-after=10s 120s env PGPASSWORD=postgres psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 54322 -U postgres -d postgres -f tests/local-qa/pricing-acl-diagnostic.sql
+          run_qa "Pricing discrepancy lifecycle syntax" node --check tests/local-qa/pricing-reports.cjs
+          run_qa "Pricing discrepancy lifecycle" timeout --kill-after=10s 240s node tests/local-qa/pricing-reports.cjs
           node - <<'NODE'
           const fs=require('node:fs'),cp=require('node:child_process');
+          let failures=0;
           const html=fs.readFileSync('clinical-followup.html','utf8');
-          const scripts=[...html.matchAll(/<script type="module">([\s\S]*?)<\/script>/g)];
-          if(!scripts.length)throw Error('Missing active module frontend');
-          fs.writeFileSync('/tmp/vfh-feature-qa.mjs',scripts.at(-1)[1]);
-          cp.execFileSync('node',['--check','/tmp/vfh-feature-qa.mjs'],{stdio:'inherit'});
-          console.log('PASS isolated frontend module syntax');
+          const scripts=[...html.matchAll(/<script type="module">([\\s\\S]*?)<\\/script>/g)];
+          if(!scripts.length){console.error('FAIL missing active clinical-followup module');failures++;}
+          else {fs.writeFileSync('/tmp/vfh-feature-qa.mjs',scripts.at(-1)[1]);try{cp.execFileSync('node',['--check','/tmp/vfh-feature-qa.mjs'],{stdio:'inherit'});console.log('PASS isolated frontend module syntax');}catch{failures++;}}
           for (const page of ['appointment-accountability.html','admin-appointment-accountability.html','trust-score.html','rescue-coordination.html','admin-rescue-coordination.html','clinic-rescue-handover.html','rescue-evidence.html','rescue-caregiver.html','account.html','pricing-admin.html','animal-health-id.html','animal-caregiver.html','medical-timeline.html','appointment.html','vetnow.html','pricing.html']) {
-            const body=fs.readFileSync(page,'utf8');
-            const modules=[...body.matchAll(/<script type="module">([\s\S]*?)<\/script>/g)];
-            if (!modules.length) throw Error('Missing authenticated module in '+page);
-            fs.writeFileSync('/tmp/vfh-accountability-page.mjs',modules.at(-1)[1]);
-            cp.execFileSync('node',['--check','/tmp/vfh-accountability-page.mjs'],{stdio:'inherit'});
-            console.log('PASS syntax '+page);
+            try {
+              const body=fs.readFileSync(page,'utf8');
+              const modules=[...body.matchAll(/<script type="module">([\\s\\S]*?)<\\/script>/g)];
+              if(!modules.length)throw Error('Missing active module');
+              fs.writeFileSync('/tmp/vfh-accountability-page.mjs',modules.at(-1)[1]);
+              cp.execFileSync('node',['--check','/tmp/vfh-accountability-page.mjs'],{stdio:'inherit'});
+              console.log('PASS syntax '+page);
+            } catch(e) { console.error('FAIL syntax '+page+': '+e.message); failures++; }
           }
+          if(failures)process.exitCode=1;
           NODE
+          test "$qa_failures" -eq 0
 
       - name: Install Chromium and WebKit for RC authenticated browser acceptance
         timeout-minutes: 15
