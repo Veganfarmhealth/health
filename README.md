@@ -1,3 +1,11 @@
+# Official customer website
+
+**[Open Veganfarm Health — veterinary care and customer sign-in](https://veganfarmhealth.github.io/health/)**
+
+This GitHub repository contains development source code, not the customer application. For public emergency guidance, visit [Emergency SOS](https://veganfarmhealth.github.io/health/emergency.html).
+
+---
+
 # Veganfarm Health
 
 **Every Animal. Expert Care. Anywhere.**

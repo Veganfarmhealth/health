@@ -1,0 +1,71 @@
+name: Feature 14 Guided Health Intake QA
+on:
+  push:
+    branches: [feature14-health-assistant-qa]
+    paths:
+      - 'health-guide.html'
+      - 'assets/health-*'
+      - 'tests/feature14-*'
+      - '.github/workflows/feature14-health-qa.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: feature14-qa-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  guided-intake-browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install isolated Chromium
+        run: |
+          npm install --no-save --package-lock=false playwright@1.51.1
+          npx playwright install --with-deps chromium
+      - name: Test multilingual follow-ups and emergency escalation
+        run: |
+          python3 -m http.server 4173 --bind 127.0.0.1 >/tmp/feature14-web.log 2>&1 &
+          node tests/feature14-conversation.cjs
+          node tests/feature14-voice-controls.cjs
+
+  real-auth-guided-intake:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.79.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Start disposable local Supabase
+        run: |
+          mkdir -p /tmp/legacy-migrations
+          mv supabase/migrations/*.sql /tmp/legacy-migrations/
+          if ! supabase start > /tmp/feature14-supabase.log 2>&1; then
+            echo 'Local startup failure (no key material printed)'
+            exit 1
+          fi
+      - name: Replay application schema
+        run: PGPASSWORD=postgres psql -h 127.0.0.1 -p 54322 -U postgres -d postgres -v ON_ERROR_STOP=1 -f tests/local-qa/application-schema.sql > /tmp/feature14-schema.log
+      - name: Install Chromium
+        run: |
+          npm install --no-save --package-lock=false playwright@1.51.1
+          npx playwright install --with-deps chromium
+      - name: Test authenticated conversation with real local Auth
+        run: |
+          set +x
+          eval "$(supabase status -o env)"
+          echo "::add-mask::$ANON_KEY"
+          echo "::add-mask::$SERVICE_ROLE_KEY"
+          export QA_ANON_KEY="$ANON_KEY" QA_SERVICE_KEY="$SERVICE_ROLE_KEY"
+          python3 -m http.server 4173 --bind 127.0.0.1 > /tmp/feature14-http.log 2>&1 &
+          node tests/feature14-real-auth.cjs
+      - name: Stop local Supabase
+        if: always()
+        run: supabase stop --no-backup >/tmp/feature14-stop.log 2>&1

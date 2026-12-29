@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 1000" role="img" aria-label="Veterinary care scene">
+<defs>
+ <linearGradient id="bg" x2="1" y2="1"><stop stop-color="#b8d6c8"/><stop offset=".48" stop-color="#649786"/><stop offset="1" stop-color="#245b48"/></linearGradient>
+ <linearGradient id="fur" x2="1" y2="1"><stop stop-color="#f4e8d4"/><stop offset="1" stop-color="#b99570"/></linearGradient>
+ <linearGradient id="coat" x2="1" y2="1"><stop stop-color="#fffefa"/><stop offset="1" stop-color="#d4e0d8"/></linearGradient>
+ <radialGradient id="glow"><stop stop-color="#fffae4" stop-opacity=".66"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+ <filter id="blur"><feGaussianBlur stdDeviation="26"/></filter>
+</defs>
+<rect width="800" height="1000" fill="url(#bg)"/>
+<circle cx="580" cy="220" r="310" fill="url(#glow)"/>
+<g opacity=".22" fill="#f4faeb"><circle cx="120" cy="162" r="72"/><circle cx="680" cy="730" r="110"/></g>
+<path d="M0 745Q385 575 800 752V1000H0Z" fill="#0a3930" opacity=".44"/>
+<!-- Veterinary clinician, modest white coat -->
+<ellipse cx="595" cy="401" rx="128" ry="158" fill="#244c3f" opacity=".21" filter="url(#blur)"/>
+<path d="M370 735Q380 488 552 488Q735 500 786 763V1000H340Z" fill="url(#coat)"/>
+<path d="M532 517L481 595L595 888L677 604L629 516Z" fill="#dce8dd"/>
+<path d="M532 510L584 595L632 507" fill="none" stroke="#748a80" stroke-width="8"/>
+<path d="M491 595Q480 675 553 735" fill="none" stroke="#1e7164" stroke-width="17" stroke-linecap="round"/>
+<circle cx="565" cy="739" r="26" fill="#245d51" stroke="#a3c1b5" stroke-width="7"/>
+<path d="M493 288Q475 390 510 453Q546 515 611 489Q671 454 671 368V303Z" fill="#c18b6b"/>
+<path d="M480 325Q481 220 584 202Q686 213 680 344Q637 280 608 279Q542 330 480 325Z" fill="#263e36"/>
+<path d="M479 316Q469 366 491 392" stroke="#263e36" stroke-width="28" fill="none"/>
+<!-- Animal silhouette as an independent illustration; photographic assets will replace after licensing -->
+<path d="M22 861Q25 686 168 663Q278 654 353 732L419 852V1000H0Z" fill="#896547"/>
+<path d="M111 677Q49 643 28 560Q14 495 63 488Q126 487 168 605Z" fill="#806044"/>
+<path d="M233 678Q310 627 350 552Q387 476 413 522Q433 592 362 738Z" fill="#946b4d"/>
+<ellipse cx="203" cy="674" rx="158" ry="178" fill="url(#fur)"/>
+<path d="M128 748Q190 815 260 748Q270 813 206 836Q151 829 128 748Z" fill="#e3c5a4"/>
+<ellipse cx="161" cy="654" rx="12" ry="14" fill="#2c322b"/><ellipse cx="254" cy="654" rx="12" ry="14" fill="#2c322b"/>
+<path d="M168 730Q203 716 234 729Q218 753 202 758Q184 751 168 730" fill="#39362e"/>
+<path d="M203 758V789" stroke="#5d5140" stroke-width="5"/>
+<path d="M202 788Q181 811 164 790M202 788Q222 808 242 791" fill="none" stroke="#6f5948" stroke-width="5" stroke-linecap="round"/>
+<path d="M350 741Q404 706 475 732" fill="none" stroke="#d0a27c" stroke-width="35" stroke-linecap="round"/>
+</svg>

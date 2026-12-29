@@ -1,0 +1,30 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>Clinic token board | Veganfarm Health</title><link rel="stylesheet" href="assets/brand.css"><link rel="stylesheet" href="assets/feature19-site.css">
+<style>*{box-sizing:border-box}body{margin:0;background:#f8f4e8;color:#153d30;font:18px system-ui,sans-serif}main{max-width:820px;margin:auto;padding:clamp(16px,4vw,40px)}section{background:white;border:1px solid #d5e2d8;border-radius:20px;padding:clamp(22px,5vw,44px);margin:22px 0;text-align:center}h1{font-size:clamp(28px,6vw,44px)}#number{font-size:clamp(72px,18vw,150px);font-weight:800;line-height:1.2;overflow-wrap:anywhere}#stage{font-size:clamp(20px,4vw,30px)}.muted{font-size:16px;line-height:1.55;color:#526657}button{font:inherit;padding:13px 18px;border:1px solid #174c38;background:#174c38;color:white;border-radius:12px;cursor:pointer}button:focus-visible,a:focus-visible{outline:3px solid #b08c47;outline-offset:3px}[hidden]{display:none!important}@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}</style></head><body><main><a href="index.html">← Veganfarm Health</a><h1>Clinic waiting-room token board</h1>
+<p class="muted">Shown only if authorized clinic staff enable this display. Numbers are anonymous queue tokens, not animal or owner identities. There is no reliable estimated waiting time, clinical priority may change, and this page is not an emergency service.</p>
+<section aria-live="polite"><h2 id="clinicName">Clinic token board</h2><p id="status" role="status">Checking display permission…</p><div id="serving" hidden><p>Most recently called token</p><div id="number"></div><p id="stage"></p></div><button id="refresh" type="button">Refresh current token</button></section>
+<p class="muted">If a token is not shown or this board is disabled, ask the clinic reception directly. Never rely on this screen for emergency assistance or treatment availability.</p></main>
+<script type="module">
+let db;const e=id=>document.getElementById(id);
+const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const clinic=new URLSearchParams(location.search).get('clinic');let version=0;
+async function directory(){if(db)return db;const {createClient}=await import('https://esm.sh/@supabase/supabase-js@2.49.4');db=createClient('https://fkktmbffvwyhgcbppwtv.supabase.co','sb_publishable_26iFCMK3wBuxR1kguUBNdw_lrIx9Ed4',{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});return db;}
+function hide(){e('serving').hidden=true;e('number').textContent='';e('stage').textContent='';e('clinicName').textContent='Clinic token board';}
+async function refresh(){const request=++version;hide();
+if(!uuid.test(clinic||'')){e('status').textContent='Open the link provided by a verified clinic.';return;}
+e('status').textContent='Checking the current public clinic display…';
+try{const {data,error}=await(await directory()).rpc('public_clinic_queue_board',{p_clinic_id:clinic});if(request!==version||document.hidden)return;
+if(error||!data)throw Error('Display temporarily unavailable. Ask reception directly.');
+if(data.enabled!==true){e('status').textContent='This clinic has not enabled a public token board, or the listing is unavailable.';return;}
+e('clinicName').textContent=String(data.clinic_name||'Verified clinic');
+if(!Number.isSafeInteger(data.token_number)||data.token_number<1){e('status').textContent='No token has been called on the current clinic day.';return;}
+e('number').textContent=String(data.token_number);
+e('stage').textContent=data.stage==='in_consultation'?'Consultation in progress':'Called by clinic';
+e('serving').hidden=false;e('status').textContent='Latest published queue stage. Confirm with reception.';
+}catch(err){if(request===version){hide();e('status').textContent='Display unavailable. Ask clinic reception for current information.';}}
+}
+e('refresh').onclick=refresh;
+document.addEventListener('visibilitychange',()=>{++version;hide();if(!document.hidden)void refresh()});
+window.addEventListener('pagehide',()=>{++version;hide()});
+setInterval(()=>{if(!document.hidden)void refresh()},15000);
+void refresh();
+</script></body></html>
