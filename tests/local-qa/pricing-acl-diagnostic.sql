@@ -13,8 +13,9 @@ select tgname,pg_get_triggerdef(oid) from pg_trigger
  where tgrelid='public.pricing_entries'::regclass and not tgisinternal order by tgname;
 select p.proname,p.prosecdef,pg_get_functiondef(p.oid)
  from pg_proc p join pg_namespace n on n.oid=p.pronamespace
- where n.nspname='public' and p.proname in ('admin_review_pricing_entry','admin_moderate_pricing_report')
- order by p.proname;
+ where (n.nspname='public' and p.proname in ('admin_review_pricing_entry','admin_moderate_pricing_report'))
+    or (n.nspname='health_private' and p.proname in ('can_schedule','can_operate','is_health_admin'))
+ order by n.nspname,p.proname;
 do $$
 begin
  if not (select relrowsecurity from pg_class where oid='public.pricing_entries'::regclass) then
@@ -36,5 +37,9 @@ begin
  if not exists(select 1 from pg_proc p join pg_namespace n on n.oid=p.pronamespace
    where n.nspname='public' and p.proname='admin_review_pricing_entry' and p.prosecdef) then
   raise exception 'Narrow SECURITY DEFINER pricing review RPC missing';
+ end if;
+ if to_regprocedure('health_private.can_schedule(uuid)') is null
+    or to_regprocedure('health_private.can_operate(uuid)') is null then
+  raise exception 'Existing can_schedule/can_operate authorization helpers missing';
  end if;
 end $$;
