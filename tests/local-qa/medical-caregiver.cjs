@@ -93,9 +93,28 @@ function localFixtureClear(id){
  check('owner audits consent acceptance and mediated request',audit.ok&&['invited','accepted','access_requested'].every(a=>audit.data.some(x=>x.action===a)));
  check('outsider cannot enumerate caregiver audit',(await api('/rest/v1/medical_caregiver_access_audit?select=id','GET',undefined,other.token)).data?.length===0);
  check('unrelated user cannot revoke caregiver access',!(await rpc('medical_revoke_caregiver',{p_grant:grantId},other.token)).ok);
+ // A service-issued capability models a legacy bearer URL; no user token is
+ // sent when redeeming it. Never log the capability or use hosted Storage.
+ const signEndpoint=base+'/storage/v1/object/sign/vfh-medical-private/'+doc.path;
+ const mint=token=>fetch(signEndpoint,{method:'POST',headers:{apikey:anon,Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({expiresIn:20})});
+ check('authorized caregiver cannot mint a new bearer URL',!(await mint(caregiver.token)).ok);
+ check('cleared document owner cannot mint a new bearer URL',!(await mint(owner.token)).ok);
+ const legacy=await mint(service);
+ assert.ok(legacy.ok,'Disposable service-issued legacy capability fixture');
+ const signedPath=(await legacy.json()).signedURL;
+ assert.ok(typeof signedPath==='string'&&signedPath.startsWith('/object/sign/'),'Expected relative Storage capability');
+ const signedUrl=base+'/storage/v1'+signedPath;
+ const redeem=()=>fetch(signedUrl,{cache:'no-store',redirect:'error'});
+ const beforeRevocation=await redeem();
+ check('legacy bearer retrieves exact synthetic bytes before revocation',beforeRevocation.ok&&Buffer.from(await beforeRevocation.arrayBuffer()).equals(bytes));
  const rev=await rpc('medical_revoke_caregiver',{p_grant:grantId},owner.token);
  check('owner revokes specific attachment permission',rev.ok&&rev.data===true);
  check('revoked caregiver cannot directly download original bytes',!(await download(caregiver)).ok);
+ check('revoked caregiver cannot mint a bearer URL',!(await mint(caregiver.token)).ok);
+ const afterRevocation=await redeem();
+ check('legacy bearer remains usable after caregiver revocation (known limitation)',afterRevocation.ok&&Buffer.from(await afterRevocation.arrayBuffer()).equals(bytes));
+ await new Promise(resolve=>setTimeout(resolve,22000));
+ check('legacy bearer expires independently of caregiver revocation',!(await redeem()).ok);
  check('revoked caregiver inbox clears',(await inbox(caregiver)).data?.length===0);
  check('revoked caregiver cannot request mediated path',!(await rpc('medical_request_caregiver_attachment',{p_grant:grantId},caregiver.token)).ok);
  const token2=(await issue(owner)).data;
