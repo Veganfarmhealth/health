@@ -63,6 +63,7 @@ async function user(label){
  pass('duplicate same-day observation blocked',!(await rpc('vfh_submit_treatment_followup',args,owner.token)).ok);
  const mine=await rpc('vfh_my_treatment_followups',{},owner.token);
  pass('owner sees own treatment and observation',mine.ok&&mine.data?.some(t=>t.treatment_id===treatmentId&&t.checkins?.some(c=>c.id===submitted.data)));
+ pass('one check-in per day disables same-day owner submission form',mine.ok&&mine.data?.some(t=>t.treatment_id===treatmentId&&t.can_submit===false));
  const foreign=await rpc('vfh_my_treatment_followups',{},outsider.token);
  pass('foreign account cannot enumerate observations',foreign.ok&&foreign.data?.length===0);
  const direct=await req('/rest/v1/vfh_treatment_followup_checkins?select=*','GET',undefined,owner.token);
