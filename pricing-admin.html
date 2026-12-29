@@ -86,9 +86,9 @@ async function loadReports(){const {data,error}=await db.from('pricing_reports')
  e('reports').replaceChildren();if(error){e('reports').textContent='Reports unavailable: '+error.message;return;}
  if(!data?.length)e('reports').textContent='No reports submitted.';
  for(const r of data||[]){const a=document.createElement('article');a.textContent=r.status+' · '+r.details+' · '+new Date(r.created_at).toLocaleDateString('en-IN');
- const b=document.createElement('button');b.textContent='Mark reviewed';b.disabled=r.status!=='pending';b.onclick=async()=>{const{error}=await db.from('pricing_reports').update({status:'reviewed'}).eq('id',r.id).select('id').single();msg(error?error.message:'Report marked reviewed');await loadReports();};a.append(b);
+ const b=document.createElement('button');b.textContent='Mark reviewed';b.disabled=r.status!=='pending';b.onclick=async()=>{const{data,error}=await db.rpc('admin_moderate_pricing_report',{p_report_id:r.id,p_status:'reviewed'});msg(error?error.message:'Report marked reviewed');await loadReports();};a.append(b);
  const resolved=document.createElement('button');resolved.textContent='Mark resolved';resolved.disabled=r.status==='resolved';
- resolved.onclick=async()=>{const{error}=await db.from('pricing_reports').update({status:'resolved'}).eq('id',r.id).select('id').single();msg(error?error.message:'Report resolved');await loadReports();};
+ resolved.onclick=async()=>{const{data,error}=await db.rpc('admin_moderate_pricing_report',{p_report_id:r.id,p_status:'resolved'});msg(error?error.message:'Report resolved');await loadReports();};
  a.append(resolved);e('reports').append(a);}
 }
 e('reviewEntry').onchange=loadPrivate;
@@ -108,10 +108,10 @@ e('saveReview').onclick=async()=>{const id=e('reviewEntry').value;if(!id)return;
  if(error)throw error;e('evidence').value='';msg('Private review saved. Evidence updates invalidate previous approval.');await loadPrices();
  }catch(err){msg('Private review failed: '+err.message);}finally{btn.disabled=false;}};
 e('approve').onclick=async()=>{const id=e('reviewEntry').value;if(!id||!confirm('Independently verify actual service, species, inclusions, exclusions, price and evidence before approval. Continue?'))return;
- const {error}=await db.from('pricing_entries').update({reviewed_at:new Date().toISOString()}).eq('id',id).eq('is_active',true).select('id').single();
+ const {data,error}=await db.rpc('admin_review_pricing_entry',{p_entry_id:id,p_approve:true});
  msg(error?'Approval failed: '+error.message:'Price independently approved.');await loadPrices();};
 e('revoke').onclick=async()=>{const id=e('reviewEntry').value;if(!id||!confirm('Revoke reviewed treatment price? It will disappear from the public pricing directory.'))return;
- const {error}=await db.from('pricing_entries').update({reviewed_at:null}).eq('id',id).select('id').single();
+ const {data,error}=await db.rpc('admin_review_pricing_entry',{p_entry_id:id,p_approve:false});
  msg(error?'Revocation failed: '+error.message:'Review revoked.');await loadPrices();};
 e('viewEvidence').onclick=async()=>{if(!reviewPrivate?.evidence_path)return msg('No supporting evidence uploaded.');
  const{data,error}=await db.storage.from('clinic-verification').createSignedUrl(reviewPrivate.evidence_path,60);if(error)return msg(error.message);window.open(data.signedUrl,'_blank','noopener,noreferrer');};
