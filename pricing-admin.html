@@ -61,7 +61,17 @@ function payload(){
  concession_terms:e('terms').value.trim(),is_active:e('active').checked};
 }
 async function loadPrices(){const id=e('clinic').value,g=++version;if(!uuid(id)||!authorized.has(id))return;const current=()=>g===version&&id===e('clinic').value;e('entries').textContent='Loading clinic prices…';e('reviewEntry').replaceChildren();e('history').replaceChildren();e('reports').replaceChildren();e('notes').value='';e('evidence').value='';reviewPrivate=null;e('backPro').href='pro.html?clinic='+encodeURIComponent(id);e('scheduleLink').href='vetnow.html?clinic='+encodeURIComponent(id);e('consultation').textContent='Loading published consultation charge…';const fee=await db.from('public_clinics').select('consultation_fee_paise').eq('id',id).maybeSingle();if(!current())return;e('consultation').textContent=fee.error?'Consultation charge unavailable — refresh to retry.':fee.data?.consultation_fee_paise!=null?'Published consultation charge: ₹'+asRupees(fee.data.consultation_fee_paise):'No published consultation charge available.';
- const {data,error}=await db.from('pricing_entries').select('id,clinic_id,service_code,service_name,species,price_type,price_min_paise,price_max_paise,rescuer_min_paise,rescuer_max_paise,inclusions,exclusions,concession_terms,is_active,reviewed_at,updated_at').eq('clinic_id',id).order('updated_at',{ascending:false}).limit(150);
+ const columns='id,clinic_id,service_code,service_name,species,price_type,price_min_paise,price_max_paise,rescuer_min_paise,rescuer_max_paise,inclusions,exclusions,concession_terms,is_active,reviewed_at,updated_at';
+ let data=[],error=null,reachedPageCap=false;
+ for(let offset=0;offset<10000;offset+=500){
+  const page=await db.from('pricing_entries').select(columns).eq('clinic_id',id)
+   .order('updated_at',{ascending:false}).order('id',{ascending:true}).range(offset,offset+499);
+  if(page.error){error=page.error;break;}
+  const batch=page.data||[];data.push(...batch);
+  if(batch.length<500)break;
+  if(offset===9500)reachedPageCap=true;
+  if(reachedPageCap)break;
+ }
  if(!current())return;if(error){e('entries').textContent='Unable to load prices. Refresh to retry.';msg('Unable to read prices: '+error.message);return;}rows=data||[];e('entries').replaceChildren();e('reviewEntry').replaceChildren();
  if(!rows.length)e('entries').textContent='No clinic-submitted prices yet. Submit genuine fees to begin.';
  for(const x of rows){const a=document.createElement('article'),h=document.createElement('strong');h.textContent=x.service_name;
@@ -72,6 +82,7 @@ async function loadPrices(){const id=e('clinic').value,g=++version;if(!uuid(id)|
  const o=document.createElement('option');o.value=x.id;o.textContent=x.service_name+' · '+(x.reviewed_at?'Reviewed':'Pending');e('reviewEntry').append(o);
  }
  if(admin){await loadPrivate();await loadReports();}
+ if(reachedPageCap)msg('Showing the first 10,000 clinic prices. Contact support to review additional records.');
 }
 async function loadPrivate(){const id=e('reviewEntry').value,g=version;reviewPrivate=null;e('notes').value='';e('history').replaceChildren();if(!id)return;
  const {data,error}=await db.from('pricing_private_reviews').select('private_notes,evidence_path').eq('entry_id',id).maybeSingle();
