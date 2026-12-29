@@ -247,6 +247,14 @@ jobs:
           timeout --kill-after=10s 180s node tests/local-qa/clinical-a-animal-caregiver-browser.cjs
           timeout --kill-after=10s 180s node tests/local-qa/clinical-a-doctor-schedule-browser.cjs
           timeout --kill-after=10s 240s node tests/local-qa/full-customer-reception.cjs
+          node --check tests/local-qa/queue-session-browser.cjs
+          node --check tests/local-qa/sos-browser.cjs
+          for browser in chromium webkit; do
+            echo "Running queue session browser acceptance: $browser"
+            QA_BROWSER="$browser" timeout --kill-after=10s 240s node tests/local-qa/queue-session-browser.cjs
+            echo "Running emergency SOS browser acceptance: $browser"
+            QA_BROWSER="$browser" timeout --kill-after=10s 240s node tests/local-qa/sos-browser.cjs
+          done
           chromium_status=0
           webkit_status=0
           timeout --kill-after=10s 420s node tests/local-qa/a11-b10-integrated-browser.cjs || chromium_status=$?
