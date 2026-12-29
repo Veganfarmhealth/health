@@ -144,6 +144,11 @@ jobs:
           node tests/local-qa/b10-rescue-coordination.cjs
           node --check tests/local-qa/b10-handover-grievance.cjs
           node tests/local-qa/b10-handover-grievance.cjs
+          node tests/pricing-calculator.mjs
+          PGPASSWORD=postgres psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 54322 -U postgres -d postgres -f tests/pricing-readonly.sql
+          PGPASSWORD=postgres psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 54322 -U postgres -d postgres -f tests/local-qa/pricing-acl-diagnostic.sql
+          node --check tests/local-qa/pricing-reports.cjs
+          node tests/local-qa/pricing-reports.cjs
           node - <<'NODE'
           const fs=require('node:fs'),cp=require('node:child_process');
           const html=fs.readFileSync('clinical-followup.html','utf8');
@@ -152,7 +157,7 @@ jobs:
           fs.writeFileSync('/tmp/vfh-feature-qa.mjs',scripts.at(-1)[1]);
           cp.execFileSync('node',['--check','/tmp/vfh-feature-qa.mjs'],{stdio:'inherit'});
           console.log('PASS isolated frontend module syntax');
-          for (const page of ['appointment-accountability.html','admin-appointment-accountability.html','trust-score.html','rescue-coordination.html','admin-rescue-coordination.html','clinic-rescue-handover.html','rescue-evidence.html','account.html']) {
+          for (const page of ['appointment-accountability.html','admin-appointment-accountability.html','trust-score.html','rescue-coordination.html','admin-rescue-coordination.html','clinic-rescue-handover.html','rescue-evidence.html','account.html','pricing-admin.html']) {
             const body=fs.readFileSync(page,'utf8');
             const modules=[...body.matchAll(/<script type="module">([\s\S]*?)<\/script>/g)];
             if (!modules.length) throw Error('Missing authenticated module in '+page);
