@@ -116,6 +116,20 @@ begin
  then raise exception 'Verified no-show requires an appointment';end if;
  if p_event_kind='verified_customer_no_show' and booking.status is distinct from 'no_show'
  then raise exception 'Only a formally recorded customer no-show may produce a deduction';end if;
+ -- A status alone is not enough: require a matching appointment participant and
+ -- prevent duplicate deductions arising from repeated administrator clicks.
+ if p_event_kind='verified_customer_no_show' and exists(
+  select 1 from health_private.a11_trust_events previous
+  where previous.subject_id=p_subject
+  and previous.appointment_id=p_appointment
+  and previous.event_kind=p_event_kind
+  and previous.reversed_event_id is null
+ ) then raise exception 'No-show already recorded for this appointment';end if;
+ if p_kind='doctor' and p_event_kind='verified_professional_no_show' and not exists(
+  select 1 from public.vetnow_staff s
+  where s.user_id=p_subject and s.clinic_id=booking.clinic_id
+  and s.professional_role='veterinarian'
+ ) then raise exception 'Doctor must belong to the appointment clinic';end if;
  if p_kind='customer' and p_delta<0 and p_event_kind not in ('verified_customer_no_show','manual_correction')
  then raise exception 'Customer deductions require verified customer no-show or independent correction';end if;
  insert into health_private.a11_trust_events
