@@ -132,6 +132,12 @@ jobs:
           node tests/local-qa/b10-rescue-coordination.cjs
           node --check tests/local-qa/b13-trust-score-emergency-independence.cjs
           node tests/local-qa/b13-trust-score-emergency-independence.cjs
+          node tests/local-qa/clinic-queue.cjs
+          node tests/local-qa/healthcare-network.cjs
+          node tests/local-qa/network-provider-detail.cjs
+          node tests/local-qa/verified-reviews.cjs
+          node tests/pricing-calculator.mjs
+          psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 54322 -U postgres -d postgres -f tests/pricing-readonly.sql
           node tests/local-qa/b10-handover-grievance.cjs
           node --check tests/local-qa/b10-handover-grievance.cjs
           node --check tests/local-qa/phase2-evidence-boundaries.cjs
@@ -194,6 +200,8 @@ jobs:
           timeout --kill-after=10s 240s node tests/local-qa/b10-rescue-evidence.cjs
           node --check tests/local-qa/b10-rescue-evidence-browser.cjs
           timeout --kill-after=10s 240s node tests/local-qa/b10-rescue-evidence-browser.cjs
+          node --check tests/local-qa/sos-browser.cjs
+          timeout --kill-after=10s 240s node tests/local-qa/sos-browser.cjs
 
       - name: Stop and discard disposable Supabase
         if: always()
