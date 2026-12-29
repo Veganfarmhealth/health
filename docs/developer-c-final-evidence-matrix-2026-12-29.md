@@ -92,3 +92,19 @@ GitHub branch inventory reports `protected=false` for all listed branches. The `
 
 ### C-20 certification status
 Decision remains **NOT CERTIFIED**. Feature 08 remains PARTIAL despite the tested pricing authorization fix; Features 07/15 remain PARTIAL due WebKit failure and operational gates; no feature is promoted to PASS by this cycle. The existing 19-feature matrix remains the controlling matrix.
+
+
+## C-20 cycle 2 — pricing page correction and WebKit diagnostics
+
+### Pricing UI integration defect discovered and corrected
+The B branch's exact 30/30 pricing assertions exercised its administrator RPCs directly. Source inspection found the actual `pricing-admin.html` still used direct Data API `UPDATE reviewed_at` and `UPDATE pricing_reports.status` calls. Those operations conflict with the newly restricted grants and would cause the administrator page's review controls to fail. C-20 now selectively imports the two B migrations and corresponding tests, and routes the UI's approve/revoke/report review actions through the narrow SECURITY DEFINER RPCs. Commits: [7b549dd](https://github.com/Veganfarmhealth/health/commit/7b549ddca693d88dd2f68ec7eee3aa0e693e7726), [95057c0](https://github.com/Veganfarmhealth/health/commit/95057c0e27088e6af705406f4beadc52b05e81b7), [459740d](https://github.com/Veganfarmhealth/health/commit/459740dee42eda498c109871f3d789518873095c), [2731117](https://github.com/Veganfarmhealth/health/commit/2731117b5463b723dc232b55570748d4d6d4e5dc), [111528e](https://github.com/Veganfarmhealth/health/commit/111528e04a5533a8165885dac41474b9aade2d0b). C-20 CI now runs pricing arithmetic, read-only privacy checks, ACL diagnostics, the full 30-assertion pricing lifecycle test and syntax-checks the administrator page: [9480735](https://github.com/Veganfarmhealth/health/commit/948073596d95e5311ae0b593673fc1d3e343e938). This correction is not certified until the new exact-SHA workflow passes.
+
+### WebKit diagnosis correction
+On [C-20 replay run 52582986988](https://github.com/Veganfarmhealth/health/actions/runs/52582986988), the WebKit submit control was recorded as visible, enabled, not hidden, with nonzero dimensions and zero active animations. The page then closed during Playwright's `scrollIntoViewIfNeeded`, producing `Target page, context or browser has been closed`. Therefore, the evidence does not support a CSS visibility defect; it confirms a WebKit page/context/browser closure during the interaction. The root engine/test cause is not yet established. [Commit 7ab7a61](https://github.com/Veganfarmhealth/health/commit/7ab7a6115870ace5c4b710ed2846ef57ce15bfe1) adds page crash/close and browser disconnect logging, uses native scrolling, and retains a genuine Playwright click without force or weakened assertions.
+
+### Latest exact-commit verification
+- [Full disposable replay 52583793020](https://github.com/Veganfarmhealth/health/actions/runs/52583793020), SHA `7ab7a6115870ace5c4b710ed2846ef57ce15bfe1`: pending at this checkpoint.
+- [Local Auth 52583793222](https://github.com/Veganfarmhealth/health/actions/runs/52583793222), same SHA: in progress at this checkpoint.
+- Pricing test integration workflow configuration is included in C-20; no exact-commit pricing runtime pass is claimed yet.
+
+**Decision remains NOT CERTIFIED.** Feature 08 remains PARTIAL until C-20's new SQL replay, ACL tests, pricing UI validation and full regression pass. Feature 07/15 remains PARTIAL until WebKit acceptance and external operational gates pass. Production remains unchanged.
