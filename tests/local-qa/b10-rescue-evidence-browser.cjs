@@ -82,11 +82,36 @@ async function visit(browser,person,emergency){
      offsetParent:!!el.offsetParent,animations:el.getAnimations().length};
    });
    console.log('B10 EVIDENCE SUBMIT PRECLICK '+JSON.stringify(beforeClick));
-   // Keep the upload control inside the WebKit visual viewport. This isolates
-   // the genuine upload/click assertion from the failing scroll implementation.
+   // Keep the control inside the visual viewport, then independently assert
+   // visibility, enabled state, hit target and multi-frame stability. Use a real
+   // pointer click after those checks instead of weakening Playwright with force.
    await page.setViewportSize({width:390,height:1800});
-   await page.waitForTimeout(200);
-   await submit.click({timeout:15000});
+   const clickCheck=await page.evaluate(async()=>{
+    const el=document.getElementById('submit'),frames=[];
+    for(let i=0;i<5;i++){
+     await new Promise(resolve=>requestAnimationFrame(resolve));
+     const r=el.getBoundingClientRect();
+     frames.push({x:r.x,y:r.y,width:r.width,height:r.height});
+    }
+    const r=el.getBoundingClientRect(),s=getComputedStyle(el);
+    const hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
+    const stable=frames.slice(-3).every((v,i,a)=>i===0||
+     Math.abs(v.x-a[0].x)<0.25&&Math.abs(v.y-a[0].y)<0.25&&
+     Math.abs(v.width-a[0].width)<0.25&&Math.abs(v.height-a[0].height)<0.25);
+    return {disabled:el.disabled,display:s.display,visibility:s.visibility,opacity:s.opacity,
+     pointerEvents:s.pointerEvents,rect:{x:r.x,y:r.y,width:r.width,height:r.height},
+     innerHeight,stable,animations:el.getAnimations().length,
+     inViewport:r.top>=0&&r.bottom<=innerHeight,
+     hitTarget:hit===el||el.contains(hit)};
+   });
+   console.log('B10 EVIDENCE WEBKIT CLICK PRECONDITIONS '+JSON.stringify(clickCheck));
+   assert.ok(!clickCheck.disabled&&clickCheck.display!=='none'&&clickCheck.visibility!=='hidden'&&
+    Number(clickCheck.opacity)>0&&clickCheck.pointerEvents!=='none'&&
+    clickCheck.rect.width>0&&clickCheck.rect.height>0&&clickCheck.inViewport&&
+    clickCheck.stable&&clickCheck.animations===0&&clickCheck.hitTarget,
+    'WebKit upload button must be visible, enabled, stable and receive pointer input');
+   await page.mouse.click(clickCheck.rect.x+clickCheck.rect.width/2,
+    clickCheck.rect.y+clickCheck.rect.height/2);
    await page.getByText('Evidence privately received into quarantine.',{exact:false}).waitFor({timeout:30000});
    pass('owner submits actual file and sees quarantined metadata',
     await page.locator('#items .entry').count()===1&&
