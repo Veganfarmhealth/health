@@ -64,6 +64,7 @@ async function openPro(browser,person){
  try{
   const chooser=await browser.newPage({viewport:{width:390,height:844}});
   await chooser.goto(site+'/login.html',{waitUntil:'domcontentloaded'});
+  pass('login chooser has an accessible page title',await chooser.locator('h1#pageTitle').innerText()==='How would you like to continue?');
   pass('login chooser exposes exactly two primary selectable options',await chooser.locator('a.option').count()===2);
   pass('customer option routes to existing customer Auth workflow',await chooser.locator('#customerOption').getAttribute('href')==='account.html');
   pass('professional option routes to existing professional Auth workflow',await chooser.locator('#professionalOption').getAttribute('href')==='pro.html');
