@@ -9,6 +9,11 @@ on:
       - 'tests/local-qa/historical-foundation.sql'
       - 'tests/local-qa/**'
       - 'tests/feature19-booking-authenticated.cjs'
+      - 'clinical-followup.html'
+      - 'rescue-coordination.html'
+      - 'admin-rescue-coordination.html'
+      - 'clinic-rescue-handover.html'
+      - 'pro.html'
   workflow_dispatch:
 
 permissions:
