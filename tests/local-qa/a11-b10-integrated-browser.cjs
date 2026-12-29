@@ -47,6 +47,7 @@ async function visit(browser,who,path,width=390){
    if(r.error||!r.data.session)throw Error('Local browser session not persisted');
   },{root,anon,session:who.session});
  }
+ errors.length=0; // Only attribute runtime exceptions to the page under test.
  const response=await page.goto(site+'/'+path,{waitUntil:'domcontentloaded'});
  assert.ok(response?.ok(),'Serve '+path);
  return {ctx,page,errors};
@@ -119,7 +120,7 @@ async function fits(page,label){
   }finally{await account.ctx.close()}
   const clinicView=await visit(browser,staff,'clinic-rescue-handover.html');
   try{
-   await clinicView.page.locator('#clinic option').first().waitFor({timeout:30000});
+   await clinicView.page.waitForFunction(()=>document.querySelector('#clinic')?.options.length>0,{timeout:30000});
    await clinicView.page.locator('#clinic').selectOption(clinicId);
    await clinicView.page.locator('#clinicForm button').click();
    await clinicView.page.getByRole('button',{name:'Acknowledge receiving clinic acceptance'}).waitFor({timeout:30000});
