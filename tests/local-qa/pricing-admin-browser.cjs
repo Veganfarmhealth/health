@@ -76,6 +76,16 @@ async function visit(browser,person){
   exclusions:'None',concession_terms:'None',is_active:true,reviewed_at:now
  },service);
  assert.ok(published.ok&&published.data?.length===1,'published price fixture');
+ const bulk=Array.from({length:501},(_,i)=>({
+  clinic_id:clinicId,service_code:'consultation',service_name:'QA pagination '+String(i+1).padStart(3,'0')+' '+suffix,
+  species:['Dog'],price_type:'fixed',price_min_paise:10000+i,price_max_paise:null,
+  rescuer_min_paise:null,rescuer_max_paise:null,inclusions:'Synthetic pagination fixture',
+  exclusions:'None',concession_terms:'None',is_active:true,reviewed_at:now
+ }));
+ for(let offset=0;offset<bulk.length;offset+=100){
+  const batch=await api('/rest/v1/pricing_entries','POST',bulk.slice(offset,offset+100),service);
+  assert.ok(batch.ok,'synthetic pricing pagination batch '+offset+' inserted');
+ }
  const report=await api('/rest/v1/pricing_reports?select=id','POST',{
   pricing_id:published.data[0].id,clinic_id:clinicId,
   details:'Synthetic UI discrepancy report '+suffix
@@ -89,6 +99,8 @@ async function visit(browser,person){
    await page.locator('#adminPanel').waitFor({state:'visible',timeout:30000});
    await page.locator('#reviewEntry option').filter({hasText:'QA UI draft '+suffix}).waitFor({state:'attached',timeout:30000});
    pass('real administrator Auth session opens review workspace',await page.locator('#adminPanel').isVisible());
+   pass('administrator loads more than 500 clinic prices without truncation',
+    await page.locator('#entries article').count()===503&&await page.locator('#reviewEntry option').count()===503);
    await page.locator('#reviewEntry').selectOption(draft.data[0].id);
    page.once('dialog',dialog=>dialog.accept());
    await page.locator('#approve').click();
@@ -120,6 +132,25 @@ async function visit(browser,person){
    pass('ordinary customer cannot access administrator review controls',await outsider.page.locator('#adminPanel').isHidden());
    pass('unauthorized customer page has no JavaScript exceptions',outsider.errors.length===0);
   }finally{await outsider.context.close()}
+  const publicContext=await browser.newContext({viewport:{width:1440,height:1000},reducedMotion:'reduce'});
+  await publicContext.route('https://fkktmbffvwyhgcbppwtv.supabase.co/**',route=>route.abort());
+  await publicContext.route('**/*',async route=>{
+   const url=new URL(route.request().url());
+   if(url.origin!==site||!(url.pathname.endsWith('.html')||url.pathname.endsWith('.js')))return route.continue();
+   const response=await route.fetch();
+   const body=(await response.text()).replaceAll('https://fkktmbffvwyhgcbppwtv.supabase.co',root)
+    .replace(/sb_publishable_[A-Za-z0-9_-]+/g,anon);
+   return route.fulfill({response,body,contentType:url.pathname.endsWith('.html')?'text/html':'application/javascript'});
+  });
+  const publicPage=await publicContext.newPage();
+  await publicPage.goto(site+'/pricing.html',{waitUntil:'domcontentloaded'});
+  await publicPage.waitForFunction(()=>{const s=document.getElementById('search');return s&&!s.disabled;},{timeout:30000});
+  await publicPage.locator('#service').selectOption('consultation');
+  await publicPage.locator('#species').selectOption('Dog');
+  await publicPage.locator('#search').click();
+  await publicPage.waitForFunction(expected=>document.querySelectorAll('#results .pricing-card').length===expected,502,{timeout:30000});
+  pass('public directory paginates all 500+ reviewed prices',await publicPage.locator('#results .pricing-card').count()===502);
+  await publicContext.close();
  }finally{await browser.close()}
  console.log('FEATURE 08 PRICING ADMIN BROWSER '+passed+' PASSED; disposable local Auth, DB and Chromium only');
 })().catch(e=>{console.error('FAIL pricing admin browser '+String(e.stack||e).replace(/[A-Za-z0-9_-]{64,}/g,'[REDACTED]'));process.exitCode=1});
