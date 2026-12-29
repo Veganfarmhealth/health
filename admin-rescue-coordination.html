@@ -38,6 +38,7 @@ async function load(){
  if(!providers.length)el('providers').append(node('p','No verified providers available for the rescue directory.'));
  for(const c of queue){const card=node('article','');card.className='entry';
  card.append(node('h3',c.urgency.toUpperCase()+' · '+c.state+' · '+String(c.id).slice(0,8)),node('p',c.situation),node('p','Pickup area: '+c.pickup_area),node('p','Created: '+new Date(c.created_at).toLocaleString()));
+ if(['assigned','declined'].includes(c.state)){const alt=document.createElement('form'),pick=selectFor('Alternative verified provider',providers.filter(p=>p.availability==='available'&&p.id!==c.provider_id).map(p=>[p.id,p.name+' · '+p.city])),reason=textField('Document why the original provider is unavailable'),go=node('button','Reassign without dispatch');go.disabled=!pick.select.options.length;alt.append(pick.wrap,reason.wrap,go);alt.onsubmit=ev=>{ev.preventDefault();submitRpc(go,'vfh_admin_reassign_rescue',{p_emergency:c.id,p_provider:pick.select.value,p_evidence:reason.input.value.trim()},'Alternative assigned; acceptance not confirmed.')};card.append(alt);}
  const form=document.createElement('form'),note=textField('Human verification or response record (12–500 characters)',12,500),button=node('button','Save documented coordination state');button.type='submit';
  let choice,provider;
  if(c.state==='requested'){

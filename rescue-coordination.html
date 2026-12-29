@@ -18,7 +18,7 @@
 <button id="submit" type="submit">Submit private coordination request</button></form>
 <p id="none" class="hint" hidden>No rescue identities are currently assigned to your account. Register the animal through Animal Health ID first.</p>
 </section>
-<section><h2>My coordination requests</h2><button id="refresh" type="button">Refresh verified status</button><div id="cases" aria-live="polite"></div></section>
+<section><h2>Verified providers by city</h2><form id="directory"><label>City<input id="city" required minlength="2" maxlength="100"></label><button>Find verified providers</button></form><div id="directoryResults" aria-live="polite"></div><p>Availability is time-limited and not a dispatch confirmation. Contact a local provider directly for immediate help.</p></section><section><h2>My coordination requests</h2><button id="refresh" type="button">Refresh verified status</button><div id="cases" aria-live="polite"></div></section>
 </div><p class="hint">Availability and assignment are manually verified by approved platform staff. Resolved status is a coordination state, not evidence of clinical recovery or financial settlement.</p>
 </main><script type="module">
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.49.4';
@@ -26,7 +26,7 @@ const db=createClient('https://fkktmbffvwyhgcbppwtv.supabase.co','sb_publishable
 const el=id=>document.getElementById(id),node=(tag,text)=>{const n=document.createElement(tag);n.textContent=String(text??'');return n};
 let uid=null,epoch=0;
 function status(s){el('status').textContent=s}
-function clear(){epoch++;uid=null;el('workspace').hidden=true;el('rescue').replaceChildren();el('cases').replaceChildren()}
+function clear(){epoch++;uid=null;el('workspace').hidden=true;el('rescue').replaceChildren();el('cases').replaceChildren();el('directoryResults').replaceChildren()}
 async function current(){const r=await db.auth.getUser();if(r.error||!r.data.user||r.data.user.id!==uid)throw Error('Your sign-in has changed. Please sign in again.')}
 async function load(){
  const token=++epoch;try{await current();
@@ -52,6 +52,7 @@ async function load(){
   el('workspace').hidden=false;status('Private rescue coordination records loaded.');
  }catch(e){if(token===epoch){clear();status(e.message||'Unable to load rescue records.')}}}
 el('create').addEventListener('submit',async ev=>{ev.preventDefault();const button=el('submit');button.disabled=true;try{await current();const r=await db.rpc('vfh_request_rescue_emergency',{p_rescue:el('rescue').value,p_urgency:el('urgency').value,p_situation:el('situation').value.trim(),p_pickup_area:el('pickupArea').value.trim()});if(r.error)throw r.error;el('situation').value='';status('Coordination request saved; no ambulance has been dispatched.');await load()}catch(e){status(e.message||'Unable to create request.')}finally{button.disabled=false}});
+el('directory').onsubmit=async ev=>{ev.preventDefault();const before=uid;try{await current();const r=await db.rpc('vfh_rescue_directory',{p_city:el('city').value.trim()});await current();if(before!==uid)return;if(r.error)throw r.error;el('directoryResults').replaceChildren();for(const p of r.data)el('directoryResults').append(node('p',p.name+' · '+p.category+' · '+p.city+' · '+p.availability+(p.expires_at?' until '+new Date(p.expires_at).toLocaleString():'')));if(!r.data.length)el('directoryResults').append(node('p','No matching verified records.'));}catch(e){status('Directory unavailable. Contact local services directly.')}};
 el('refresh').addEventListener('click',()=>load());
 db.auth.onAuthStateChange((event,session)=>{if(!session||session.user?.id!==uid){clear();status('Authentication changed. Sign in again.')}});
 (async()=>{const r=await db.auth.getUser();if(r.error||!r.data.user){status('Please sign in through your account before accessing rescue coordination.');return;}uid=r.data.user.id;await load()})();
