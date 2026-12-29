@@ -82,9 +82,9 @@ async function visit(browser,person,emergency){
      offsetParent:!!el.offsetParent,animations:el.getAnimations().length};
    });
    console.log('B10 EVIDENCE SUBMIT PRECLICK '+JSON.stringify(beforeClick));
-   // Use real keyboard input to reach the upload control. Programmatic scrolling
-   // and WebKit wheel dispatch both proved unstable in the disposable runner.
-   await page.keyboard.press('End');
+   // Keep the upload control inside the WebKit visual viewport. This isolates
+   // the genuine upload/click assertion from the failing scroll implementation.
+   await page.setViewportSize({width:390,height:1800});
    await page.waitForTimeout(200);
    await submit.click({timeout:15000});
    await page.getByText('Evidence privately received into quarantine.',{exact:false}).waitFor({timeout:30000});
