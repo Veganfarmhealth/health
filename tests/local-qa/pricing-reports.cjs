@@ -48,12 +48,12 @@ async function user(label){const email='qa-price-'+label+'-'+randomUUID()+'@exam
  const priceId=created.data[0].id;
  const draft=await api('/rest/v1/pricing_entries?select=id,reviewed_at,is_active&id=eq.'+priceId,'GET',undefined,staff.token);
  pass('new clinic price is active but unpublished by default',draft.ok&&draft.data.length===1&&draft.data[0].reviewed_at===null&&draft.data[0].is_active===true);
- const staffEdit=await api('/rest/v1/pricing_entries?id=eq.'+priceId,'PATCH',{service_name:'QA consultation updated'},staff.token);
+ const staffEdit=await api('/rest/v1/pricing_entries?select=id,service_name&id=eq.'+priceId,'PATCH',{service_name:'QA consultation updated'},staff.token);
  if(!staffEdit.ok)console.error('CLINIC ADMIN DRAFT EDIT FAILURE',JSON.stringify({status:staffEdit.status,data:staffEdit.data,headers:staffEdit.headers}));
- pass('clinic administrator can modify its own draft price',staffEdit.ok);
- const receptionEdit=await api('/rest/v1/pricing_entries?id=eq.'+priceId,'PATCH',{service_name:'Receptionist unauthorized edit'},reception.token);
+ pass('clinic administrator can modify its own draft price',staffEdit.ok&&staffEdit.data?.[0]?.service_name==='QA consultation updated');
+ const receptionEdit=await api('/rest/v1/pricing_entries?select=id,service_name&id=eq.'+priceId,'PATCH',{service_name:'Receptionist unauthorized edit'},reception.token);
  pass('receptionist cannot modify clinic pricing',!receptionEdit.ok);
- const outsiderEdit=await api('/rest/v1/pricing_entries?id=eq.'+priceId,'PATCH',{service_name:'Outsider unauthorized edit'},other.token);
+ const outsiderEdit=await api('/rest/v1/pricing_entries?select=id,service_name&id=eq.'+priceId,'PATCH',{service_name:'Outsider unauthorized edit'},other.token);
  pass('unassigned user cannot modify clinic pricing',!outsiderEdit.ok);
  const receptionistCreate=await api('/rest/v1/pricing_entries?select=id','POST',{
   clinic_id:clinicId,service_code:'qa_reception_price',service_name:'Receptionist must not price',
