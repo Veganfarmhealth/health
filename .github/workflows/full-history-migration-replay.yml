@@ -144,6 +144,12 @@ jobs:
           node tests/local-qa/b10-rescue-coordination.cjs
           node --check tests/local-qa/b10-handover-grievance.cjs
           node tests/local-qa/b10-handover-grievance.cjs
+          node --check tests/local-qa/clinic-queue.cjs
+          node tests/local-qa/clinic-queue.cjs
+          node --check tests/local-qa/healthcare-network.cjs
+          node tests/local-qa/healthcare-network.cjs
+          node --check tests/local-qa/network-provider-detail.cjs
+          node tests/local-qa/network-provider-detail.cjs
           node --check tests/local-qa/b13-trust-score-emergency-independence.cjs
           node tests/local-qa/b13-trust-score-emergency-independence.cjs
           node --check tests/local-qa/clinical-a-animal-appointment-binding.cjs
