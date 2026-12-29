@@ -34,7 +34,7 @@ returns jsonb language sql stable security definer set search_path='' as $body$
   where e.account_id=(select auth.uid())
  ),
  score as (
-  select pg_catalog.greatest(0,pg_catalog.least(100,60+coalesce(sum(delta),0)))::integer as value
+  select greatest(0,least(100,60+coalesce(sum(delta),0)))::integer as value
   from entries
  )
  select case when not health_private.health_account_usable() then
