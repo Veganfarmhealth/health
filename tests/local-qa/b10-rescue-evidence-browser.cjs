@@ -35,6 +35,9 @@ async function visit(browser,person,emergency){
  });
  const page=await ctx.newPage(),errors=[];
  page.on('pageerror',e=>errors.push(e.message));
+ page.on('crash',()=>errors.push('WEBKIT_PAGE_CRASH'));
+ page.on('close',()=>errors.push('PAGE_CLOSED'));
+ browser.on('disconnected',()=>errors.push('BROWSER_DISCONNECTED'));
  await page.goto(site+'/emergency.html',{waitUntil:'domcontentloaded'});
  if(person){
   await page.evaluate(async({root,anon,session})=>{
@@ -79,7 +82,11 @@ async function visit(browser,person,emergency){
      offsetParent:!!el.offsetParent,animations:el.getAnimations().length};
    });
    console.log('B10 EVIDENCE SUBMIT PRECLICK '+JSON.stringify(beforeClick));
-   await submit.scrollIntoViewIfNeeded();
+   await page.evaluate(()=>{
+    const el=document.getElementById('submit');
+    const top=el.getBoundingClientRect().top+window.scrollY;
+    window.scrollTo(0,Math.max(0,top-window.innerHeight/2));
+   });
    await submit.waitFor({state:'visible',timeout:15000});
    await submit.click({timeout:15000});
    await page.getByText('Evidence privately received into quarantine.',{exact:false}).waitFor({timeout:30000});
