@@ -116,6 +116,8 @@ begin
  then raise exception 'Verified no-show requires an appointment';end if;
  if p_event_kind='verified_customer_no_show' and booking.status is distinct from 'no_show'
  then raise exception 'Only a formally recorded customer no-show may produce a deduction';end if;
+ if p_kind='customer' and p_delta<0 and p_event_kind not in ('verified_customer_no_show','manual_correction')
+ then raise exception 'Customer deductions require verified customer no-show or independent correction';end if;
  insert into health_private.a11_trust_events
  (subject_id,subject_kind,appointment_id,event_kind,delta,evidence_note,created_by)
  values(p_subject,p_kind,p_appointment,p_event_kind,p_delta,btrim(p_evidence),(select auth.uid()))
