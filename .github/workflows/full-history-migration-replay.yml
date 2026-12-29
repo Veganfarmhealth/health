@@ -130,6 +130,8 @@ jobs:
           export QA_ANON_KEY="$ANON_KEY" QA_SERVICE_KEY="$SERVICE_ROLE_KEY"
           node --check tests/local-qa/b10-rescue-coordination.cjs
           node tests/local-qa/b10-rescue-coordination.cjs
+          node tests/local-qa/b10-handover-grievance.cjs
+          node --check tests/local-qa/b10-handover-grievance.cjs
           node - <<'NODE'
           const fs=require('node:fs'),cp=require('node:child_process');
           const html=fs.readFileSync('rescue-coordination.html','utf8');

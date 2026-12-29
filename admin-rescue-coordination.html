@@ -11,7 +11,7 @@
 <div id="workspace" hidden>
 <section><h2>Verified rescue providers</h2><p class="muted">A verified listing is not proof of current availability. Confirm directly with the provider and record the time-limited result.</p><div id="providers"></div></section>
 <section><h2>Rescue coordination queue</h2><p class="muted">Assignment requires recent confirmed availability. Record independent human confirmation of acceptance and resolution; never fabricate dispatch.</p><div id="requests"></div></section>
-<button id="refresh" type="button">Refresh authorized coordination data</button>
+<section><h2>Independent grievance decisions</h2><p class="muted">Use a private case reference after reviewing the authenticated case. Never claim clinical recovery based on the coordination status.</p><form id="reviewGrievance"><label>Grievance reference<input id="grievanceId" required placeholder="UUID"></label><label>Decision<select id="grievanceDecision"><option value="reviewing">Under review</option><option value="resolved">Resolved</option><option value="rejected">Rejected</option></select></label><label>Written evidence-based decision<textarea id="grievanceNote" minlength="20" maxlength="1000" required></textarea></label><button type="submit">Record independent grievance decision</button></form></section><button id="refresh" type="button">Refresh authorized coordination data</button>
 </div><p class="muted">Private area and case details must not be sent to third parties without an authorized operational need. Never put medical records in coordination evidence notes.</p>
 </main><script type="module">
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.49.4';
@@ -50,10 +50,13 @@ async function load(){
  else{card.append(node('p','This request is closed.'));el('requests').append(card);continue}
  form.append(note.wrap,button);
  form.addEventListener('submit',e=>{e.preventDefault();submitRpc(button,'vfh_admin_advance_rescue_emergency',{p_emergency:c.id,p_next_state:choice.select.value,p_provider:provider?.select.value||null,p_evidence:note.input.value.trim()},'Rescue coordination state updated with private audit evidence.')});
- card.append(form);el('requests').append(card);}
+ const handover=document.createElement('form'),clinicLabel=node('label','Verified clinic UUID for documented handover'),clinicInput=document.createElement('input'),handoverReason=textField('Rescue-to-clinic handover purpose (15–500 characters)',15,500),handoverButton=node('button','Propose clinic handover (not acceptance)');clinicInput.required=true;clinicInput.placeholder='Verified clinic UUID';clinicLabel.append(clinicInput);handover.append(clinicLabel,handoverReason.wrap,handoverButton);
+ handover.onsubmit=ev=>{ev.preventDefault();submitRpc(handoverButton,'vfh_admin_propose_rescue_handover',{p_emergency:c.id,p_clinic:clinicInput.value.trim(),p_reason:handoverReason.input.value.trim()},'Clinic handover proposed; awaiting independent clinic acknowledgement.')};
+ card.append(form,handover);el('requests').append(card);}
  if(!queue.length)el('requests').append(node('p','No rescue coordination requests in the current private queue.'));
  status('Administrator coordination data refreshed.');el('workspace').hidden=false;
  }catch(e){if(token===epoch){clear();status(e.message||'Unable to load coordination data.')}}}
+el('reviewGrievance').onsubmit=ev=>{ev.preventDefault();const button=ev.target.querySelector('button');submitRpc(button,'vfh_admin_review_rescue_grievance',{p_grievance:el('grievanceId').value.trim(),p_decision:el('grievanceDecision').value,p_note:el('grievanceNote').value.trim()},'Grievance decision recorded privately.')};
 el('refresh').addEventListener('click',()=>load());
 db.auth.onAuthStateChange((event,session)=>{if(!session||session.user?.id!==uid){clear();status('Sign-in changed. Administrator access re-verification required.')}});
 (async()=>{const r=await db.auth.getUser();if(r.error||!r.data.user){status('Sign in as an authorized platform administrator.');return;}uid=r.data.user.id;await load()})();
