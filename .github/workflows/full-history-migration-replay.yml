@@ -182,13 +182,13 @@ jobs:
           const fs=require('node:fs'),cp=require('node:child_process');
           let failures=0;
           const html=fs.readFileSync('clinical-followup.html','utf8');
-          const scripts=[...html.matchAll(/<script type="module">([\\s\\S]*?)<\\/script>/g)];
+          const scripts=[...html.matchAll(/<script type="module">([\s\S]*?)<\/script>/g)];
           if(!scripts.length){console.error('FAIL missing active clinical-followup module');failures++;}
           else {fs.writeFileSync('/tmp/vfh-feature-qa.mjs',scripts.at(-1)[1]);try{cp.execFileSync('node',['--check','/tmp/vfh-feature-qa.mjs'],{stdio:'inherit'});console.log('PASS isolated frontend module syntax');}catch{failures++;}}
           for (const page of ['appointment-accountability.html','admin-appointment-accountability.html','trust-score.html','rescue-coordination.html','admin-rescue-coordination.html','clinic-rescue-handover.html','rescue-evidence.html','rescue-caregiver.html','account.html','pricing-admin.html','animal-health-id.html','animal-caregiver.html','medical-timeline.html','appointment.html','vetnow.html','pricing.html']) {
             try {
               const body=fs.readFileSync(page,'utf8');
-              const modules=[...body.matchAll(/<script type="module">([\\s\\S]*?)<\\/script>/g)];
+              const modules=[...body.matchAll(/<script type="module">([\s\S]*?)<\/script>/g)];
               if(!modules.length)throw Error('Missing active module');
               fs.writeFileSync('/tmp/vfh-accountability-page.mjs',modules.at(-1)[1]);
               cp.execFileSync('node',['--check','/tmp/vfh-accountability-page.mjs'],{stdio:'inherit'});
