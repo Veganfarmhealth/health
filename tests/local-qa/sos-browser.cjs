@@ -35,7 +35,7 @@ async function api(path,method,body){
   provider('QA Ambulance Cat','animal_ambulance','400099',['Cat'],true),
   provider('QA Other Area Transport','animal_transport','400098',['Dog'],true)]);
  assert.ok(network.ok&&network.data.length===5,'synthetic healthcare transport fixtures');
- const browser=await chromium.launch({headless:true});
+ const browser=await (process.env.QA_BROWSER==='webkit'?webkit:chromium).launch({headless:true});
  try{
   for(const viewport of [{width:390,height:844},{width:1440,height:900}]){
    const context=await browser.newContext({viewport,reducedMotion:'reduce'});
