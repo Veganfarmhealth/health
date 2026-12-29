@@ -1,7 +1,7 @@
 /* Public animal SOS: genuine anonymous Supabase RLS + desktop/mobile DOM and axe.
  * Synthetic providers only; never claim real-time availability or dispatch.
  */
-const assert=require('node:assert/strict'),{randomUUID}=require('node:crypto'),{chromium}=require('playwright'),AxeBuilder=require('@axe-core/playwright').default;
+const assert=require('node:assert/strict'),{randomUUID}=require('node:crypto'),{chromium,webkit}=require('playwright'),AxeBuilder=require('@axe-core/playwright').default;
 const base='http://127.0.0.1:54321',app='http://127.0.0.1:4173',anon=process.env.QA_ANON_KEY,service=process.env.QA_SERVICE_KEY;
 assert.ok(anon&&service);
 let n=0;function pass(label,ok){assert.ok(ok,label);n++;console.log('PASS SOS '+label)}
