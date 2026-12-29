@@ -304,15 +304,15 @@ jobs:
           echo "Running emergency SOS browser acceptance: Chromium"
           QA_BROWSER=chromium timeout --kill-after=10s 240s node tests/local-qa/sos-browser.cjs || sos_chromium_status=$?
           echo "Running queue session browser acceptance: WebKit"
-          QA_BROWSER=webkit timeout --kill-after=10s 240s node tests/local-qa/queue-session-browser.cjs || queue_webkit_status=$?
+          LIBGL_ALWAYS_SOFTWARE=1 WEBKIT_DISABLE_COMPOSITING_MODE=1 QA_BROWSER=webkit timeout --kill-after=10s 240s node tests/local-qa/queue-session-browser.cjs || queue_webkit_status=$?
           echo "Running emergency SOS browser acceptance: WebKit"
-          QA_BROWSER=webkit timeout --kill-after=10s 240s node tests/local-qa/sos-browser.cjs || sos_webkit_status=$?
+          LIBGL_ALWAYS_SOFTWARE=1 WEBKIT_DISABLE_COMPOSITING_MODE=1 QA_BROWSER=webkit timeout --kill-after=10s 240s node tests/local-qa/sos-browser.cjs || sos_webkit_status=$?
 
           integrated_chromium_status=0
           integrated_webkit_status=0
           node --check tests/local-qa/a11-b10-integrated-browser.cjs || integrated_chromium_status=$?
           timeout --kill-after=10s 420s node tests/local-qa/a11-b10-integrated-browser.cjs || integrated_chromium_status=$?
-          QA_BROWSER=webkit timeout --kill-after=10s 420s node tests/local-qa/a11-b10-integrated-browser.cjs || integrated_webkit_status=$?
+          LIBGL_ALWAYS_SOFTWARE=1 WEBKIT_DISABLE_COMPOSITING_MODE=1 QA_BROWSER=webkit timeout --kill-after=10s 420s node tests/local-qa/a11-b10-integrated-browser.cjs || integrated_webkit_status=$?
 
           echo "A appointment: $a_booking_status; pricing admin: $pricing_admin_status; customer account: $customer_browser_status; recovery: $recovery_browser_status; caregiver: $caregiver_browser_status; doctor schedule: $doctor_schedule_status; customer reception: $customer_reception_status"
           echo "Queue Chromium: $queue_chromium_status; SOS Chromium: $sos_chromium_status; Queue WebKit: $queue_webkit_status; SOS WebKit: $sos_webkit_status"
@@ -340,7 +340,7 @@ jobs:
           web_pid=$!
           trap 'kill "$web_pid" 2>/dev/null || true' EXIT
           node --check tests/local-qa/b10-rescue-evidence-browser.cjs
-          timeout --kill-after=10s 240s env QA_BROWSER=webkit node tests/local-qa/b10-rescue-evidence-browser.cjs
+          timeout --kill-after=10s 240s env LIBGL_ALWAYS_SOFTWARE=1 WEBKIT_DISABLE_COMPOSITING_MODE=1 QA_BROWSER=webkit node tests/local-qa/b10-rescue-evidence-browser.cjs
 
       - name: Stop and discard disposable Supabase
         if: always()

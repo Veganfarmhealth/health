@@ -23,7 +23,8 @@ async function person(label){
  return{id:a.data.id,session:b.data,token:b.data.access_token};
 }
 async function visit(browser,person,emergency){
- const ctx=await browser.newContext({viewport:{width:390,height:850},reducedMotion:'reduce'});
+ const viewportHeight=process.env.QA_BROWSER==='webkit'?1800:850;
+ const ctx=await browser.newContext({viewport:{width:390,height:viewportHeight},reducedMotion:'reduce'});
  await ctx.route('https://fkktmbffvwyhgcbppwtv.supabase.co/**',route=>route.abort());
  await ctx.route('**/*',async route=>{
   const url=new URL(route.request().url());
@@ -85,7 +86,6 @@ async function visit(browser,person,emergency){
    // Keep the control inside the visual viewport, then independently assert
    // visibility, enabled state, hit target and multi-frame stability. Use a real
    // pointer click after those checks instead of weakening Playwright with force.
-   await page.setViewportSize({width:390,height:1800});
    const clickCheck=await page.evaluate(async()=>{
     const el=document.getElementById('submit'),frames=[];
     for(let i=0;i<5;i++){

@@ -46,7 +46,9 @@ async function visit(browser,who,path,width=390){
   return route.fulfill({response,body,contentType:u.pathname.endsWith('.html')?'text/html':'application/javascript'});
  });
  const page=await ctx.newPage();
- const errors=[];page.on('pageerror',e=>errors.push(String(e.message)));
+ const errors=[],requestFailures=[];
+ page.on('pageerror',e=>errors.push(String(e.message)));
+ page.on('requestfailed',r=>requestFailures.push({url:r.url(),error:r.failure()?.errorText||'request failed'}));
  // Bootstrap genuine Auth on an inert same-origin document, not the emergency
  // application (which starts its own Auth clients and background work).
  await ctx.route(site+'/__qa_auth_bootstrap',route=>route.fulfill({
@@ -64,7 +66,7 @@ async function visit(browser,who,path,width=390){
  errors.length=0; // Only attribute runtime exceptions to the page under test.
  const response=await page.goto(site+'/'+path,{waitUntil:'domcontentloaded'});
  assert.ok(response?.ok(),'Serve '+path);
- return {ctx,page,errors,isolatedBrowser,crashes};
+ return {ctx,page,errors,isolatedBrowser,crashes,requestFailures};
 }
 async function fits(page,label){
  for(const width of [320,360,375,390,414,430,768,1440]){
@@ -157,10 +159,12 @@ async function fits(page,label){
    await clinicView.page.locator('#clinicForm button').click();
    // WebKit may report success for the form click before the async inbox render
    // completes; retain actionable diagnostics rather than an opaque timeout.
-   await clinicView.page.getByRole('button',{name:'Acknowledge receiving clinic acceptance'}).waitFor({timeout:30000}).catch(async error=>{
+   await clinicView.page.getByText('Authorized clinic handovers loaded.',{exact:true}).waitFor({timeout:30000});
+   const acceptButton=clinicView.page.locator('#records article .actions button').filter({hasText:'Acknowledge receiving clinic acceptance'}).first();
+   await acceptButton.waitFor({state:'visible',timeout:30000}).catch(async error=>{
     // A crashed WebKit renderer cannot evaluate DOM. Preserve the original
     // acceptance failure and report renderer state instead of masking it.
-    let diagnostics={pageClosed:clinicView.page.isClosed(),crashes:clinicView.crashes};
+    let diagnostics={pageClosed:clinicView.page.isClosed(),crashes:clinicView.crashes,requestFailures:clinicView.requestFailures};
     if(!clinicView.page.isClosed()&&clinicView.crashes.length===0){
      try{
       diagnostics={...diagnostics,...await Promise.race([
@@ -178,11 +182,11 @@ async function fits(page,label){
     throw Error('Receiving clinic acceptance UI unavailable on '+engine+': '+JSON.stringify(diagnostics)+'; original: '+String(error.message).slice(0,200));
    });
    pass('staff sees proposed handover in authenticated browser',await clinicView.page.locator('#records').innerText().then(x=>x.includes('proposed')));
-   await clinicView.page.getByRole('button',{name:'Acknowledge receiving clinic acceptance'}).click();
+   await clinicView.page.locator('#records article .actions button').filter({hasText:'Acknowledge receiving clinic acceptance'}).first().click();
    await clinicView.page.locator('#records').getByText('Handover state: received',{exact:false}).waitFor({timeout:30000});
    const history=await rpc('vfh_my_rescue_case_history',{p_emergency:id},owner.token);
    pass('browser acceptance persisted for rescuer via genuine JWT',history.ok&&history.data?.handover?.status==='received');
-   pass('duplicate acceptance action removed from clinic UI',await clinicView.page.getByRole('button',{name:'Acknowledge receiving clinic acceptance'}).count()===0);
+   pass('duplicate acceptance action removed from clinic UI',await clinicView.page.locator('#records article .actions button').filter({hasText:'Acknowledge receiving clinic acceptance'}).count()===0);
    await fits(clinicView.page,'Receiving clinic');
    pass('clinic page has no JS errors',clinicView.errors.length===0);
   }finally{await clinicView.ctx.close();if(clinicView.isolatedBrowser)await clinicView.isolatedBrowser.close()}

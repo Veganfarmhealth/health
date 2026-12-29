@@ -107,6 +107,7 @@ async function visit(browser,person){
   try{
    const page=signed.page;
    await page.locator('#adminPanel').waitFor({state:'visible',timeout:30000});
+   await page.locator('#clinic').selectOption(clinicId);
    await page.locator('#reviewEntry option').filter({hasText:'QA UI draft '+suffix}).waitFor({state:'attached',timeout:30000});
    pass('real administrator Auth session opens review workspace',await page.locator('#adminPanel').isVisible());
    pass('administrator loads more than 500 clinic prices without truncation',

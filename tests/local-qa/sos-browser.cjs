@@ -59,7 +59,7 @@ async function api(path,method,body){
     (await page.evaluate(()=>window.__geoCount))===1&&await page.locator('#city').evaluate(el=>document.activeElement===el));
    await page.locator('#city').fill('Mumbai');await page.locator('#species').selectOption('Dog');
    await page.locator('#search').click();
-   await page.getByRole('heading',{name:'QA Emergency Dog Hospital'}).waitFor({timeout:30000});
+   await page.locator('#results').getByRole('heading',{name:'QA Emergency Dog Hospital'}).first().waitFor({timeout:30000});
    const results=await page.locator('#results').innerText();
    pass('only approved matching emergency species appears '+viewport.width,results.includes('QA Emergency Dog Hospital')&&!results.includes('QA Non Emergency Clinic')&&!results.includes('QA Cat Emergency Clinic')&&!results.includes('QA Unpublished Emergency'));
    pass('no response time or dispatch promised '+viewport.width,results.includes('Availability NOT confirmed')&&!results.includes('minutes away'));
@@ -110,7 +110,7 @@ async function api(path,method,body){
    await page.locator('#city').fill('');await page.locator('#pin').fill('');
    await page.locator('#species').selectOption('Dog');
    await page.locator('#quickHelp').click();
-   await page.getByRole('heading',{name:'QA Emergency Dog Hospital'}).waitFor({timeout:30000});
+   await page.locator('#results').getByRole('heading',{name:'QA Emergency Dog Hospital'}).first().waitFor({timeout:30000});
    const gpsOnly=await page.locator('#results').innerText();
    pass('one-tap permitted approximate GPS finds verified species-capable clinic '+viewport.width,
     gpsOnly.includes('QA Emergency Dog Hospital')&&gpsOnly.includes('Availability NOT confirmed'));
