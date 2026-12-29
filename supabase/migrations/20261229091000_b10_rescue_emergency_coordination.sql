@@ -29,7 +29,8 @@ create table public.vfh_rescue_emergency_requests(
  assigned_at timestamptz,
  closed_at timestamptz,
  last_actor uuid not null references auth.users(id) on delete restrict,
- check((state in ('assigned','accepted','declined','resolved'))=(provider_id is not null)),
+ check(state not in ('assigned','accepted','declined','resolved') or provider_id is not null),
+ check(state<>'requested' or provider_id is null),
  check((state in ('resolved','declined','cancelled'))=(closed_at is not null))
 );
 create unique index vfh_rescue_one_active_emergency on public.vfh_rescue_emergency_requests(rescue_id)
