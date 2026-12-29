@@ -8,7 +8,10 @@ if(process.env.QA_PROJECT_URL&&process.env.QA_PROJECT_URL!==base)throw Error('Ho
 let passed=0;function pass(name,value){assert.ok(value,name);passed++;console.log('PASS pricing reports '+name)}
 async function api(path,method='GET',body,token=anon){
  const r=await fetch(base+path,{method,headers:{apikey:anon,Authorization:'Bearer '+token,Prefer:'return=representation',...(body===undefined?{}:{'Content-Type':'application/json'})},...(body===undefined?{}:{body:JSON.stringify(body)})});
- let data=null;try{data=await r.json()}catch{}return{ok:r.ok,status:r.status,data};
+ let data=null;try{data=await r.json()}catch{}return{ok:r.ok,status:r.status,data,headers:{
+  contentType:r.headers.get('content-type'),contentRange:r.headers.get('content-range'),
+  preferenceApplied:r.headers.get('preference-applied')
+ }};
 }
 async function user(label){const email='qa-price-'+label+'-'+randomUUID()+'@example.invalid',password=randomUUID()+randomUUID();
  const made=await api('/auth/v1/admin/users','POST',{email,password,email_confirm:true},service);assert.ok(made.ok);
@@ -59,7 +62,20 @@ async function user(label){const email='qa-price-'+label+'-'+randomUUID()+'@exam
  pass('unassigned user cannot create clinic pricing',!outsiderCreate.ok);
  const hidden=await api('/rest/v1/public_treatment_pricing?select=id&id=eq.'+priceId,'GET',undefined,anon);
  pass('unreviewed treatment price is not public',hidden.ok&&hidden.data.length===0);
+ const adminRecognized=await api('/rest/v1/rpc/check_health_admin','POST',{},admin.token);
+ console.log('PRICING ADMIN IDENTITY DIAGNOSTIC',JSON.stringify({
+  status:adminRecognized.status,headers:adminRecognized.headers,body:adminRecognized.data
+ }));
+ pass('synthetic platform administrator is recognized by database authorization',
+  adminRecognized.ok&&adminRecognized.data===true);
  const approved=await api('/rest/v1/pricing_entries?id=eq.'+priceId,'PATCH',{reviewed_at:now},admin.token);
+ if(!approved.ok){
+  console.error('PRICING REVIEW FAILURE',JSON.stringify({
+   status:approved.status,headers:approved.headers,body:approved.data,
+   postgresCode:approved.data?.code??null,message:approved.data?.message??null,
+   details:approved.data?.details??null,hint:approved.data?.hint??null
+  }));
+ }
  assert.ok(approved.ok,'administrator reviews price');
  const visible=await api('/rest/v1/public_treatment_pricing?select=id,clinic_id,price_type,price_min_paise&id=eq.'+priceId,'GET',undefined,anon);
  pass('only reviewed price becomes public',visible.ok&&visible.data.length===1&&visible.data[0].price_min_paise===25000);
