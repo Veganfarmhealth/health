@@ -119,6 +119,9 @@ async function openPro(browser,person){
    await p.page.goto(site+'/pricing-admin.html?clinic='+a.id,{waitUntil:'domcontentloaded'});
    await p.page.waitForFunction(()=>/does not authorize pricing edits|not authorized|No assigned clinic/i.test(document.querySelector('#status')?.textContent||''),{timeout:20000}).catch(()=>{});
    pass('direct pricing-admin URL does not grant receptionist publication controls',await p.page.locator('#adminPanel').count()===1&&await p.page.locator('#adminPanel').isHidden());
+   await p.page.goto(site+'/professional-team.html?clinic='+a.id,{waitUntil:'domcontentloaded'});
+   await p.page.locator('#panel').waitFor({state:'visible',timeout:20000});
+   pass('direct team URL does not grant receptionist staff-assignment controls',await p.page.locator('#assign').isHidden());
   }finally{await p.ctx.close();}
 
   p=await openPro(browser,owner);
@@ -133,6 +136,9 @@ async function openPro(browser,person){
    await p.page.locator('#portal').waitFor({state:'visible',timeout:30000});
    pass('clinic administrator receives Clinic administrator dashboard',await p.page.locator('#professionalHeading').innerText()==='Clinic administrator dashboard');
    pass('clinic administrator receives scoped team and pricing tools',await p.page.locator('#navTeam').isVisible()&&await p.page.locator('#navPrice').isVisible());
+   await p.page.goto(site+'/professional-team.html?clinic='+a.id,{waitUntil:'domcontentloaded'});
+   await p.page.locator('#panel').waitFor({state:'visible',timeout:20000});
+   pass('clinic administrator receives team invitation form with receptionist-only role scope',await p.page.locator('#assign').isVisible()&&await p.page.locator('#role option').count()===1&&await p.page.locator('#role').inputValue()==='receptionist');
   }finally{await p.ctx.close();}
 
   p=await openPro(browser,customer);
