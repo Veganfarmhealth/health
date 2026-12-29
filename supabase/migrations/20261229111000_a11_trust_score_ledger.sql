@@ -105,7 +105,7 @@ begin
  if p_event_kind='verified_professional_no_show' and (p_kind<>'doctor' or p_delta>=0)
  then raise exception 'Only verified doctor no-show can deduct doctor reliability';end if;
  if p_event_kind in ('verified_attendance','verified_completion','verified_followup','verified_rescue')
-  and p_delta<=0 then raise exception 'Positive evidence cannot produce a deduction';end if;
+ and p_delta<=0 then raise exception 'Positive evidence cannot produce a deduction';end if;
  if p_appointment is not null then
   select * into booking from public.appointment_requests where id=p_appointment for share;
   if not found then raise exception 'Appointment unavailable';end if;
