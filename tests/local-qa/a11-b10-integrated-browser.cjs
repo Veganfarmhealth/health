@@ -149,14 +149,24 @@ async function fits(page,label){
    // WebKit may report success for the form click before the async inbox render
    // completes; retain actionable diagnostics rather than an opaque timeout.
    await clinicView.page.getByRole('button',{name:'Acknowledge receiving clinic acceptance'}).waitFor({timeout:30000}).catch(async error=>{
-    const diagnostics=await clinicView.page.evaluate(()=>({
-     status:document.querySelector('#status')?.textContent,
-     records:document.querySelector('#records')?.textContent?.slice(0,1200),
-     recordsHidden:document.querySelector('#records')?.hidden,
-     clinic:document.querySelector('#clinic')?.value,
-     session:document.querySelector('#clinic')?.options.length,
-    }));
-    throw Error('Receiving clinic acceptance UI unavailable on '+engine+': '+JSON.stringify(diagnostics)+'; '+String(error.message).slice(0,100));
+    // A crashed WebKit renderer cannot evaluate DOM. Preserve the original
+    // acceptance failure and report renderer state instead of masking it.
+    let diagnostics={pageClosed:clinicView.page.isClosed(),crashes:clinicView.crashes};
+    if(!clinicView.page.isClosed()&&clinicView.crashes.length===0){
+     try{
+      diagnostics={...diagnostics,...await Promise.race([
+       clinicView.page.evaluate(()=>({
+        status:document.querySelector('#status')?.textContent?.slice(0,400),
+        records:document.querySelector('#records')?.textContent?.slice(0,1200),
+        recordsHidden:document.querySelector('#records')?.hidden,
+        clinicSelected:!!document.querySelector('#clinic')?.value,
+        clinicOptionCount:document.querySelector('#clinic')?.options.length,
+       })),
+       new Promise((_,reject)=>setTimeout(()=>reject(Error('diagnostic DOM read timed out')),3000))
+      ])};
+     }catch(diagError){diagnostics.diagnosticError=String(diagError.message).slice(0,180)}
+    }
+    throw Error('Receiving clinic acceptance UI unavailable on '+engine+': '+JSON.stringify(diagnostics)+'; original: '+String(error.message).slice(0,200));
    });
    pass('staff sees proposed handover in authenticated browser',await clinicView.page.locator('#records').innerText().then(x=>x.includes('proposed')));
    await clinicView.page.getByRole('button',{name:'Acknowledge receiving clinic acceptance'}).click();
