@@ -142,7 +142,7 @@ jobs:
           console.log('PASS isolated frontend module syntax');
           for (const page of ['appointment-accountability.html','admin-appointment-accountability.html']) {
             const body=fs.readFileSync(page,'utf8');
-            const modules=[...body.matchAll(/<script type="module">([\\s\\S]*?)<\\/script>/g)];
+            const modules=[...body.matchAll(/<script type="module">([\s\S]*?)<\/script>/g)];
             if (!modules.length) throw Error('Missing authenticated module in '+page);
             fs.writeFileSync('/tmp/vfh-accountability-page.mjs',modules.at(-1)[1]);
             cp.execFileSync('node',['--check','/tmp/vfh-accountability-page.mjs'],{stdio:'inherit'});
