@@ -67,7 +67,8 @@ begin
  select * into t from public.vfh_treatment_completions where id=c.treatment_id;
  if (select auth.uid()) is distinct from t.doctor_id
  or not exists(select 1 from public.customer_animals a where a.id=t.animal_id and a.user_id=c.owner_id)
- or not public.vfh_vet_has_care_consent(t.animal_id,t.clinic_id) then
+ or not public.vfh_vet_has_care_consent(t.animal_id,t.clinic_id)
+ or not health_private.is_reviewed_verified_professional((select auth.uid()),t.clinic_id,'veterinarian') then
   raise exception 'Assigned verified treating veterinarian and current owner consent required';end if;
  update public.vfh_treatment_followup_checkins set
   review_state=case when p_needs_followup then 'followup_advised' else 'reviewed' end,
@@ -112,6 +113,7 @@ returns jsonb language sql stable security definer set search_path='' as $body$
  join public.customer_animals a on a.id=t.animal_id
  where t.doctor_id=(select auth.uid()) and a.user_id=c.owner_id
  and public.vfh_vet_has_care_consent(t.animal_id,t.clinic_id)
+ and health_private.is_reviewed_verified_professional((select auth.uid()),t.clinic_id,'veterinarian')
  order by c.reported_at desc limit 50)c),'[]'::jsonb) end;
 $body$;
 revoke all on function public.vfh_my_clinical_followup_inbox() from public,anon;
