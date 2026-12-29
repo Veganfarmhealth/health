@@ -49,10 +49,16 @@ const normal=x=>String(x||'').toLocaleLowerCase('en-IN');
 async function reload(){
  const version=++loadId;e('search').disabled=true;msg('Loading reviewed pricing…');e('results').replaceChildren();e('estimateServices').replaceChildren();e('estimateClinic').replaceChildren();e('estimateTotal').textContent='Select a clinic with reviewed prices.';
  try{
- const {data, error}=await db.from('public_treatment_pricing')
-   .select('id,clinic_id,service_code,service_name,species,price_type,price_min_paise,price_max_paise,rescuer_min_paise,rescuer_max_paise,inclusions,exclusions,concession_terms,reviewed_at,updated_at')
-   .order('clinic_id').limit(500);
- if(error)throw error;
+ const columns='id,clinic_id,service_code,service_name,species,price_type,price_min_paise,price_max_paise,rescuer_min_paise,rescuer_max_paise,inclusions,exclusions,concession_terms,reviewed_at,updated_at';
+ let data=[],reachedPageCap=false;
+ for(let offset=0;offset<10000;offset+=500){
+  const page=await db.from('public_treatment_pricing').select(columns)
+   .order('clinic_id').order('id',{ascending:true}).range(offset,offset+499);
+  if(page.error)throw page.error;
+  const batch=page.data||[];data.push(...batch);
+  if(batch.length<500)break;
+  if(offset===9500){reachedPageCap=true;break;}
+ }
  if(version!==loadId)return;all=data||[];
  const ids=[...new Set(all.map(p=>p.clinic_id))];
  let clinicRows=[],rescueRows=[];
@@ -65,7 +71,7 @@ async function reload(){
  }
  if(version!==loadId)return;
  clinics=new Map(clinicRows.map(c=>[c.id,c]));rescueSupport=new Map(rescueRows.map(r=>[r.clinic_id,r]));
- renderCompare();renderClinicChoices();msg(all.length?'Showing independently reviewed prices from eligible clinics. Results are limited to the first 500 records; use the clinic profile for additional details.':'No independently reviewed service prices are published yet. Prices will appear after genuine clinic submissions and administrator verification.');
+ renderCompare();renderClinicChoices();msg(reachedPageCap?'Showing the first 10,000 independently reviewed prices. Narrow your search to a clinic or service.':all.length?'Showing independently reviewed prices from eligible clinics.':'No independently reviewed service prices are published yet. Prices will appear after genuine clinic submissions and administrator verification.');
  }catch(err){if(version===loadId){msg('Pricing could not be loaded. Please try again.');e('results').textContent='No estimate is displayed when reviewed pricing is unavailable.';}}
  finally{if(version===loadId)e('search').disabled=false;}
 }
