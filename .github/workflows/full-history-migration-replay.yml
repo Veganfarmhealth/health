@@ -2,7 +2,7 @@ name: Full historical migration replay (disposable)
 
 on:
   push:
-    branches: [veganfarm-integration-qa, veganfarm-a10-unified-integration-qa, veganfarm-a10-b09-unified-integration-qa, veganfarm-a11-clinical-expansion, veganfarm-b10-emergency-services, a11-b10-integrated-rc-v1, a11-b10-release-certification-final]
+    branches: [veganfarm-integration-qa, veganfarm-a10-unified-integration-qa, veganfarm-a10-b09-unified-integration-qa, veganfarm-a11-clinical-expansion, veganfarm-b10-emergency-services, a11-b10-integrated-rc-v1, a11-b10-release-certification-final, c20-autonomous-certification]
     paths:
       - '.github/workflows/full-history-migration-replay.yml'
       - '.github/workflows/local-auth-qa.yml'
@@ -206,6 +206,7 @@ jobs:
           timeout --kill-after=10s 240s node tests/local-qa/b10-rescue-evidence.cjs
           node --check tests/local-qa/b10-rescue-evidence-browser.cjs
           timeout --kill-after=10s 240s node tests/local-qa/b10-rescue-evidence-browser.cjs
+          timeout --kill-after=10s 240s env QA_BROWSER=webkit node tests/local-qa/b10-rescue-evidence-browser.cjs
 
       - name: A-11 and B-10 integrated authenticated Chromium and responsive QA
         timeout-minutes: 16
