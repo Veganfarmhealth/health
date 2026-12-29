@@ -28,7 +28,14 @@ async function user(label){
  return {id:a.data.id,session:b.data,token:b.data.access_token};
 }
 async function visit(browser,who,path,width=390){
- const ctx=await browser.newContext({viewport:{width,height:850},reducedMotion:'reduce'});
+ // A separate WebKit engine per authenticated page avoids cross-page renderer
+ // pressure from Supabase subscriptions. Chromium retains its shared engine.
+ const isolatedBrowser=engine==='webkit'?await webkit.launch():null;
+ const activeBrowser=isolatedBrowser||browser;
+ const ctx=await activeBrowser.newContext({viewport:{width,height:850},reducedMotion:'reduce'});
+ const crashes=[];
+ ctx.on('page',p=>p.on('crash',()=>crashes.push('page crash: '+path)));
+ activeBrowser.on('disconnected',()=>crashes.push('browser disconnected: '+path));
  await ctx.route('https://fkktmbffvwyhgcbppwtv.supabase.co/**',r=>r.abort());
  await ctx.route('**/*',async route=>{
   const u=new URL(route.request().url());
@@ -52,12 +59,18 @@ async function visit(browser,who,path,width=390){
  errors.length=0; // Only attribute runtime exceptions to the page under test.
  const response=await page.goto(site+'/'+path,{waitUntil:'domcontentloaded'});
  assert.ok(response?.ok(),'Serve '+path);
- return {ctx,page,errors};
+ return {ctx,page,errors,isolatedBrowser,crashes};
 }
 async function fits(page,label){
  for(const width of [320,360,375,390,414,430,768,1440]){
-  await page.setViewportSize({width,height:850});
-  pass(label+' mobile/desktop width '+width,await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+  assert.ok(!page.isClosed(),engine+' page closed before '+label+' at '+width+'px');
+  try{
+   await page.setViewportSize({width,height:850});
+   pass(label+' mobile/desktop width '+width,
+    await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+  }catch(error){
+   throw Error(engine+' viewport regression '+label+' at '+width+'px: '+String(error.message).slice(0,220));
+  }
  }
 }
 (async()=>{
@@ -102,7 +115,7 @@ async function fits(page,label){
   p_emergency:id,p_clinic:clinicId,
   p_reason:'Synthetic transfer proposal for receiving-clinic Chromium acceptance'
  },admin.token)).data,true);
- const browser=await ({chromium,webkit}[engine]).launch();
+ const browser=engine==='chromium'?await chromium.launch():null;
  try{
   const trust=await visit(browser,owner,'trust-score.html');
   try{
@@ -112,7 +125,7 @@ async function fits(page,label){
    pass('emergency score independence visible',(await trust.page.locator('#panel').innerText()).includes('Emergency treatment is never restricted'));
    await fits(trust.page,'Trust Score');
    pass('Trust Score page has no JS errors',trust.errors.length===0);
-  }finally{await trust.ctx.close()}
+  }finally{await trust.ctx.close();if(trust.isolatedBrowser)await trust.isolatedBrowser.close()}
   const care=await visit(browser,owner,'account.html');
   try{
    await care.page.locator('#a11Care').getByText('Trust Score: 60%',{exact:false}).waitFor({timeout:30000});
@@ -120,14 +133,14 @@ async function fits(page,label){
      (await care.page.locator('#a11Care').innerText()).includes('Recovery and follow-up'));
    await fits(care.page,'Customer account and private care');
    pass('customer care account has no JavaScript errors',care.errors.length===0);
-  }finally{await care.ctx.close()}
+  }finally{await care.ctx.close();if(care.isolatedBrowser)await care.isolatedBrowser.close()}
   const account=await visit(browser,owner,'appointment-accountability.html');
   try{
    await account.page.locator('#cases').waitFor({state:'visible',timeout:30000});
    pass('authenticated owner sees private attendance state',await account.page.locator('#cases').innerText().then(x=>x.includes('No attendance reports')));
    await fits(account.page,'Attendance reviews');
    pass('attendance page has no JS errors',account.errors.length===0);
-  }finally{await account.ctx.close()}
+  }finally{await account.ctx.close();if(account.isolatedBrowser)await account.isolatedBrowser.close()}
   const clinicView=await visit(browser,staff,'clinic-rescue-handover.html');
   try{
    await clinicView.page.waitForFunction(()=>document.querySelector('#clinic')?.options.length>0,{timeout:30000});
@@ -153,20 +166,20 @@ async function fits(page,label){
    pass('duplicate acceptance action removed from clinic UI',await clinicView.page.getByRole('button',{name:'Acknowledge receiving clinic acceptance'}).count()===0);
    await fits(clinicView.page,'Receiving clinic');
    pass('clinic page has no JS errors',clinicView.errors.length===0);
-  }finally{await clinicView.ctx.close()}
+  }finally{await clinicView.ctx.close();if(clinicView.isolatedBrowser)await clinicView.isolatedBrowser.close()}
   const outsider=await visit(browser,other,'clinic-rescue-handover.html');
   try{
    await outsider.page.getByText('No clinic membership is available',{exact:false}).waitFor({timeout:30000});
    pass('unrelated account cannot select or see receiving clinic records',await outsider.page.locator('#clinic option').count()===0&&await outsider.page.locator('#records').isHidden());
    pass('outsider cannot read receiving clinic RPC',!(await rpc('vfh_my_clinic_rescue_handovers',{p_clinic:clinicId},other.token)).ok);
    pass('outsider private evidence metadata REST blocked',!(await api('/rest/v1/vfh_rescue_evidence?select=*','GET',undefined,other.token)).ok);
-  }finally{await outsider.ctx.close()}
+  }finally{await outsider.ctx.close();if(outsider.isolatedBrowser)await outsider.isolatedBrowser.close()}
   const unsigned=await visit(browser,null,'trust-score.html');
   try{
    await unsigned.page.getByText('Sign in through My Account',{exact:false}).waitFor({timeout:30000});
    pass('signed-out viewer never sees private trust score',await unsigned.page.locator('#panel').isHidden());
-  }finally{await unsigned.ctx.close()}
- }finally{await browser.close()}
+  }finally{await unsigned.ctx.close();if(unsigned.isolatedBrowser)await unsigned.isolatedBrowser.close()}
+ }finally{if(browser)await browser.close()}
  console.log('A11 B10 INTEGRATED '+engine+' '+passed+' PASSED on disposable local Supabase');
 })().catch(error=>{
  console.error('FAIL RC browser '+String(error.stack||error).replace(/[A-Za-z0-9_-]{48,}/g,'[REDACTED]'));
