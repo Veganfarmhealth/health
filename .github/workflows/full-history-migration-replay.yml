@@ -161,7 +161,7 @@ jobs:
 
       - name: Install Chromium for B-10 evidence browser QA
         run: |
-          npm install --no-save --package-lock=false playwright@1.51.1
+          npm install --no-save --package-lock=false playwright@1.51.1 @axe-core/playwright@4.10.2
           npx playwright install --with-deps chromium
 
       - name: Serve quarantined rescue evidence Edge service on disposable Supabase
