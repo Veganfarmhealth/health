@@ -47,7 +47,7 @@ button#whatsapp,button#whatsapp:hover,button#whatsapp:focus-visible{background:#
 <button type="button" id="whatsapp" class="secondary">Open WhatsApp to share a short message</button>
 <p>For pets, travel with a responsible caretaker. For ownerless rescued animals, tell the clinic the animal has no verified owner. Do not falsely claim custody or ownership.</p>
 </section><p class="muted">Clinics may offer transport or ambulance support only when listed in their verified directory entry. Contact the clinic directly to confirm the service, hours and charges. No ambulance status or ETA is guaranteed.</p>
-</main>
+<div class="card"><h2>Registered animal rescue coordination</h2><p>Signed-in rescue coordinators can submit a private request for manual help. Submitting a request does not dispatch an ambulance and is not a substitute for contacting emergency veterinary services.</p><p><a href="rescue-coordination.html">Open private rescue coordination requests →</a></p></div></main>
 <script type="module">
 let db=null;
 async function getPublicDirectory(){if(db)return db;const {createClient}=await import('https://esm.sh/@supabase/supabase-js@2.49.4');db=createClient('https://fkktmbffvwyhgcbppwtv.supabase.co','sb_publishable_26iFCMK3wBuxR1kguUBNdw_lrIx9Ed4',{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});return db;}
