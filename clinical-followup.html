@@ -53,7 +53,7 @@ async function load(){
  el('treatments').replaceChildren();el('doctorInbox').replaceChildren();el('treatment').replaceChildren();
  for(const t of treatments){const card=item(el('treatments'),'Treatment '+String(t.treatment_id).slice(0,8),'Outcome: '+t.outcome+' · Completed '+date(t.completed_at)+' · Follow-up '+date(t.follow_up_at));
   for(const c of (t.checkins||[])){const p=node('p',date(c.observed_on)+' · '+c.review_state+' · Appetite '+c.appetite+' · Activity '+c.activity);card.append(p,node('p',c.observation));if(c.reviewer_note)card.append(node('p','Veterinarian response: '+c.reviewer_note));}
-  if(t.outcome!=='fully_recovered'){const option=document.createElement('option');option.value=t.treatment_id;option.textContent='Animal '+String(t.animal_id).slice(0,8)+' · '+date(t.completed_at);el('treatment').append(option);}
+  if(t.can_submit===true){const option=document.createElement('option');option.value=t.treatment_id;option.textContent='Animal '+String(t.animal_id).slice(0,8)+' · '+date(t.completed_at);el('treatment').append(option);}
  }
  if(!treatments.length)el('treatments').append(node('p','No completed treatment follow-ups currently available for this account.'));
  el('reportForm').hidden=!el('treatment').options.length;
