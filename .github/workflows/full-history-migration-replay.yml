@@ -132,6 +132,8 @@ jobs:
           node tests/local-qa/a11-followup.cjs
           node --check tests/local-qa/a11-appointment-accountability.cjs
           node tests/local-qa/a11-appointment-accountability.cjs
+          node --check tests/local-qa/a11-trust-score.cjs
+          node tests/local-qa/a11-trust-score.cjs
           node - <<'NODE'
           const fs=require('node:fs'),cp=require('node:child_process');
           const html=fs.readFileSync('clinical-followup.html','utf8');
