@@ -15,7 +15,7 @@ async function user(label){const email='qa-price-'+label+'-'+randomUUID()+'@exam
  const signed=await api('/auth/v1/token?grant_type=password','POST',{email,password});assert.ok(signed.ok);
  return{id:made.data.id,token:signed.data.access_token};}
 (async()=>{
- const [admin,staff,customer,other]=await Promise.all(['admin','staff','customer','other'].map(user));
+ const [admin,staff,reception,customer,other]=await Promise.all(['admin','staff','reception','customer','other'].map(user));
  assert.ok((await api('/rest/v1/admin_users','POST',{user_id:admin.id},service)).ok);
  const now=new Date().toISOString();
  const clinic=await api('/rest/v1/clinics?select=*','POST',{
@@ -29,16 +29,34 @@ async function user(label){const email='qa-price-'+label+'-'+randomUUID()+'@exam
  },service);
  assert.ok(clinic.ok&&clinic.data?.length===1,'synthetic verified clinic fixture');
  const clinicId=clinic.data[0].id;
- const staffLink=await api('/rest/v1/vetnow_staff','POST',{clinic_id:clinicId,user_id:staff.id,professional_role:'receptionist'},service);
- assert.ok(staffLink.ok,'authorized synthetic clinic staff');
+ const staffLink=await api('/rest/v1/vetnow_staff','POST',[
+  {clinic_id:clinicId,user_id:staff.id,professional_role:'clinic_administrator'},
+  {clinic_id:clinicId,user_id:reception.id,professional_role:'receptionist'}
+ ],service);
+ assert.ok(staffLink.ok,'authorized synthetic clinic team roles');
  const created=await api('/rest/v1/pricing_entries?select=id','POST',{
   clinic_id:clinicId,service_code:'qa_consultation',service_name:'QA consultation',
   species:['Dog'],price_type:'fixed',price_min_paise:25000,price_max_paise:null,
   rescuer_min_paise:null,rescuer_max_paise:null,inclusions:'Synthetic consultation fixture',
   exclusions:'None',concession_terms:'None',is_active:true
  },staff.token);
- assert.ok(created.ok&&created.data?.length===1,'clinic staff creates unpublished price');
+ if(!created.ok)throw Error('clinic administrator price create failed: HTTP '+created.status+' '+JSON.stringify(created.data).slice(0,500));
+ assert.ok(created.data?.length===1,'authorized clinic administrator creates price');
  const priceId=created.data[0].id;
+ const draft=await api('/rest/v1/pricing_entries?select=id,reviewed_at,is_active&id=eq.'+priceId,'GET',undefined,staff.token);
+ pass('new clinic price is active but unpublished by default',draft.ok&&draft.data.length===1&&draft.data[0].reviewed_at===null&&draft.data[0].is_active===true);
+ const receptionistCreate=await api('/rest/v1/pricing_entries?select=id','POST',{
+  clinic_id:clinicId,service_code:'qa_reception_price',service_name:'Receptionist must not price',
+  species:['Dog'],price_type:'fixed',price_min_paise:10000,price_max_paise:null,
+  rescuer_min_paise:null,rescuer_max_paise:null,inclusions:'Synthetic',exclusions:'None',concession_terms:'None',is_active:true
+ },reception.token);
+ pass('receptionist cannot create or manage pricing',!receptionistCreate.ok);
+ const outsiderCreate=await api('/rest/v1/pricing_entries?select=id','POST',{
+  clinic_id:clinicId,service_code:'qa_outsider_price',service_name:'Unassigned user must not price',
+  species:['Dog'],price_type:'fixed',price_min_paise:10000,price_max_paise:null,
+  rescuer_min_paise:null,rescuer_max_paise:null,inclusions:'Synthetic',exclusions:'None',concession_terms:'None',is_active:true
+ },other.token);
+ pass('unassigned user cannot create clinic pricing',!outsiderCreate.ok);
  const hidden=await api('/rest/v1/public_treatment_pricing?select=id&id=eq.'+priceId,'GET',undefined,anon);
  pass('unreviewed treatment price is not public',hidden.ok&&hidden.data.length===0);
  const approved=await api('/rest/v1/pricing_entries?id=eq.'+priceId,'PATCH',{reviewed_at:now},admin.token);
