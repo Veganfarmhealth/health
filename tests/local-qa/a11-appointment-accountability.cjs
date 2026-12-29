@@ -27,20 +27,29 @@ async function user(label){
  registration_authority:'Synthetic Council',identity_checked_at:now,registration_checked_at:now,
  qualifications_checked_at:now,clinic_checked_at:now,verification_status:'approved',active:true,published:true},service);
  assert.ok(clinic.ok&&clinic.data?.length===1,JSON.stringify(clinic.data));const clinicId=clinic.data[0].id;
+ // Exercise the REAL booking and appointment status RPCs using individual JWTs,
+ // rather than bypassing their existing security triggers with a historical fixture.
+ const animal=await req('/rest/v1/customer_animals?select=id','POST',{name:'Synthetic patient',species:'Dog'},owner.token);
+ assert.ok(animal.ok&&animal.data?.length===1,JSON.stringify(animal.data));
+ const startMs=Date.now()+15000;
  const slot=await req('/rest/v1/vetnow_slots?select=id','POST',{
- clinic_id:clinicId,starts_at:new Date(Date.now()-86400000).toISOString(),
- ends_at:new Date(Date.now()-86400000+1800000).toISOString(),capacity:3,is_open:false},service);
+ clinic_id:clinicId,starts_at:new Date(startMs).toISOString(),
+ ends_at:new Date(startMs+1800000).toISOString(),capacity:3,is_open:true},service);
  assert.ok(slot.ok&&slot.data?.length===1,JSON.stringify(slot.data));
- // Synthetic historical no-show fixture: service role inserts a terminal appointment,
- // bypassing no real customer booking or actual doctor attendance.
  const appointment=await req('/rest/v1/appointment_requests?select=id','POST',{
- user_id:owner.id,clinic_id:clinicId,slot_id:slot.data[0].id,
- animal_name:'Synthetic patient',reason:'Historical fixture only',
- requested_at:new Date(Date.now()-86400000).toISOString(),status:'no_show'},service);
+ user_id:owner.id,clinic_id:clinicId,slot_id:slot.data[0].id,animal_id:animal.data[0].id,
+ animal_name:'Synthetic patient',reason:'Synthetic visit accountability exercise',
+ requested_at:new Date(startMs).toISOString()},owner.token);
  assert.ok(appointment.ok&&appointment.data?.length===1,JSON.stringify(appointment.data));
  const appointmentId=appointment.data[0].id;
  const member=await req('/rest/v1/vetnow_staff','POST',{clinic_id:clinicId,user_id:clinicStaff.id,professional_role:'clinic_administrator'},service);
  assert.ok(member.ok,'synthetic clinic staff fixture');
+ const confirmed=await rpc('clinic_appointment_action',{p_id:appointmentId,p_status:'confirmed',p_note:'Synthetic appointment confirmation'},clinicStaff.token);
+ assert.ok(confirmed.ok&&confirmed.data===true,JSON.stringify(confirmed.data));
+ const wait=Math.max(0,startMs-Date.now()+250);
+ if(wait)await new Promise(resolve=>setTimeout(resolve,wait));
+ const noShow=await rpc('clinic_appointment_action',{p_id:appointmentId,p_status:'no_show',p_note:'Synthetic customer attendance not confirmed'},clinicStaff.token);
+ assert.ok(noShow.ok&&noShow.data===true,JSON.stringify(noShow.data));
  const args={p_appointment:appointmentId,p_reason:'Synthetic signed attendance log indicates possible no-show; needs review.'};
  pass('anonymous cannot report',!(await rpc('vfh_report_appointment_no_show',args,anon)).ok);
  pass('unrelated account cannot report',!(await rpc('vfh_report_appointment_no_show',args,outsider.token)).ok);
