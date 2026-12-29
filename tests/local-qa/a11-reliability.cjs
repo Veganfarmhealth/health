@@ -40,6 +40,10 @@ async function person(label){
  check('independent admin can record evidence-backed manual correction',recorded.ok&&/^[0-9a-f-]{36}$/.test(recorded.data));
  const score=await rpc('a11_my_reliability',{},owner.token);
  check('customer observes updated 55 neutral',score.ok&&score.data.score===55&&score.data.classification==='neutral');
+ const combined=await rpc('vfh_my_trust_score',{},owner.token);
+ check('existing Trust Score page reflects independent correction',combined.ok&&combined.data?.score===55&&combined.data?.classification==='Neutral reliability');
+ const overview=await rpc('a11_my_care_overview',{},owner.token);
+ check('care overview agrees with reliability ledger after correction',overview.ok&&overview.data?.trust_score===55&&overview.data?.classification==='neutral');
  const foreign=await rpc('a11_my_reliability_history',{},other.token);
  check('other user history remains empty',foreign.ok&&foreign.data?.length===0);
  check('cannot appeal another account event',!(await rpc('a11_appeal_reliability_event',
@@ -57,6 +61,8 @@ async function person(label){
  check('independent admin records reversible appeal decision',approved.ok&&approved.data===true);
  const restored=await rpc('a11_my_reliability',{},owner.token);
  check('accepted appeal restores score to 60',restored.ok&&restored.data.score===60&&restored.data.pending_appeals===0);
+ const afterAppeal=await rpc('vfh_my_trust_score',{},owner.token);
+ check('legacy score reconciles accepted appeal reversal',afterAppeal.ok&&afterAppeal.data?.score===60&&afterAppeal.data?.history_count===2);
  const audit=await rpc('a11_my_reliability_history',{},owner.token);
  check('history preserves deduction and audited reversal',audit.ok&&audit.data?.length===2&&audit.data.some(x=>x.kind==='appeal_reversal'&&x.reversed_event_id===recorded.data));
  check('appeal decision cannot be replayed',!(await rpc('a11_admin_review_reliability_appeal',decide,admin.token)).ok);
