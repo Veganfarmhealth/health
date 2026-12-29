@@ -140,6 +140,14 @@ jobs:
           fs.writeFileSync('/tmp/vfh-feature-qa.mjs',scripts.at(-1)[1]);
           cp.execFileSync('node',['--check','/tmp/vfh-feature-qa.mjs'],{stdio:'inherit'});
           console.log('PASS isolated frontend module syntax');
+          for (const page of ['appointment-accountability.html','admin-appointment-accountability.html']) {
+            const body=fs.readFileSync(page,'utf8');
+            const modules=[...body.matchAll(/<script type="module">([\\s\\S]*?)<\\/script>/g)];
+            if (!modules.length) throw Error('Missing authenticated module in '+page);
+            fs.writeFileSync('/tmp/vfh-accountability-page.mjs',modules.at(-1)[1]);
+            cp.execFileSync('node',['--check','/tmp/vfh-accountability-page.mjs'],{stdio:'inherit'});
+            console.log('PASS syntax '+page);
+          }
           NODE
 
       - name: Stop and discard disposable Supabase
