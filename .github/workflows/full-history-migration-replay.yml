@@ -8,6 +8,10 @@ on:
       - 'supabase/migrations/**'
       - 'tests/local-qa/historical-foundation.sql'
       - 'tests/local-qa/**'
+      - 'trust-score.html'
+      - 'appointment-accountability.html'
+      - 'clinical-followup.html'
+      - '.github/workflows/veganfarm-integrated-qa.yml'
       - 'tests/feature19-booking-authenticated.cjs'
   workflow_dispatch:
 
@@ -134,6 +138,11 @@ jobs:
           node tests/local-qa/a11-appointment-accountability.cjs
           node --check tests/local-qa/a11-trust-score.cjs
           node tests/local-qa/a11-trust-score.cjs
+          node tests/local-qa/clinical-a-live-session-boundaries.cjs
+          node tests/local-qa/medical-sharing.cjs
+          node tests/local-qa/medical-caregiver.cjs
+          node tests/local-qa/clinical-a-animal-caregiver.cjs
+          node tests/local-qa/clinical-a-rescue-caregivers.cjs
           node - <<'NODE'
           const fs=require('node:fs'),cp=require('node:child_process');
           const html=fs.readFileSync('clinical-followup.html','utf8');
