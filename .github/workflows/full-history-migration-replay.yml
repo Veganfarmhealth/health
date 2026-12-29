@@ -215,6 +215,9 @@ jobs:
             cat /tmp/veganfarm-b10-evidence-web.log
             exit 1
           }
+          node --check tests/local-qa/b18-login-role-browser.cjs
+          timeout --kill-after=10s 240s node tests/local-qa/b18-login-role-browser.cjs
+          timeout --kill-after=10s 240s env QA_BROWSER=webkit node tests/local-qa/b18-login-role-browser.cjs
           node --check tests/local-qa/verified-reviews.cjs
           timeout --kill-after=10s 240s node tests/local-qa/verified-reviews.cjs
           node --check tests/local-qa/b10-rescue-evidence.cjs
