@@ -76,6 +76,9 @@ async function visit(browser,person){
   exclusions:'None',concession_terms:'None',is_active:true,reviewed_at:now
  },service);
  assert.ok(published.ok&&published.data?.length===1,'published price fixture');
+ const publishAction=await api('/rest/v1/rpc/admin_review_pricing_entry','POST',
+  {p_entry_id:published.data[0].id,p_approve:true},admin.token);
+ assert.ok(publishAction.ok,'synthetic published price approved through administrator RPC');
  const bulk=Array.from({length:501},(_,i)=>({
   clinic_id:clinicId,service_code:'consultation',service_name:'QA pagination '+String(i+1).padStart(3,'0')+' '+suffix,
   species:['Dog'],price_type:'fixed',price_min_paise:10000+i,price_max_paise:null,
