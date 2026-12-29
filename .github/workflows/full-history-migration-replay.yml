@@ -147,7 +147,6 @@ jobs:
           node --check tests/local-qa/b13-trust-score-emergency-independence.cjs
           node tests/local-qa/b13-trust-score-emergency-independence.cjs
           node --check tests/local-qa/clinical-a-animal-appointment-binding.cjs
-          node tests/local-qa/clinical-a-animal-appointment-binding.cjs
           node --check tests/local-qa/clinical-a-live-session-boundaries.cjs
           node tests/local-qa/clinical-a-live-session-boundaries.cjs
           node --check tests/local-qa/clinical-a-recovery-photos.cjs
@@ -237,6 +236,8 @@ jobs:
           web_pid=$!
           trap 'kill "$web_pid" 2>/dev/null || true' EXIT
           node --check tests/local-qa/a11-b10-integrated-browser.cjs
+          node --check tests/local-qa/clinical-a-animal-appointment-binding.cjs
+          timeout --kill-after=10s 180s node tests/local-qa/clinical-a-animal-appointment-binding.cjs
           node --check tests/local-qa/pricing-admin-browser.cjs
           timeout --kill-after=10s 180s node tests/local-qa/pricing-admin-browser.cjs
           node --check tests/local-qa/clinical-a-customer-account-browser.cjs
