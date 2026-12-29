@@ -1,7 +1,7 @@
 /* Public animal SOS: genuine anonymous Supabase RLS + desktop/mobile DOM and axe.
  * Synthetic providers only; never claim real-time availability or dispatch.
  */
-const assert=require('node:assert/strict'),{randomUUID}=require('node:crypto'),{chromium}=require('playwright'),AxeBuilder=require('@axe-core/playwright').default;
+const assert=require('node:assert/strict'),{randomUUID}=require('node:crypto'),{chromium,webkit}=require('playwright'),AxeBuilder=require('@axe-core/playwright').default;
 const base='http://127.0.0.1:54321',app='http://127.0.0.1:4173',anon=process.env.QA_ANON_KEY,service=process.env.QA_SERVICE_KEY;
 assert.ok(anon&&service);
 let n=0;function pass(label,ok){assert.ok(ok,label);n++;console.log('PASS SOS '+label)}
@@ -35,7 +35,7 @@ async function api(path,method,body){
   provider('QA Ambulance Cat','animal_ambulance','400099',['Cat'],true),
   provider('QA Other Area Transport','animal_transport','400098',['Dog'],true)]);
  assert.ok(network.ok&&network.data.length===5,'synthetic healthcare transport fixtures');
- const browser=await chromium.launch({headless:true});
+ const browser=await (process.env.QA_BROWSER==='webkit'?webkit:chromium).launch({headless:true});
  try{
   for(const viewport of [{width:390,height:844},{width:1440,height:900}]){
    const context=await browser.newContext({viewport,reducedMotion:'reduce'});
