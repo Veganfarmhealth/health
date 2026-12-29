@@ -96,10 +96,11 @@ function medicalForAnimal(card,a,expected,epoch){
  link.href='medical-timeline.html?animal='+encodeURIComponent(a.id);
  const files=node('a','Manage private medical documents');files.href='account.html#medicalRecords';
  const caregivers=node('a','Manage animal caregiver permissions');caregivers.href='animal-caregiver.html?animal='+encodeURIComponent(a.id);
+ const rescueCaregivers=node('a','Manage ownerless rescue caregiver permissions and observations');rescueCaregivers.href='rescue-caregiver.html';
  const disclaimer=node('p','Clinical access requires your explicit, revocable consent. Caregiver permissions are separate and never grant access to medical files or prescriptions.');disclaimer.className='identity-help';
  const careStatus=node('p','Checking the latest verified treatment outcome…');careStatus.className='identity-help';careStatus.setAttribute('role','status');
  const clinicalLink=node('a','View treatment and recovery history');clinicalLink.href='medical-timeline.html?animal='+encodeURIComponent(a.id);
- section.append(title,detail,link,node('p',''),files,node('p',''),caregivers,disclaimer,node('h4','Doctor-confirmed treatment status'),careStatus,clinicalLink);card.append(section);
+ section.append(title,detail,link,node('p',''),files,node('p',''),caregivers,node('p',''),rescueCaregivers,disclaimer,node('h4','Doctor-confirmed treatment status'),careStatus,clinicalLink);card.append(section);
  void (async()=>{
   try{
    if(!await sessionValid(expected,epoch))return;
