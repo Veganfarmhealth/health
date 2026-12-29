@@ -165,7 +165,7 @@ jobs:
       - name: Install Chromium for B-10 evidence browser QA
         run: |
           npm install --no-save --package-lock=false playwright@1.51.1 @axe-core/playwright@4.10.2
-          npx playwright install --with-deps chromium
+          npx playwright install --with-deps chromium webkit
 
       - name: Serve quarantined rescue evidence Edge service on disposable Supabase
         timeout-minutes: 3
@@ -221,8 +221,13 @@ jobs:
           timeout --kill-after=10s 240s node tests/local-qa/b10-rescue-evidence.cjs
           node --check tests/local-qa/b10-rescue-evidence-browser.cjs
           timeout --kill-after=10s 240s node tests/local-qa/b10-rescue-evidence-browser.cjs
+          timeout --kill-after=10s 240s env QA_BROWSER=webkit node tests/local-qa/b10-rescue-evidence-browser.cjs
           node --check tests/local-qa/sos-browser.cjs
           timeout --kill-after=10s 240s node tests/local-qa/sos-browser.cjs
+          timeout --kill-after=10s 240s env QA_BROWSER=webkit node tests/local-qa/sos-browser.cjs
+          node --check tests/local-qa/queue-session-browser.cjs
+          timeout --kill-after=10s 240s node tests/local-qa/queue-session-browser.cjs
+          timeout --kill-after=10s 240s env QA_BROWSER=webkit node tests/local-qa/queue-session-browser.cjs
 
       - name: Stop and discard disposable Supabase
         if: always()
