@@ -62,6 +62,8 @@ async function list(emergency,token,action='list'){
  assert.deepEqual(initial,{metadata:0,objects:0},'Fresh case has no evidence side effects');
  const denied=await upload({emergency,token:outsider.token});
  pass('unrelated account cannot upload evidence',denied.status===403);
+ pass('denied upload response contains only generic authorization error',
+  denied.data?.error==='Current case authorization or session denied'&&Object.keys(denied.data).length===1);
  const after=await snapshot();
  pass('unauthorized upload creates no metadata or Storage objects',after.metadata===0&&after.objects===0);
  const before=await list(emergency,owner.token);
@@ -77,6 +79,12 @@ async function list(emergency,token,action='list'){
  pass('invalid actual file signature rejected',(await upload({emergency,token:owner.token,bytes:Buffer.from('not a PDF')})).status===415);
  pass('mismatched extension and MIME rejected',(await upload({emergency,token:owner.token,filename:'proof.png'})).status===415);
  pass('oversized evidence rejected',[400,413].includes((await upload({emergency,token:owner.token,bytes:Buffer.alloc(5242881,65)})).status));
+ pass('empty evidence rejected',(await upload({emergency,token:owner.token,bytes:Buffer.alloc(0)})).status===400);
+ pass('declared MIME mismatch rejected',(await upload({emergency,token:owner.token,mime:'image/png'})).status===415);
+ pass('truncated PNG rejected',(await upload({emergency,token:owner.token,bytes:Buffer.from([137,80,78,71,13,10,26,10]),mime:'image/png',filename:'proof.png'})).status===415);
+ pass('truncated JPEG rejected',(await upload({emergency,token:owner.token,bytes:Buffer.from([255,216,255,0,0,0,0,0]),mime:'image/jpeg',filename:'proof.jpg'})).status===415);
+ const rejected=await snapshot();
+ pass('invalid file attempts leave no reservations or objects',rejected.metadata===0&&rejected.objects===0);
  const key=randomUUID();
  const good=await upload({emergency,token:owner.token,key});
  pass('genuine private object uploaded and quarantined',good.status===201&&good.data?.state==='quarantined'&&!!good.data.id);
@@ -108,6 +116,15 @@ async function list(emergency,token,action='list'){
  pass('direct signed URL minting denied',!signed.ok);
  const direct=await api('/rest/v1/vfh_rescue_evidence?select=*','GET',undefined,owner.token);
  pass('direct evidence metadata REST access denied',!direct.ok);
+ const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aX1sAAAAASUVORK5CYII=','base64');
+ const pngResult=await upload({emergency,token:owner.token,bytes:png,mime:'image/png',filename:'proof.png'});
+ pass('PNG fixture accepted into quarantine',pngResult.status===201&&pngResult.data?.state==='quarantined');
+ const boundary=Buffer.concat([validPdf.subarray(0,validPdf.length-6),Buffer.alloc(5242880-validPdf.length,32),validPdf.subarray(validPdf.length-6)]);
+ assert.equal(boundary.length,5242880);
+ const boundaryResult=await upload({emergency,token:owner.token,bytes:boundary});
+ pass('exact 5 MiB PDF signature fixture accepted into quarantine',boundaryResult.status===201&&boundaryResult.data?.state==='quarantined');
+ const counts=await snapshot();
+ pass('accepted fixtures and duplicate retry produce exactly three objects and records',counts.metadata===3&&counts.objects===3);
  const enforce=await rpc('decide_health_account_enforcement',{
   p_target_user:owner.id,p_new_status:'suspended',
   p_reason:'Synthetic B10 quarantine session enforcement verification'
