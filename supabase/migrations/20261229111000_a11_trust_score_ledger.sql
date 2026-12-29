@@ -114,6 +114,11 @@ begin
  end if;
  if p_event_kind in ('verified_customer_no_show','verified_professional_no_show') and p_appointment is null
  then raise exception 'Verified no-show requires an appointment';end if;
+ if p_event_kind='verified_customer_no_show' and not exists(
+  select 1 from public.appointment_events log
+  where log.appointment_id=p_appointment and log.new_status='no_show'
+    and log.event_kind='status_changed'
+ ) then raise exception 'A recorded clinic no-show status audit is required';end if;
  if p_event_kind='verified_customer_no_show' and booking.status is distinct from 'no_show'
  then raise exception 'Only a formally recorded customer no-show may produce a deduction';end if;
  -- A status alone is not enough: require a matching appointment participant and
