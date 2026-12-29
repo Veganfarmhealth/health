@@ -2,7 +2,7 @@
  * Local-only synthetic users/clinics; no mock responses or production database calls.
  */
 const assert=require('node:assert/strict'),{randomUUID}=require('node:crypto');
-const {chromium}=require('playwright'),AxeBuilder=require('@axe-core/playwright').default;
+const {chromium,webkit}=require('playwright'),AxeBuilder=require('@axe-core/playwright').default;
 const base='http://127.0.0.1:54321',app='http://127.0.0.1:4173',anon=process.env.QA_ANON_KEY,service=process.env.QA_SERVICE_KEY;
 assert.ok(anon&&service);let count=0;
 function pass(label,result){assert.ok(result,label);count++;console.log('PASS queue session browser '+label)}
@@ -53,7 +53,7 @@ async function pageFor(browser,who,filename,viewport){
  }
  const firstWalkin=await walkin(a.id,'Synthetic A 1');await walkin(a.id,'Synthetic A 2');const bWalkin=await walkin(b.id,'Synthetic B 1');
  assert.ok(/^vfh-queue:v1:[0-9a-f]{48}$/.test(firstWalkin.receipt),'genuine private receipt fixture');
- const browser=await chromium.launch();
+ const browser=await (process.env.QA_BROWSER==='webkit'?webkit:chromium).launch();
  try{
   // Public kiosk is anonymous and uses a different browser context without Auth.
   const kioskContext=await browser.newContext({viewport:{width:390,height:844},reducedMotion:'reduce'});
