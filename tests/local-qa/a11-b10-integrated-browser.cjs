@@ -47,7 +47,12 @@ async function visit(browser,who,path,width=390){
  });
  const page=await ctx.newPage();
  const errors=[];page.on('pageerror',e=>errors.push(String(e.message)));
- await page.goto(site+'/emergency.html',{waitUntil:'domcontentloaded'});
+ // Bootstrap genuine Auth on an inert same-origin document, not the emergency
+ // application (which starts its own Auth clients and background work).
+ await ctx.route(site+'/__qa_auth_bootstrap',route=>route.fulfill({
+  status:200,contentType:'text/html',body:'<!doctype html><html><head><title>Local QA Auth</title></head><body></body></html>'
+ }));
+ await page.goto(site+'/__qa_auth_bootstrap',{waitUntil:'domcontentloaded'});
  if(who){
   await page.evaluate(async({root,anon,session})=>{
    const {createClient}=await import('https://esm.sh/@supabase/supabase-js@2.49.4');
@@ -144,7 +149,11 @@ async function fits(page,label){
   const clinicView=await visit(browser,staff,'clinic-rescue-handover.html');
   try{
    await clinicView.page.waitForFunction(()=>document.querySelector('#clinic')?.options.length>0,{timeout:30000});
-   await clinicView.page.locator('#clinic').selectOption(clinicId);
+   const selector=clinicView.page.locator('#clinic');
+   // A single clinic is already selected by HTML. Avoid unnecessary native
+   // select interaction, while requiring the actual authorized clinic value.
+   if(await selector.inputValue()!==clinicId)await selector.selectOption(clinicId);
+   assert.equal(await selector.inputValue(),clinicId,'Receiving clinic selection');
    await clinicView.page.locator('#clinicForm button').click();
    // WebKit may report success for the form click before the async inbox render
    // completes; retain actionable diagnostics rather than an opaque timeout.
