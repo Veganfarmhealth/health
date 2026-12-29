@@ -6,6 +6,7 @@ on:
     paths:
       - '.github/workflows/full-history-migration-replay.yml'
       - 'supabase/migrations/**'
+      - 'supabase/functions/rescue-evidence/**'
       - 'tests/local-qa/historical-foundation.sql'
       - 'tests/local-qa/**'
       - 'tests/feature19-booking-authenticated.cjs'
@@ -177,6 +178,37 @@ jobs:
           trap 'kill "$web_pid" 2>/dev/null || true' EXIT
           node --check tests/local-qa/a11-b10-integrated-browser.cjs
           timeout --kill-after=10s 420s node tests/local-qa/a11-b10-integrated-browser.cjs
+
+      - name: Serve quarantined rescue evidence Edge service on disposable Supabase
+        timeout-minutes: 3
+        shell: bash
+        run: |
+          set -euo pipefail
+          supabase functions serve rescue-evidence >/tmp/veganfarm-rescue-evidence-edge.log 2>&1 &
+          for attempt in $(seq 1 60); do
+            code=$(curl --silent --output /dev/null --write-out '%{http_code}' \
+              http://127.0.0.1:54321/functions/v1/rescue-evidence || true)
+            if [ "$code" = "401" ] || [ "$code" = "405" ]; then
+              echo "Private rescue evidence service is accepting authenticated requests."
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "::error::Trusted rescue evidence endpoint unavailable"
+          exit 1
+
+      - name: B-10 private rescue evidence upload and quarantine authorization QA
+        timeout-minutes: 5
+        shell: bash
+        run: |
+          set -euo pipefail
+          set +x
+          eval "$(supabase status -o env)"
+          echo "::add-mask::$ANON_KEY"
+          echo "::add-mask::$SERVICE_ROLE_KEY"
+          export QA_ANON_KEY="$ANON_KEY" QA_SERVICE_KEY="$SERVICE_ROLE_KEY" QA_PROJECT_URL="http://127.0.0.1:54321"
+          node --check tests/local-qa/b10-rescue-evidence.cjs
+          timeout --kill-after=10s 240s node tests/local-qa/b10-rescue-evidence.cjs
 
       - name: Stop and discard disposable Supabase
         if: always()
