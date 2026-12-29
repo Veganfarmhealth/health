@@ -67,10 +67,15 @@ const pending=await rpc('vfh_my_rescue_case_history',{p_emergency:id},owner.toke
 pass('rescuer sees handover proposed, not accepted',pending.ok&&pending.data?.handover?.status==='proposed');
 pass('rescuer cannot forge clinic receipt',!(await rpc('vfh_clinic_respond_rescue_handover',{p_emergency:id,p_accept:true},owner.token)).ok);
 pass('unrelated customer cannot forge clinic receipt',!(await rpc('vfh_clinic_respond_rescue_handover',{p_emergency:id,p_accept:true},other.token)).ok);
+const inbox=await rpc('vfh_my_clinic_rescue_handovers',{p_clinic:clinicId},receivingStaff.token);
+pass('receiving clinic lists its own pending proposal',inbox.ok&&inbox.data?.some(x=>x.emergency_id===id&&x.status==='proposed'));
+pass('unrelated account cannot enumerate clinic inbox',!(await rpc('vfh_my_clinic_rescue_handovers',{p_clinic:clinicId},other.token)).ok);
 const accepted=await rpc('vfh_clinic_respond_rescue_handover',{p_emergency:id,p_accept:true},receivingStaff.token);
 pass('actual receiving clinic staff JWT acknowledges handover',accepted.ok&&accepted.data===true);
 const received=await rpc('vfh_my_rescue_case_history',{p_emergency:id},owner.token);
 pass('rescuer sees independently received clinic handover',received.ok&&received.data?.handover?.status==='received');
+const afterAccept=await rpc('vfh_my_clinic_rescue_handovers',{p_clinic:clinicId},receivingStaff.token);
+pass('clinic inbox reflects independent receipt',afterAccept.ok&&afterAccept.data?.some(x=>x.emergency_id===id&&x.status==='received'));
 pass('duplicate receiving-clinic acceptance rejected',!(await rpc('vfh_clinic_respond_rescue_handover',{p_emergency:id,p_accept:true},receivingStaff.token)).ok);
 pass('direct REST cannot enumerate grievance details',!(await api('/rest/v1/vfh_rescue_grievances?select=*','GET',undefined,owner.token)).ok);
 pass('private evidence metadata has no customer REST read',!(await api('/rest/v1/vfh_rescue_evidence?select=*','GET',undefined,owner.token)).ok);
