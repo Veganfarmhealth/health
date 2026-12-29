@@ -189,9 +189,60 @@ async function appointments(){
 async function init(){const{data}=await db.auth.getUser();user=data.user;if(!user){e('login').hidden=false;msg('');return;}if(safeNext){location.replace(safeNext);return;}msg('');e('welcomeTitle').textContent="Your animal care account";e('login').hidden=true;e('account').hidden=false;e('email').textContent=user.email||'';
  e('verifiedEmail').value=user.email||'';
  e('verifiedEmailStatus').textContent=user.email_confirmed_at?'Account email verified.':'Email verification status is unavailable or pending.';
- const{data:p,error}=await db.from('customer_profiles').select('*').eq('user_id',user.id).maybeSingle();if(error)msg(error.message);if(p){accountName=p.full_name?.trim()||'';for(const k of ['full_name','phone','city'])e('profile').elements[k].value=p[k]??'';}await animals();await appointments();
+ const{data:p,error}=await db.from('customer_profiles').select('*').eq('user_id',user.id).maybeSingle();if(error)msg(error.message);if(p){accountName=p.full_name?.trim()||'';for(const k of ['full_name','phone','city'])e('profile').elements[k].value=p[k]??'';}await animals();await appointments();await loadA11();
  if(section){const target=e(section);if(target){if(location.hash!=='#'+section)history.replaceState(null,'',location.pathname+'#'+section);target.scrollIntoView({block:'start'});}}
 }
+async function loadA11(){
+ const owner=user?.id;if(!owner)return;
+ let panel=document.getElementById('a11Care');
+ if(!panel){panel=document.createElement('section');panel.id='a11Care';panel.setAttribute('aria-live','polite');e('account').prepend(panel);}
+ panel.textContent='Loading private follow-up overview…';
+ const result=await db.rpc('a11_my_care_overview');
+ const auth=await db.auth.getUser();
+ if(auth.error||auth.data.user?.id!==owner){panel.replaceChildren();return;}
+ if(result.error){panel.textContent='Follow-up overview unavailable.';return;}
+ panel.replaceChildren();
+ const heading=document.createElement('h2');heading.textContent='Recovery and follow-up';panel.append(heading);
+ const trust=document.createElement('p');trust.textContent='Retrieving private reliability score…';panel.append(trust);
+ const [reliability,historyResult]=await Promise.all([db.rpc('a11_my_reliability'),db.rpc('a11_my_reliability_history')]);
+ const current=await db.auth.getUser();
+ if(current.error||current.data.user?.id!==owner){panel.replaceChildren();return;}
+ if(reliability.error){trust.textContent='Reliability record unavailable. Emergency care remains unaffected.';}
+ else{
+  const r=reliability.data;
+  trust.textContent='Trust Score: '+r.score+'% · '+r.classification+' reliability · '+r.pending_appeals+' pending appeals. No automatic deductions. Emergency care is unaffected.';
+  const history=document.createElement('div');history.setAttribute('aria-label','My private reliability event history');panel.append(history);
+  if(!historyResult.error&&Array.isArray(historyResult.data)){
+   for(const event of historyResult.data){
+    const row=document.createElement('div');row.className='appointment-row';
+    const text=document.createElement('p');text.textContent=event.kind.replaceAll('_',' ')+' · '+(event.delta>0?'+':'')+event.delta+' points · '+VFAppointment.ist(event.created_at);row.append(text);
+    if(event.delta<0&&!event.appeal_status&&event.kind!=='appeal_reversal'){
+     const appeal=document.createElement('form');
+     const caption=document.createElement('label');caption.textContent='Explain the reliability appeal (20–2000 characters)';
+     const input=document.createElement('textarea');input.minLength=20;input.maxLength=2000;input.required=true;caption.append(input);
+     const button=document.createElement('button');button.type='submit';button.textContent='Request independent review';
+     const response=document.createElement('p');response.setAttribute('role','status');appeal.append(caption,button,response);
+     appeal.onsubmit=async ev=>{ev.preventDefault();button.disabled=true;try{
+      const latest=await db.auth.getUser();if(latest.error||latest.data.user?.id!==owner)throw Error('Session changed');
+      const result=await db.rpc('a11_appeal_reliability_event',{p_event:event.id,p_reason:input.value.trim()});
+      if(result.error)throw result.error;await loadA11();
+     }catch(err){response.textContent='Unable to submit appeal. Please retry or contact Support.';button.disabled=false;}};
+     row.append(appeal);
+    }else if(event.appeal_status){row.append(Object.assign(document.createElement('p'),{textContent:'Appeal: '+event.appeal_status}));}
+    history.append(row);
+   }
+   if(!historyResult.data.length)history.append(Object.assign(document.createElement('p'),{textContent:'No reliability events recorded.'}));
+  }
+ }
+
+ for(const f of result.data.followups){const p=document.createElement('p');p.textContent=f.name+' · '+f.reminder_state+' · '+VFAppointment.ist(f.follow_up_at)+(f.latest_observation?' · Latest recovery observation: '+VFAppointment.ist(f.latest_observation):' · No recovery observation recorded');panel.append(p);}
+ if(!result.data.followups.length){const p=document.createElement('p');p.textContent='No clinician-scheduled follow-ups recorded.';panel.append(p);}
+ const form=document.createElement('form'),label=document.createElement('label'),input=document.createElement('input'),notes=document.createElement('textarea'),button=document.createElement('button'),status=document.createElement('p');
+ label.textContent='Appointment reference for private medical grievance';input.required=true;input.placeholder='Appointment UUID';label.append(input);notes.required=true;notes.minLength=20;notes.maxLength=2000;notes.setAttribute('aria-label','Describe your medical grievance');button.textContent='Submit private grievance';status.setAttribute('role','status');form.append(label,notes,button,status);panel.append(form);
+ form.onsubmit=async ev=>{ev.preventDefault();button.disabled=true;try{const x=await db.rpc('a11_submit_grievance',{p_appointment:input.value.trim(),p_description:notes.value.trim()});status.textContent=x.error?'Unable to submit grievance. Check your appointment reference.':'Grievance recorded: '+x.data;if(!x.error)form.reset();}finally{button.disabled=false;}};
+ for(const g of result.data.grievances){const p=document.createElement('p');p.textContent='Recorded grievance '+g.id+' · '+VFAppointment.ist(g.created_at);panel.append(p);}
+}
+
 e('refreshAppointments').onclick=appointments;
 e('emailChange').onsubmit=async ev=>{
  ev.preventDefault();const btn=e('changeEmailButton'),feedback=e('emailChangeStatus');
