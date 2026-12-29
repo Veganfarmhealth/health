@@ -2,7 +2,7 @@
  * Private local Supabase Edge and Storage; not an operational medical release.
  */
 const assert=require('node:assert/strict'),{randomUUID}=require('node:crypto');
-const {chromium}=require('playwright');
+const {chromium,webkit}=require('playwright');
 const root='http://127.0.0.1:54321',site='http://127.0.0.1:4173';
 const anon=process.env.QA_ANON_KEY,service=process.env.QA_SERVICE_KEY;
 assert.ok(anon&&service);
@@ -59,7 +59,7 @@ async function visit(browser,person,emergency){
   p_situation:'Synthetic browser quarantine demonstration',
   p_pickup_area:'Synthetic Mumbai rescue location'},owner.token);
  assert.ok(created.ok);const emergency=created.data;
- const browser=await chromium.launch();
+ const browser=await (process.env.QA_BROWSER==='webkit'?webkit:chromium).launch();
  try{
   const signed=await visit(browser,owner,emergency);
   try{
@@ -70,7 +70,18 @@ async function visit(browser,person,emergency){
    const bytes=Buffer.from('%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF\n');
    await page.locator('#description').fill('Synthetic private evidence checked through a real Chromium upload');
    await page.locator('#file').setInputFiles({name:'synthetic-rescue-proof.pdf',mimeType:'application/pdf',buffer:bytes});
-   await page.locator('#submit').click();
+   const submit=page.locator('#submit');
+   const beforeClick=await submit.evaluate(el=>{
+    const s=getComputedStyle(el),r=el.getBoundingClientRect();
+    return {text:el.textContent,disabled:el.disabled,hidden:el.hidden,
+     display:s.display,visibility:s.visibility,opacity:s.opacity,
+     rect:{x:r.x,y:r.y,width:r.width,height:r.height},
+     offsetParent:!!el.offsetParent,animations:el.getAnimations().length};
+   });
+   console.log('B10 EVIDENCE SUBMIT PRECLICK '+JSON.stringify(beforeClick));
+   await submit.scrollIntoViewIfNeeded();
+   await submit.waitFor({state:'visible',timeout:15000});
+   await submit.click({timeout:15000});
    await page.getByText('Evidence privately received into quarantine.',{exact:false}).waitFor({timeout:30000});
    pass('owner submits actual file and sees quarantined metadata',
     await page.locator('#items .entry').count()===1&&
