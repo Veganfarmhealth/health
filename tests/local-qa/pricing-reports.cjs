@@ -68,7 +68,11 @@ async function user(label){const email='qa-price-'+label+'-'+randomUUID()+'@exam
  }));
  pass('synthetic platform administrator is recognized by database authorization',
   adminRecognized.ok&&adminRecognized.data===true);
- const approved=await api('/rest/v1/pricing_entries?id=eq.'+priceId,'PATCH',{reviewed_at:now},admin.token);
+ const unauthorizedReview=await api('/rest/v1/rpc/admin_review_pricing_entry','POST',{p_entry_id:priceId,p_approve:true},customer.token);
+ pass('ordinary customer cannot approve treatment prices',!unauthorizedReview.ok);
+ const directReview=await api('/rest/v1/pricing_entries?id=eq.'+priceId,'PATCH',{reviewed_at:now},admin.token);
+ pass('administrator cannot bypass narrow review action through direct table update',!directReview.ok);
+ const approved=await api('/rest/v1/rpc/admin_review_pricing_entry','POST',{p_entry_id:priceId,p_approve:true},admin.token);
  if(!approved.ok){
   console.error('PRICING REVIEW FAILURE',JSON.stringify({
    status:approved.status,headers:approved.headers,body:approved.data,
@@ -89,7 +93,9 @@ async function user(label){const email='qa-price-'+label+'-'+randomUUID()+'@exam
  pass('clinic staff cannot read reporter identity or private discrepancy',((await api('/rest/v1/pricing_reports?select=id&id=eq.'+reportId,'GET',undefined,staff.token)).data||[]).length===0);
  pass('customer cannot resolve or rewrite discrepancy',!(await api('/rest/v1/pricing_reports?id=eq.'+reportId,'PATCH',{status:'resolved'},customer.token)).ok);
  pass('unrelated customer cannot alter discrepancy',!(await api('/rest/v1/pricing_reports?id=eq.'+reportId,'PATCH',{status:'resolved'},other.token)).ok);
- const resolved=await api('/rest/v1/pricing_reports?id=eq.'+reportId,'PATCH',{status:'reviewed'},admin.token);
+ const directModeration=await api('/rest/v1/pricing_reports?id=eq.'+reportId,'PATCH',{status:'reviewed'},admin.token);
+ pass('administrator moderation uses the narrow audited RPC rather than direct table update',!directModeration.ok);
+ const resolved=await api('/rest/v1/rpc/admin_moderate_pricing_report','POST',{p_report_id:reportId,p_status:'reviewed'},admin.token);
  pass('administrator can moderate discrepancy',resolved.ok);
  const final=await api('/rest/v1/pricing_reports?select=status&id=eq.'+reportId,'GET',undefined,customer.token);
  pass('reporter sees moderated status without admin-only data',final.ok&&final.data?.[0]?.status==='reviewed'&&!('reviewed_by' in final.data[0]));
