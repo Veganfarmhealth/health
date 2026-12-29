@@ -113,6 +113,14 @@ async function fits(page,label){
    await fits(trust.page,'Trust Score');
    pass('Trust Score page has no JS errors',trust.errors.length===0);
   }finally{await trust.ctx.close()}
+  const care=await visit(browser,owner,'account.html');
+  try{
+   await care.page.locator('#a11Care').getByText('Trust Score: 60%',{exact:false}).waitFor({timeout:30000});
+   pass('A11 care page shows authenticated recovery and appeal workspace',
+     (await care.page.locator('#a11Care').innerText()).includes('Recovery and follow-up'));
+   await fits(care.page,'Customer account and private care');
+   pass('customer care account has no JavaScript errors',care.errors.length===0);
+  }finally{await care.ctx.close()}
   const account=await visit(browser,owner,'appointment-accountability.html');
   try{
    await account.page.locator('#cases').waitFor({state:'visible',timeout:30000});
