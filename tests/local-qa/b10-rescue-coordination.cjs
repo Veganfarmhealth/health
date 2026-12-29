@@ -62,6 +62,13 @@ async function user(label){
  pass('admin records short-lived manually verified availability',marked.ok&&marked.data===true);
  const board=await rpc('vfh_admin_rescue_provider_board',{},admin.token);
  pass('verified provider appears with current availability',board.ok&&board.data?.some(p=>p.id===providerId&&p.availability==='available'));
+ const directory=await rpc('vfh_rescue_directory',{p_city:'Mumbai'},rescuer.token);
+ pass('verified city directory returns confirmed provider',directory.ok&&directory.data.some(p=>p.id===providerId&&p.availability==='available'));
+ pass('directory excludes different city', (await rpc('vfh_rescue_directory',{p_city:'Other synthetic city'},rescuer.token)).data.length===0);
+ pass('anonymous directory denied',!(await rpc('vfh_rescue_directory',{p_city:'Mumbai'},anon)).ok);
+ pass('foreign escalation denied',!(await rpc('vfh_escalate_rescue',{p_emergency:id,p_reason:'Synthetic unauthorized escalation'},other.token)).ok);
+ pass('owner escalation recorded', (await rpc('vfh_escalate_rescue',{p_emergency:id,p_reason:'Synthetic owner requests administrator intervention'},rescuer.token)).ok);
+ pass('duplicate escalation throttled', !(await rpc('vfh_escalate_rescue',{p_emergency:id,p_reason:'Synthetic duplicate escalation request'},rescuer.token)).ok);
  const assigned=await rpc('vfh_admin_advance_rescue_emergency',assignment,admin.token);
  pass('admin assigns verified available provider',assigned.ok&&assigned.data===true);
  pass('ordinary rescuer cannot forge provider acceptance',
