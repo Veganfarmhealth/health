@@ -21,6 +21,7 @@ mic.onclick=()=>{
   r.continuous=false;r.interimResults=true;r.maxAlternatives=1;
   let finalText='',cancelled=false;
   r.onresult=event=>{
+   if(recognition!==r||cancelled)return;
    // Browser recognition engines may replay previously-finalized results.
    // Reconstruct the transcript from the full result list, then insert once on end.
    const finalParts=[],interimParts=[];
@@ -34,12 +35,14 @@ mic.onclick=()=>{
      'Review the transcript before submitting.';
   };
   r.onerror=event=>{
+   if(recognition!==r)return;
    cancelled=true;
    status.textContent=event.error==='not-allowed'?'Microphone permission denied. Type symptoms instead.':
     'Speech input unavailable. Type symptoms instead.';
    end();
   };
   r.onend=()=>{
+   if(recognition!==r)return;
    if(!cancelled&&finalText.trim()){
     symptoms.value=(symptoms.value+' '+finalText.trim()).trim().slice(0,2000);
     symptoms.dispatchEvent(new Event('input',{bubbles:true}));
@@ -47,7 +50,7 @@ mic.onclick=()=>{
    }
    end();
   };
-  r.start();mic.disabled=true;stop.disabled=false;status.textContent='Listening…';
+  mic.disabled=true;stop.disabled=false;status.textContent='Listening…';r.start();
  }catch{end();status.textContent='Unable to start microphone. Type instead.'}
 };
 stop.onclick=()=>{if(recognition){recognition.onerror=null;recognition.onresult=null;recognition.onend=null;recognition.abort();}end();status.textContent='Microphone stopped without saving a partial transcript.'};
@@ -67,7 +70,7 @@ read.onclick=()=>{
  try{
   window.speechSynthesis.cancel();playbackDone();
   const u=new SpeechSynthesisUtterance(spoken);utterance=u;u.lang=locale;u.rate=rate;
-  u.onend=playbackDone;u.onerror=()=>{playbackDone();status.textContent='Voice playback unavailable. Read the text above.'};
+  u.onend=()=>{if(utterance===u)playbackDone()};u.onerror=()=>{if(utterance!==u)return;playbackDone();status.textContent='Voice playback unavailable. Read the text above.'};
   window.speechSynthesis.speak(u);
   pause.disabled=false;pause.textContent='Pause playback';
   status.textContent='Device voice playback requested in '+(locale==='hi-IN'?'Hindi':'English / Hinglish')+
@@ -80,4 +83,4 @@ pause.onclick=()=>{
  else if(window.speechSynthesis.speaking){window.speechSynthesis.pause();paused=true;pause.textContent='Resume playback';status.textContent='Voice playback paused.'}
 };
 silence.onclick=()=>{window.speechSynthesis?.cancel();playbackDone();status.textContent='Voice playback stopped.'};
-window.addEventListener('pagehide',()=>{recognition?.abort();window.speechSynthesis?.cancel()});
+window.addEventListener('pagehide',()=>{const r=recognition;end();if(r){r.onresult=null;r.onerror=null;r.onend=null;try{r.abort()}catch{}}playbackDone();window.speechSynthesis?.cancel()});
