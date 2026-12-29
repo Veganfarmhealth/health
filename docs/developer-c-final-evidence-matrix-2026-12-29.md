@@ -66,3 +66,29 @@ Follow [final-certification-runbook.md](final-certification-runbook.md). Freeze 
 - Residual risk: previously issued service-signed medical bearer URLs remain redeemable after caregiver revocation until expiry; new user-issued bearer URLs denied. No hosted revocation certification.
 - Engineering candidate `b604887bb23bda4d3861bba25f433da5b21b648d`: Auth 52560187569 running; combined 52560187588 pending at inspection. Earlier WebKit correction combined 52558862644 cancelled; no browser pass inferred. Previous 52558001704 running. B-12 not imported pending QA.
 - NOT CERTIFIED. Hosted parity, physical camera and operational acceptance remain separate gates. No production changes authorized.
+
+
+## C-20 execution cycle 1 — live branch reconciliation and diagnostic QA
+
+### Verified branch inventory (GitHub API, 29 December 2026)
+| Branch | Exact HEAD | Relationship to C baseline |
+|---|---|---|
+| `main` | `b82d8128e0ca3fc776cfd4adc68c29f5da282e67` | Production unchanged; API reports `protected=false`; repository rulesets endpoint returned an empty list. |
+| `veganfarm-clinical-development` | `f66868550dde958e536163fcaaf18715d2b200e6` | Diverged from C: 24 commits ahead, 244 behind; merge base `0732b9786399f074a51dd4db0bfa16d3dc4bd30e`. Selective review required. |
+| `veganfarm-network-development` | `390e1efc6ac9ff057dcc7f014ae9779f8663981f` | C compare reports branch behind by 202 commits; no unique ahead commits at that comparison. Do not treat as latest B emergency source. |
+| `veganfarm-b10-emergency-services` | `a86c7a8defc380bd305b252402d7e6c0e9f894ae` | Diverged from C: 38 ahead, 84 behind; merge base `182d79353c0449f4697b87038ed0ef9aaeb62aac`. Seventeen changed paths in compare; no blind merge. |
+| `a11-b10-release-certification-final` | `e1d43a3f5de0102634b894cc132b18edbe9675c0` | Original C baseline, no push workflow run found for this exact SHA. |
+| `a11-b10-integrated-rc-v1` | `a7cf5190f0b5a135a817c837445d82f091d5999a` | Preserved RC, unchanged. |
+| `c20-autonomous-certification` | `873b4b858bca6f83b5d474d196db97541749e828` | New isolated C-20 diagnostic branch; derived from original C baseline. |
+
+### Confirmed findings and engineering action
+- B pricing defect: on B exact HEAD `a86c7a8`, the narrow `admin_review_pricing_entry` and `admin_moderate_pricing_report` SECURITY DEFINER RPCs replace the former partial direct-update grant. The direct table review update remains denied. The exact B run reports 30/30 pricing assertions passed. This is a verified correction for the tested admin publication path, not full Feature 08 certification.
+- B-10 exact HEAD: all 102/102 historical migrations replayed; local Auth passed; 32 verified-review assertions, 37 evidence authorization/storage/session assertions and 11 Chromium evidence-browser assertions passed. The full migration workflow still FAILED because WebKit timed out waiting for the evidence upload button to become visible/enabled/stable during the click. See [run 52580918907](https://github.com/Veganfarmhealth/health/actions/runs/52580918907) and [Auth run 52580918931](https://github.com/Veganfarmhealth/health/actions/runs/52580918931).
+- Diagnostic instrumentation added on C-20 only: [cc71c32366e0a0234818e20f09018213fd516bd2](https://github.com/Veganfarmhealth/health/commit/cc71c32366e0a0234818e20f09018213fd516bd2) adds WebKit selection and logs computed visibility, disabled state, geometry, offset parent and animations before the actual click. [873b4b858bca6f83b5d474d196db97541749e828](https://github.com/Veganfarmhealth/health/commit/873b4b858bca6f83b5d474d196db97541749e828) adds the C-20 branch to the disposable replay trigger and runs the same browser acceptance in Chromium and WebKit. No assertions were removed and no force-click was introduced.
+- Exact-commit workflows currently observed for C-20 SHA `873b4b858bca6f83b5d474d196db97541749e828`: [52582986988 full migration replay](https://github.com/Veganfarmhealth/health/actions/runs/52582986988), [52582986978 local Auth](https://github.com/Veganfarmhealth/health/actions/runs/52582986978); and for test commit `cc71c32366e0a0234818e20f09018213fd516bd2`: [52582967772 local Auth](https://github.com/Veganfarmhealth/health/actions/runs/52582967772). These were in progress at the time of this update; no conclusion is claimed.
+
+### Protection and release gate
+GitHub branch inventory reports `protected=false` for all listed branches. The `main` protection endpoint returned HTTP 403 to the connected integration, so required status checks and administrator-level protection could not be independently inspected. Repository rulesets read returned an empty list. Treat production branch protection as UNVERIFIED / NOT DEMONSTRATED, not protected. No settings were changed. Production main, hosted database, payments and dispatch remain untouched.
+
+### C-20 certification status
+Decision remains **NOT CERTIFIED**. Feature 08 remains PARTIAL despite the tested pricing authorization fix; Features 07/15 remain PARTIAL due WebKit failure and operational gates; no feature is promoted to PASS by this cycle. The existing 19-feature matrix remains the controlling matrix.
