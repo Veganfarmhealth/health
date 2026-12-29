@@ -18,7 +18,10 @@ jobs:
         with:
           node-version: '22'
       - run: npm install --no-save --no-package-lock playwright@1.51.1
-      - run: npx playwright install --with-deps chromium
-      - run: node tests/browser-smoke.cjs
+      - run: npx playwright install --with-deps chromium firefox webkit
+      - name: Test checked-out candidate on three browser engines
+        run: |
+          python3 -m http.server 4173 --bind 127.0.0.1 >/tmp/security-browser.log 2>&1 &
+          node tests/browser-smoke.cjs
       - name: Mocked authenticated UI behavior (not real authorization)
         run: node tests/browser-role-mocked.cjs

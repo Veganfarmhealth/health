@@ -2,7 +2,7 @@ name: Full historical migration replay (disposable)
 
 on:
   push:
-    branches: [veganfarm-integration-qa, veganfarm-a10-unified-integration-qa, veganfarm-a10-b09-unified-integration-qa, veganfarm-b10-emergency-services, veganfarm-a11-b10-stage1-integration]
+    branches: [veganfarm-integration-qa, veganfarm-a10-unified-integration-qa, veganfarm-a10-b09-unified-integration-qa, veganfarm-b10-emergency-services, veganfarm-a11-b10-stage1-integration, veganfarm-a11-b10-integration-security-qa]
     paths:
       - '.github/workflows/full-history-migration-replay.yml'
       - 'supabase/migrations/**'

@@ -1,7 +1,7 @@
 name: B09 Full Platform Regression
 on:
   push:
-    branches: [veganfarm-b08-integrated-services, veganfarm-a10-b09-unified-integration-qa]
+    branches: [veganfarm-b08-integrated-services, veganfarm-a10-b09-unified-integration-qa, veganfarm-a11-b10-integration-security-qa]
   workflow_dispatch:
 permissions:
   contents: read
