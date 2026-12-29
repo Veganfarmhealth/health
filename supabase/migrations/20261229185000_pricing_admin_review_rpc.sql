@@ -63,3 +63,6 @@ revoke all on function public.admin_moderate_pricing_report(uuid,text) from publ
 grant execute on function public.admin_moderate_pricing_report(uuid,text) to authenticated;
 comment on function public.admin_moderate_pricing_report(uuid,text) is
  'Narrow administrator-only discrepancy moderation action.';
+
+-- Route status changes through the audited administrator RPC, not direct Data API PATCH.
+revoke update(status) on public.pricing_reports from authenticated;
