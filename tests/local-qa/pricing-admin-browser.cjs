@@ -95,8 +95,11 @@ async function visit(browser,person){
    await page.getByText('Price independently approved.',{exact:true}).waitFor({timeout:15000});
    const visible=await api('/rest/v1/public_treatment_pricing?select=id&id=eq.'+draft.data[0].id,'GET',undefined,anon);
    pass('administrator page approves through restricted RPC and publishes price',visible.ok&&visible.data?.length===1);
+   await page.waitForFunction(id=>document.querySelector('#reviewEntry')?.value===id,draft.data[0].id,{timeout:15000});
+   page.once('dialog',dialog=>dialog.accept());
    await page.locator('#revoke').click();
    await page.getByText('Review revoked.',{exact:true}).waitFor({timeout:15000});
+   await page.waitForFunction(id=>document.querySelector('#reviewEntry')?.value===id,draft.data[0].id,{timeout:15000});
    const hidden=await api('/rest/v1/public_treatment_pricing?select=id&id=eq.'+draft.data[0].id,'GET',undefined,anon);
    pass('administrator page revokes approval and removes public price',hidden.ok&&hidden.data?.length===0);
    const reportCard=page.locator('#reports article').filter({hasText:'Synthetic UI discrepancy report '+suffix});
