@@ -80,11 +80,18 @@ async function visit(browser,person){
   clinic_id:clinicId,service_code:'consultation',service_name:'QA pagination '+String(i+1).padStart(3,'0')+' '+suffix,
   species:['Dog'],price_type:'fixed',price_min_paise:10000+i,price_max_paise:null,
   rescuer_min_paise:null,rescuer_max_paise:null,inclusions:'Synthetic pagination fixture',
-  exclusions:'None',concession_terms:'None',is_active:true,reviewed_at:now
+  exclusions:'None',concession_terms:'None',is_active:true
  }));
+ const bulkIds=[];
  for(let offset=0;offset<bulk.length;offset+=100){
-  const batch=await api('/rest/v1/pricing_entries','POST',bulk.slice(offset,offset+100),service);
-  assert.ok(batch.ok,'synthetic pricing pagination batch '+offset+' inserted');
+  const batch=await api('/rest/v1/pricing_entries?select=id','POST',bulk.slice(offset,offset+100),service);
+  assert.ok(batch.ok&&Array.isArray(batch.data),'synthetic pricing pagination batch '+offset+' inserted');
+  bulkIds.push(...batch.data.map(row=>row.id));
+ }
+ for(let offset=0;offset<bulkIds.length;offset+=25){
+  const approvals=await Promise.all(bulkIds.slice(offset,offset+25).map(id=>
+   api('/rest/v1/rpc/admin_review_pricing_entry','POST',{p_entry_id:id,p_approve:true},admin.token)));
+  assert.ok(approvals.every(result=>result.ok),'independent administrator approves pagination fixture batch '+offset);
  }
  const report=await api('/rest/v1/pricing_reports?select=id','POST',{
   pricing_id:published.data[0].id,clinic_id:clinicId,
@@ -144,7 +151,7 @@ async function visit(browser,person){
   });
   const publicPage=await publicContext.newPage();
   await publicPage.goto(site+'/pricing.html',{waitUntil:'domcontentloaded'});
-  await publicPage.waitForFunction(()=>{const s=document.getElementById('search');return s&&!s.disabled;},{timeout:30000});
+  await publicPage.waitForFunction(()=>{const s=document.getElementById('search');return s&&!s.disabled;},null,{timeout:30000});
   await publicPage.locator('#service').selectOption('consultation');
   await publicPage.locator('#species').selectOption('Dog');
   await publicPage.locator('#search').click();
