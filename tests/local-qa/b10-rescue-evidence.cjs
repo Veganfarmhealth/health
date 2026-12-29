@@ -125,10 +125,32 @@ async function list(emergency,token,action='list'){
  pass('exact 5 MiB PDF signature fixture accepted into quarantine',boundaryResult.status===201&&boundaryResult.data?.state==='quarantined');
  const counts=await snapshot();
  pass('accepted fixtures and duplicate retry produce exactly three objects and records',counts.metadata===3&&counts.objects===3);
+ const closedAnimal=await rpc('register_ownerless_rescue_animal',{
+  p_species:'Dog',p_label:'Synthetic B13 closed rescue',p_nonce:randomUUID()},owner.token);
+ assert.ok(closedAnimal.ok);
+ const closedRequest=await rpc('vfh_request_rescue_emergency',{
+  p_rescue:closedAnimal.data,p_urgency:'urgent',p_situation:'Synthetic B13 closed case evidence test',
+  p_pickup_area:'Synthetic Mumbai staging area'},owner.token);
+ assert.ok(closedRequest.ok);
+ const closedId=closedRequest.data;
+ const cancellation=await rpc('vfh_cancel_rescue_emergency',{
+  p_emergency:closedId,p_reason:'Synthetic coordinator cancels pending case for closure test'},owner.token);
+ assert.ok(cancellation.ok&&cancellation.data===true);
+ pass('closed case rejects owner evidence upload',(await upload({emergency:closedId,token:owner.token})).status===403);
+ pass('closed case rejects administrator evidence upload',(await upload({emergency:closedId,token:admin.token})).status===403);
+ const closedMetadata=await api('/rest/v1/vfh_rescue_evidence?select=id&emergency_id=eq.'+closedId,'GET',undefined,service);
+ const closedObjects=await api('/storage/v1/object/list/vfh-rescue-evidence-private','POST',{prefix:closedId+'/',limit:100},service);
+ pass('closed case denial leaves no reservations or objects',closedMetadata.ok&&closedObjects.ok&&Array.isArray(closedMetadata.data)&&Array.isArray(closedObjects.data)&&closedMetadata.data.length===0&&closedObjects.data.length===0);
+ pass('unrelated user cannot access populated case metadata',(await list(emergency,outsider.token)).status===403);
+ const adminLogout=await api('/auth/v1/logout','POST',{},admin.token);
+ assert.ok(adminLogout.ok);
+ pass('previously authorized admin JWT loses evidence access after logout',!(await list(emergency,admin.token)).ok);
+ const freshAdmin=await makeUser('enforcement-admin');
+ assert.ok((await api('/rest/v1/admin_users','POST',{user_id:freshAdmin.id},service)).ok);
  const enforce=await rpc('decide_health_account_enforcement',{
   p_target_user:owner.id,p_new_status:'suspended',
   p_reason:'Synthetic B10 quarantine session enforcement verification'
- },admin.token);
+ },freshAdmin.token);
  assert.ok(enforce.ok&&enforce.data===true);
  pass('existing suspended JWT cannot list quarantined evidence',!(await list(emergency,owner.token)).ok);
  pass('existing suspended JWT cannot upload additional evidence',!(await upload({emergency,token:owner.token})).ok);
