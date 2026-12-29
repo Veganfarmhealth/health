@@ -71,6 +71,45 @@ async function user(label){
   !(await rpc('vfh_review_treatment_followup',{p_checkin:submitted.data,p_needs_followup:false,p_note:'QA veterinarian private review details'},vet.token)).ok);
  pass('unrelated customer cannot review check-in',
   !(await rpc('vfh_review_treatment_followup',{p_checkin:submitted.data,p_needs_followup:true,p_note:'Fake unauthorized clinical opinion'},outsider.token)).ok);
+ // Provision ONLY synthetic fully verified professional records as disposable fixtures.
+ // No hosted credential verification is inferred from this fixture.
+ const app=await req('/rest/v1/professional_onboarding_applications?select=id','POST',{
+  applicant_id:vet.id,requested_role:'veterinarian',professional_name:'Synthetic QA Treating Veterinarian',
+  registration_number:'QA-A11-NO-REAL-CREDENTIAL',registration_authority:'QA Test Council',
+  clinic_name:'A11 Synthetic Clinical',city:'Mumbai',state:'Maharashtra',pin_code:'400001',
+  status:'approved',reviewed_by:admin.id,reviewed_at:now,
+  review_note:'Independent synthetic QA review record for disposable local test'},service);
+ assert.ok(app.ok&&app.data?.length===1,'Synthetic independently reviewed application fixture');
+ const id=app.data[0].id;
+ const four=await req('/rest/v1/professional_verification_stages','POST',
+  ['identity','registration','qualifications','clinic'].map(stage=>({
+   application_id:id,stage,state:'verified',reviewed_by:admin.id,
+   evidence_reference:'Synthetic QA evidence only: '+stage,
+   private_reason:'Simulated independent '+stage+' verification for disposable testing'})),service);
+ assert.ok(four.ok,'Four synthetic credential milestones stored as fixture');
+ const membership=await req('/rest/v1/vetnow_staff','POST',{
+  clinic_id:clinicId,user_id:vet.id,professional_role:'veterinarian'},service);
+ assert.ok(membership.ok,'Synthetic verified vet membership fixture');
+ const consent=await rpc('authorize_animal_clinical_care',{
+  p_animal:animalId,p_clinic:clinicId,p_hours:1},owner.token);
+ pass('owner grants time-limited care consent to clinic',consent.ok&&/^[0-9a-f-]{36}$/.test(consent.data));
+ const doctorInbox=await rpc('vfh_my_clinical_followup_inbox',{},vet.token);
+ pass('fully verified treating veterinarian sees consent-bound check-in',
+  doctorInbox.ok&&doctorInbox.data?.some(x=>x.id===submitted.data));
+ const review=await rpc('vfh_review_treatment_followup',{
+  p_checkin:submitted.data,p_needs_followup:true,p_note:'Synthetic veterinarian advises further assessment'},vet.token);
+ pass('assigned fully verified clinician reviews private follow-up',review.ok&&review.data===true);
+ pass('review cannot be overwritten',
+  !(await rpc('vfh_review_treatment_followup',{
+   p_checkin:submitted.data,p_needs_followup:false,p_note:'Attempt to change final review'},vet.token)).ok);
+ const reviewed=await rpc('vfh_my_treatment_followups',{},owner.token);
+ pass('owner sees clinician review and follow-up status',
+  reviewed.ok&&reviewed.data?.some(x=>x.treatment_id===treatmentId&&x.checkins?.some(c=>c.id===submitted.data&&c.review_state==='followup_advised')));
+ const revoked=await rpc('revoke_animal_clinical_care',{p_consent:consent.data},owner.token);
+ pass('owner may immediately revoke clinician access',revoked.ok&&revoked.data===true);
+ const afterRevoke=await rpc('vfh_my_clinical_followup_inbox',{},vet.token);
+ pass('revoked treating veterinarian loses private check-in inbox',
+  afterRevoke.ok&&afterRevoke.data?.length===0);
  const otherInbox=await rpc('vfh_my_clinical_followup_inbox',{},outsider.token);
  pass('unrelated account has empty clinician inbox',otherInbox.ok&&otherInbox.data?.length===0);
  const enforcement=await rpc('decide_health_account_enforcement',{p_target_user:owner.id,p_new_status:'suspended',p_reason:'Synthetic QA account suspended for existing-session gate'},admin.token);
