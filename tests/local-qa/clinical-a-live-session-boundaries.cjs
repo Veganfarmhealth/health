@@ -53,6 +53,8 @@ async function newUser(label){
  pass('live GoTrue session can read current owner database records',before.ok&&before.data.length===1);
  const result=await api('/auth/v1/logout?scope=global','POST',undefined,owner.token);
  pass('genuine GoTrue global signout accepted',result.ok);
+ const refreshAfterLogout=await api('/auth/v1/token?grant_type=refresh_token','POST',{refresh_token:owner.refresh});
+ pass('global logout invalidates the previously issued refresh token',!refreshAfterLogout.ok);
  const after=await api('/rest/v1/customer_animals?select=id&user_id=eq.'+owner.id,'GET',undefined,owner.token);
  pass('cryptographically unexpired old JWT cannot read private database rows after logout',after.ok&&after.data.length===0);
  const write=await api('/rest/v1/customer_animals?select=id','POST',{
