@@ -18,6 +18,8 @@ async function user(label){
 }
 (async()=>{
  const [owner,vet,outsider,admin]=await Promise.all(['owner','vet','outsider','admin'].map(user));
+ const adm=await req('/rest/v1/admin_users','POST',{user_id:admin.id},service);
+ assert.ok(adm.ok,'Synthetic administrator provisioned');
  const now=new Date().toISOString();
  const clinic=await req('/rest/v1/clinics?select=id','POST',{
  name:'A11 Synthetic Clinical',doctor_details:'QA only',address:'Synthetic Road',
@@ -72,9 +74,10 @@ async function user(label){
  const otherInbox=await rpc('vfh_my_clinical_followup_inbox',{},outsider.token);
  pass('unrelated account has empty clinician inbox',otherInbox.ok&&otherInbox.data?.length===0);
  const enforcement=await rpc('decide_health_account_enforcement',{p_target_user:owner.id,p_new_status:'suspended',p_reason:'Synthetic QA account suspended for existing-session gate'},admin.token);
- // Administrator needs a verified platform-admin role in this disposable test.
- // If admin is not configured, assert denial through explicit private-table grants instead.
- if(enforcement.ok)pass('suspended JWT cannot submit another observation',
+ pass('administrator can suspend synthetic patient account',enforcement.ok&&enforcement.data===true);
+ pass('suspended JWT cannot submit another observation',
   !(await rpc('vfh_submit_treatment_followup',{...args,p_observation:'Synthetic recheck after account suspension'},owner.token)).ok);
+ const restricted=await rpc('vfh_my_treatment_followups',{},owner.token);
+ pass('suspended JWT cannot retrieve private follow-up history',restricted.ok&&restricted.data.length===0);
  console.log('A11 RECOVERY QA '+passed+' PASSED using local GoTrue and PostgreSQL');
 })().catch(e=>{console.error('FAIL A11 '+String(e.stack||e));process.exitCode=1});
