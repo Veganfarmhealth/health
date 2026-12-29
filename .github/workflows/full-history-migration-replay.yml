@@ -137,6 +137,7 @@ jobs:
           node tests/local-qa/network-provider-detail.cjs
           node tests/pricing-calculator.mjs
           PGPASSWORD=postgres psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 54322 -U postgres -d postgres -f tests/pricing-readonly.sql
+          PGPASSWORD=postgres psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 54322 -U postgres -d postgres -f tests/local-qa/pricing-acl-diagnostic.sql
           node --check tests/local-qa/pricing-reports.cjs
           node tests/local-qa/pricing-reports.cjs
           node tests/local-qa/b10-handover-grievance.cjs
