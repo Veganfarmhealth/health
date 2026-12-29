@@ -59,50 +59,50 @@ create trigger vfh_doctor_verified_identities_immutable before update or delete
 -- identity, infer equality from an email/phone, or reset a prior trial.
 create function public.begin_verified_doctor_dashboard_trial(p_clinic uuid)
 returns jsonb language plpgsql security definer set search_path='' as $body$
-declare identity_id uuid; started timestamptz; account_id uuid:=(select auth.uid());
+declare v_identity_id uuid; started timestamptz; v_account_id uuid:=(select auth.uid());
 begin
- if account_id is null or not health_private.health_account_usable() then
+ if v_account_id is null or not health_private.health_account_usable() then
   raise exception 'Current active doctor authentication required';
  end if;
  if p_clinic is null or not exists(
   select 1 from public.vetnow_staff s
   join public.clinics c on c.id=s.clinic_id
-  where s.user_id=account_id and s.clinic_id=p_clinic
+  where s.user_id=v_account_id and s.clinic_id=p_clinic
    and s.professional_role='veterinarian'
    and c.active and c.published and c.verification_status='approved'
    and c.identity_checked_at is not null and c.registration_checked_at is not null
    and c.qualifications_checked_at is not null and c.clinic_checked_at is not null
- ) or not health_private.is_reviewed_verified_professional(account_id,p_clinic,'veterinarian') then
+ ) or not health_private.is_reviewed_verified_professional(v_account_id,p_clinic,'veterinarian') then
   raise exception 'Currently verified veterinarian and active assigned clinic required';
  end if;
  -- Existing disputed credential identities must be independently reviewed.
  if exists(
   select 1 from public.professional_onboarding_applications a
   join health_private.professional_identity_review_cases c on c.application_id=a.id
-  where a.applicant_id=account_id and a.requested_role='veterinarian'
+  where a.applicant_id=v_account_id and a.requested_role='veterinarian'
     and c.status in ('pending','needs_evidence')
  ) then
   return pg_catalog.jsonb_build_object('status','identity_review_required');
  end if;
- select l.identity_id into identity_id
+ select l.identity_id into v_identity_id
  from health_private.vfh_doctor_identity_accounts l
  join health_private.vfh_doctor_verified_identities v on v.id=l.identity_id
  join public.clinics c on c.id=p_clinic
- where l.account_id=account_id
-   and l.reviewed_by<>account_id
-   and v.independently_verified_by<>account_id
+ where l.account_id=v_account_id
+   and l.reviewed_by<>v_account_id
+   and v.independently_verified_by<>v_account_id
    and health_private.normalize_professional_identifier(v.registration_authority)=
        health_private.normalize_professional_identifier(c.registration_authority)
    and health_private.normalize_professional_identifier(v.registration_number)=
        health_private.normalize_professional_identifier(c.registration_number);
- if identity_id is null then
+ if v_identity_id is null then
   return pg_catalog.jsonb_build_object('status','identity_review_required');
  end if;
  insert into health_private.vfh_doctor_lifetime_trials(identity_id,first_account_id,first_clinic_id)
- values(identity_id,account_id,p_clinic)
+ values(v_identity_id,v_account_id,p_clinic)
  on conflict(identity_id) do nothing;
  select t.started_at into started from health_private.vfh_doctor_lifetime_trials t
-  where t.identity_id=identity_id;
+  where t.identity_id=v_identity_id;
  return pg_catalog.jsonb_build_object(
   'status',case when now()<started+interval '90 days' then 'trial_active' else 'trial_ended' end,
   'started_at',started,'ends_at',started+interval '90 days',

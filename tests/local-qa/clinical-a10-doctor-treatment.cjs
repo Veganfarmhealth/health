@@ -96,6 +96,7 @@ const future=ms=>new Date(Date.now()+ms).toISOString();
   memberVerification.ok&&memberVerification.data.length===4&&memberVerification.data.every(x=>x.state==='verified'));
  
  const pendingTrial=await rpc('begin_verified_doctor_dashboard_trial',{p_clinic:cid},doctor.token);
+ if(!pendingTrial.ok)console.error('TRIAL PRELINK AUTH QA '+JSON.stringify({http:pendingTrial.status,code:pendingTrial.data?.code,message:String(pendingTrial.data?.message||'').slice(0,150)}));
  pass('independently verified doctor without reviewed identity link does not start trial',
   pendingTrial.ok&&pendingTrial.data?.status==='identity_review_required');
  pass('clinic receptionist cannot start veterinarian lifetime trial',
