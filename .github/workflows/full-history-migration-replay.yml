@@ -132,6 +132,8 @@ jobs:
           node tests/local-qa/b10-rescue-coordination.cjs
           node tests/local-qa/b10-handover-grievance.cjs
           node --check tests/local-qa/b10-handover-grievance.cjs
+          node --check tests/local-qa/phase2-evidence-boundaries.cjs
+          node tests/local-qa/phase2-evidence-boundaries.cjs
           node - <<'NODE'
           const fs=require('node:fs'),cp=require('node:child_process');
           const html=fs.readFileSync('rescue-coordination.html','utf8');
@@ -140,7 +142,7 @@ jobs:
           fs.writeFileSync('/tmp/vfh-feature-qa.mjs',scripts.at(-1)[1]);
           cp.execFileSync('node',['--check','/tmp/vfh-feature-qa.mjs'],{stdio:'inherit'});
           console.log('PASS isolated frontend module syntax');
-          for (const page of ['admin-rescue-coordination.html','clinic-rescue-handover.html']) {
+          for (const page of ['admin-rescue-coordination.html','clinic-rescue-handover.html','rescue-evidence.html']) {
             const body=fs.readFileSync(page,'utf8');
             const modules=[...body.matchAll(/<script type="module">([\s\S]*?)<\/script>/g)];
             if(!modules.length)throw Error('Missing active module '+page);
@@ -149,6 +151,47 @@ jobs:
             console.log('PASS isolated module syntax '+page);
           }
           NODE
+
+      - name: Install Chromium for B-10 evidence browser QA
+        run: |
+          npm install --no-save --package-lock=false playwright@1.51.1
+          npx playwright install --with-deps chromium
+
+      - name: Serve quarantined rescue evidence Edge service on disposable Supabase
+        timeout-minutes: 3
+        shell: bash
+        run: |
+          set -euo pipefail
+          supabase functions serve rescue-evidence >/tmp/veganfarm-rescue-evidence-edge.log 2>&1 &
+          for attempt in $(seq 1 60); do
+            code=$(curl --silent --output /dev/null --write-out '%{http_code}' \
+              http://127.0.0.1:54321/functions/v1/rescue-evidence || true)
+            if [ "$code" = "401" ] || [ "$code" = "405" ]; then
+              echo "Private rescue evidence service is accepting authenticated requests."
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "::error::Trusted rescue evidence endpoint unavailable"
+          exit 1
+
+      - name: B-10 private rescue evidence upload and quarantine authorization QA
+        timeout-minutes: 5
+        shell: bash
+        run: |
+          set -euo pipefail
+          set +x
+          eval "$(supabase status -o env)"
+          echo "::add-mask::$ANON_KEY"
+          echo "::add-mask::$SERVICE_ROLE_KEY"
+          export QA_ANON_KEY="$ANON_KEY" QA_SERVICE_KEY="$SERVICE_ROLE_KEY" QA_PROJECT_URL="http://127.0.0.1:54321"
+          python3 -m http.server 4173 --bind 127.0.0.1 >/tmp/veganfarm-b10-evidence-web.log 2>&1 &
+          web_pid=$!
+          trap 'kill "$web_pid" 2>/dev/null || true' EXIT
+          node --check tests/local-qa/b10-rescue-evidence.cjs
+          timeout --kill-after=10s 240s node tests/local-qa/b10-rescue-evidence.cjs
+          node --check tests/local-qa/b10-rescue-evidence-browser.cjs
+          timeout --kill-after=10s 240s node tests/local-qa/b10-rescue-evidence-browser.cjs
 
       - name: Stop and discard disposable Supabase
         if: always()

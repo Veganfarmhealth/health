@@ -52,6 +52,10 @@ async function load(){
    item.append(grievance);
    const historyBtn=node('button','View private case history'),historyArea=node('div','');historyBtn.type='button';historyBtn.onclick=async()=>{historyBtn.disabled=true;try{await current();const r=await db.rpc('vfh_my_rescue_case_history',{p_emergency:c.id});if(r.error)throw r.error;historyArea.replaceChildren();historyArea.append(node('p','Case '+r.data.state+' · '+r.data.events.length+' recorded coordination events.'));for(const event of r.data.events)historyArea.append(node('p',event.kind+' · '+new Date(event.at).toLocaleString()));const handover=r.data.handover;if(handover)historyArea.append(node('p','Clinic handover: '+handover.status));for(const g of r.data.grievances)historyArea.append(node('p','Grievance: '+g.status));}catch{historyArea.textContent='Unable to load private history.';}finally{historyBtn.disabled=false;}};
    item.append(historyBtn,historyArea);
+   const evidenceLink=node('a','Open private rescue evidence quarantine');
+   evidenceLink.href='rescue-evidence.html?emergency='+encodeURIComponent(c.id);
+   evidenceLink.setAttribute('referrerpolicy','no-referrer');
+   item.append(node('p','Evidence stays private and quarantined; downloads are unavailable.'),evidenceLink);
    el('cases').append(item);}
   if(!requests.length)el('cases').append(node('p','No rescue coordination requests yet.'));
   el('workspace').hidden=false;status('Private rescue coordination records loaded.');
