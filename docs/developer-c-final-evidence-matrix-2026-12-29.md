@@ -129,3 +129,8 @@ Workflow [52685020327](https://github.com/Veganfarmhealth/health/actions/runs/52
 
 ### Rescue evidence security boundary
 B-10 evidence workflow evidence verifies private upload into quarantine, case/owner isolation, file-signature/MIME/size rejection, duplicate idempotency, denial of unreviewed downloads, denial of direct Storage reads and signed URL minting, and denial after session/access revocation. The Edge Function explicitly disables every download pending independent malware screening and release certification. Therefore upload/quarantine and download-denial controls are tested; an authorized post-clearance download workflow is NOT IMPLEMENTED / NOT TESTED and must not be described as passed. No scanner clearance or evidence release is claimed.
+
+
+
+### Feature 08 — exact browser acceptance evidence
+Workflow [52688287397](https://github.com/Veganfarmhealth/health/actions/runs/52688287397), exact SHA 90bf6334f06c4b5763c866071cdf837d0345c920, passed all nine pricing administrator browser assertions. It verified real local administrator login, >500-row clinic price listing, restricted-RPC approval/revocation, discrepancy review/resolution and no page JS exceptions. The public pricing directory returned HTTP 200 without authentication and paginated 500+ reviewed prices. This confirms the removal of the incorrect customer auth guard from public pricing. The overall workflow remained FAILED because of unrelated WebKit/rescue-handover failures; Feature 08 remains PARTIAL pending current-head replay and full acceptance gates.
