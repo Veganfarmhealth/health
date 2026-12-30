@@ -155,7 +155,23 @@ async function visit(browser,person){
   });
   const publicPage=await publicContext.newPage();
   await publicPage.goto(site+'/pricing.html',{waitUntil:'domcontentloaded'});
-  await publicPage.waitForFunction(()=>{const s=document.getElementById('search');return s&&!s.disabled;},null,{timeout:30000});
+   const publicErrors=[];
+   publicPage.on('pageerror',error=>publicErrors.push(error.message));
+   publicPage.on('console',message=>{if(message.type()==='error')publicErrors.push(message.text());});
+   try{
+    await publicPage.waitForFunction(()=>{const s=document.getElementById('search');return s&&!s.disabled;},null,{timeout:30000});
+   }catch(error){
+    const diagnostic=await publicPage.evaluate(()=>({
+     readyState:document.readyState,searchExists:!!document.getElementById('search'),
+     searchDisabled:document.getElementById('search')?.disabled,
+     status:document.getElementById('status')?.textContent,
+     serviceOptions:document.getElementById('service')?.options.length,
+     pricingHelper:typeof window.VFPricing,
+     pricingCards:document.querySelectorAll('#results .pricing-card').length
+    })).catch(e=>({pageClosed:true,error:e.message}));
+    console.log('PRICING PUBLIC DIRECTORY READY DIAGNOSTIC '+JSON.stringify({diagnostic,publicErrors}));
+    throw error;
+   }
   await publicPage.locator('#service').selectOption('consultation');
   await publicPage.locator('#species').selectOption('Dog');
   await publicPage.locator('#search').click();
