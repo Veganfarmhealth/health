@@ -24,7 +24,7 @@ permissions:
 
 concurrency:
   group: b18-login-role-qa-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   b18-acceptance:
@@ -96,7 +96,7 @@ jobs:
       - name: Install real browser dependencies
         run: |
           npm install --no-save --package-lock=false playwright@1.51.1 @axe-core/playwright@4.10.2
-          npx playwright install --with-deps chromium webkit
+          npx playwright install --with-deps chromium
 
       - name: Serve disposable website for genuine B-18 browser journeys
         timeout-minutes: 2
