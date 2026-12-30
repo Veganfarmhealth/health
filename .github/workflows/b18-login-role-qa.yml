@@ -94,9 +94,10 @@ jobs:
           node-version: '22'
 
       - name: Install real browser dependencies
+        timeout-minutes: 20
         run: |
           npm install --no-save --package-lock=false playwright@1.51.1 @axe-core/playwright@4.10.2
-          npx playwright install --with-deps chromium
+          npx playwright install --with-deps chromium webkit
 
       - name: Serve disposable website for genuine B-18 browser journeys
         timeout-minutes: 2
