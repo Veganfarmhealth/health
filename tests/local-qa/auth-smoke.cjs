@@ -22,44 +22,55 @@ async function api(path, body, token=key, method='POST', apikey=key) {
   await api('/auth/v1/logout',undefined,refreshed.access_token);
   console.log('PASS genuine password session and refresh: '+role+' (identity only; role not assigned)');
  }
- const email='mail-'+randomUUID()+'@example.com';
- await api('/auth/v1/otp?redirect_to='+encodeURIComponent('http://127.0.0.1:4173/auth-callback.html'),{email,create_user:true});
- let link;
- for(let i=0;i<30&&!link;i++){
-  const r=await fetch('http://127.0.0.1:54324/api/v1/messages');
-  const data=await r.json();
-  const msg=data.messages.find(m=>m.To.some(t=>t.Address===email));
-  if(msg){
-   const detail=await (await fetch('http://127.0.0.1:54324/api/v1/message/'+msg.ID)).json();
-   link=(detail.Text||'').match(/https?:\/\/[^\s<>]+\/auth\/v1\/verify\?[^\s<>]+/)?.[0];
-  }
-  if(!link)await new Promise(r=>setTimeout(r,1000));
- }
- assert.ok(link,'Mailpit magic link missing');
- assert.equal(new URL(link).origin,base);
- const browser=await chromium.launch();
- try{
-  const page=await browser.newPage();
-  // Chromium in the hosted runner cannot always open the local Supabase gateway
-  // directly, although Node can reach it. Proxy only the genuine magic-link
-  // verification request through Playwright's API request context, preserving
-  // the actual 302 response and browser redirect/token-fragment processing.
-  await page.route('**/*',async route=>{
-   const target=new URL(route.request().url());
-   if(target.pathname!=='/auth/v1/verify'){await route.continue();return;}
-   // Node's local network namespace can reach Supabase even when headless
-   // Chromium cannot open the Docker-published gateway directly. Proxy the
-   // real one-time verification response, including its 302 Location, then
-   // let Chromium follow the redirect to the disposable callback page.
-   const upstream=await fetch(target.toString(),{redirect:'manual'});
-   const headers={};
-   for(const name of ['location','content-type','cache-control']){
-    const value=upstream.headers.get(name);if(value)headers[name]=value;
+  const email='mail-'+randomUUID()+'@example.com';
+  const browser=await chromium.launch();
+  try{
+   const page=await browser.newPage();
+   await page.route('**/*',async route=>{
+    const target=new URL(route.request().url());
+    if(target.origin!==base){await route.continue();return;}
+    const request=route.request(),headers=request.headers(),forward={};
+    for(const name of ['apikey','authorization','content-type','accept','x-client-info',
+     'x-supabase-api-version','prefer','access-control-request-method','access-control-request-headers']){
+     if(headers[name])forward[name]=headers[name];
+    }
+    const method=request.method();
+    const body=['GET','HEAD','OPTIONS'].includes(method)?undefined:request.postDataBuffer()||undefined;
+    const upstream=await fetch(target.toString(),{method,headers:forward,body,redirect:'manual'});
+    const responseHeaders={};
+    for(const [name,value] of upstream.headers.entries()){
+     if(!['connection','content-length','transfer-encoding','content-encoding','keep-alive'].includes(name))
+      responseHeaders[name]=value;
+    }
+    const responseBody=Buffer.from(await upstream.arrayBuffer());
+    console.log('LOCAL AUTH BROWSER PROXY '+method+' '+target.pathname+' '+upstream.status);
+    await route.fulfill({status:upstream.status,headers:responseHeaders,body:responseBody});
+   });
+   await page.goto('http://127.0.0.1:4173/tests/local-qa/auth-smoke-browser.html',{waitUntil:'domcontentloaded'});
+   const otp=await page.evaluate(async({root,anon,email})=>{
+    const{createClient}=await import('https://esm.sh/@supabase/supabase-js@2.49.4');
+    const client=createClient(root,anon);
+    const{data,error}=await client.auth.signInWithOtp({
+     email,options:{emailRedirectTo:'http://127.0.0.1:4173/auth-callback.html'}
+    });
+    if(error)throw Error('Browser OTP request failed: '+error.message);
+    return !!data;
+   },{root,anon,email});
+   assert.ok(otp,'Browser did not request a magic link');
+   let link;
+   for(let i=0;i<30&&!link;i++){
+    const r=await fetch('http://127.0.0.1:54324/api/v1/messages');
+    const data=await r.json();
+    const msg=data.messages.find(m=>m.To.some(t=>t.Address===email));
+    if(msg){
+     const detail=await (await fetch('http://127.0.0.1:54324/api/v1/message/'+msg.ID)).json();
+     link=(detail.Text||'').match(/https?:\\/\\/[^\\s<>]+\\/auth\\/v1\\/verify\\?[^\\s<>]+/)?.[0];
+    }
+    if(!link)await new Promise(r=>setTimeout(r,1000));
    }
-   const body=Buffer.from(await upstream.arrayBuffer());
-   console.log('MAGIC LINK VERIFY PROXY STATUS '+upstream.status);
-   await route.fulfill({status:upstream.status,headers,body});
-  });
+   assert.ok(link,'Mailpit magic link missing');
+   assert.equal(new URL(link).origin,base);
+
   await page.goto(link,{waitUntil:'domcontentloaded'});
   // The real callback exchanges the one-time PKCE code and redirects into
   // the authenticated professional dashboard. Verify the persisted browser
