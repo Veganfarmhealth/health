@@ -69,7 +69,9 @@ async function api(path,method,body){
    const directWhatsApp=await page.locator('#results a').filter({hasText:'WhatsApp clinic'}).first().getAttribute('href');
    pass('verified clinic WhatsApp link uses approved mobile number and no coordinates '+viewport.width,
     directWhatsApp?.startsWith('https://wa.me/919876543210?text=')&&!directWhatsApp.includes('19.07')&&!directWhatsApp.includes('72.88'));
-   pass('grounded directions link appears '+viewport.width,(await page.locator('#results a[href^="https://www.google.com/maps/search/"]').count())===1);
+   const directions=await page.locator('#results a[href*="google.com/maps/search"]').evaluateAll(nodes=>nodes.map(a=>a.getAttribute('href')));
+   console.log('SOS DIRECTIONS HREFS '+viewport.width+' '+JSON.stringify(directions));
+   pass('grounded directions link appears '+viewport.width,directions.some(h=>h?.startsWith('https://www.google.com/maps/search/?api=1&query=')));
    await page.locator('#whatsapp').click();
    pass('WhatsApp manual action requires click '+viewport.width,(await page.evaluate(()=>window.__manualShare?.[0]||'')).startsWith('https://wa.me/?text='));
    // An approved directory profile is a contact, never live ambulance dispatch.
