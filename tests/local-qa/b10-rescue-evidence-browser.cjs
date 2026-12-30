@@ -73,23 +73,7 @@ async function visit(browser,person,emergency){
     await page.getByText('No quarantined evidence recorded',{exact:false}).isVisible());
    const bytes=Buffer.from('%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF\n');
    await page.locator('#description').fill('Synthetic private evidence checked through a real Chromium upload');
-   if(process.env.QA_BROWSER==='webkit'){
-    // Work around intermittent WebKit native file-transfer page closure.
-    // Use a genuine File on the real input, dispatch its native events, then
-    // retain the real pointer click and assert the real private upload response.
-    await page.evaluate(({name,type,encoded})=>{
-     const input=document.getElementById('file');
-     const binary=atob(encoded),raw=new Uint8Array(binary.length);
-     for(let i=0;i<binary.length;i++)raw[i]=binary.charCodeAt(i);
-     const transfer=new DataTransfer();
-     transfer.items.add(new File([raw],name,{type}));
-     input.files=transfer.files;
-     input.dispatchEvent(new Event('input',{bubbles:true}));
-     input.dispatchEvent(new Event('change',{bubbles:true}));
-    },{name:'synthetic-rescue-proof.pdf',type:'application/pdf',encoded:bytes.toString('base64')});
-   }else{
-    await page.locator('#file').setInputFiles({name:'synthetic-rescue-proof.pdf',mimeType:'application/pdf',buffer:bytes});
-   }
+   await page.locator('#file').setInputFiles({name:'synthetic-rescue-proof.pdf',mimeType:'application/pdf',buffer:bytes});
    console.log('B10 EVIDENCE FILE SELECTED '+JSON.stringify(await page.locator('#file').evaluate(el=>({files:el.files.length,name:el.files[0]?.name,size:el.files[0]?.size,type:el.files[0]?.type}))));
    const submit=page.locator('#submit');
    const beforeClick=await submit.evaluate(el=>{
@@ -121,9 +105,16 @@ async function visit(browser,person,emergency){
     clickCheck.rect.width>0&&clickCheck.rect.height>0&&clickCheck.inViewport&&
     clickCheck.stable&&clickCheck.animations===0&&clickCheck.hitTarget,
     'WebKit upload button must be visible, enabled, stable and receive pointer input');
-   await page.mouse.click(clickCheck.rect.x+clickCheck.rect.width/2,
-    clickCheck.rect.y+clickCheck.rect.height/2);
-   await page.getByText('Evidence privately received into quarantine.',{exact:false}).waitFor({timeout:30000});
+   try{
+    await submit.click({timeout:15000});
+    await page.getByText('Evidence privately received into quarantine.',{exact:false}).waitFor({timeout:30000});
+   }catch(error){
+    console.log('B10 EVIDENCE POST CLICK DIAGNOSTIC '+JSON.stringify({
+     pageClosed:page.isClosed(),browserConnected:browser.isConnected(),events:errors,
+     url:page.isClosed()?null:page.url(),error:String(error.message).slice(0,240)
+    }));
+    throw error;
+   }
    pass('owner submits actual file and sees quarantined metadata',
     await page.locator('#items .entry').count()===1&&
     (await page.locator('#items').innerText()).includes('quarantined'));
