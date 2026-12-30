@@ -15,6 +15,7 @@ on:
       - 'tests/local-qa/b18-login-role-browser.cjs'
       - 'tests/local-qa/historical-foundation.sql'
       - 'tests/local-qa/auth-smoke.cjs'
+      - 'tests/local-qa/auth-smoke-browser.html'
       - 'tests/local-qa/authorization.cjs'
   workflow_dispatch:
 
