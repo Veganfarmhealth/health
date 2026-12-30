@@ -40,6 +40,14 @@ async function api(path, body, token=key, method='POST', apikey=key) {
  const browser=await chromium.launch();
  try{
   const page=await browser.newPage();
+  // Chromium in the hosted runner cannot always open the local Supabase gateway
+  // directly, although Node can reach it. Proxy only the genuine magic-link
+  // verification request through Playwright's API request context, preserving
+  // the actual 302 response and browser redirect/token-fragment processing.
+  await page.route('http://127.0.0.1:54321/auth/v1/verify?**',async route=>{
+   const response=await route.fetch({maxRedirects:0});
+   await route.fulfill({response});
+  });
   await page.goto(link);
   const params=new URLSearchParams(new URL(page.url()).hash.slice(1));
   const token=params.get('access_token');
