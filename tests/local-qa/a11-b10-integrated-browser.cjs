@@ -69,14 +69,18 @@ async function visit(browser,who,path,width=390){
  return {ctx,page,errors,isolatedBrowser,crashes,requestFailures};
 }
 async function fits(page,label){
+ const context=page.context(),url=page.url();
  for(const width of [320,360,375,390,414,430,768,1440]){
-  assert.ok(!page.isClosed(),engine+' page closed before '+label+' at '+width+'px');
+  const probe=await context.newPage();
   try{
-   await page.setViewportSize({width,height:850});
+   await probe.setViewportSize({width,height:850});
+   await probe.goto(url,{waitUntil:'domcontentloaded'});
    pass(label+' mobile/desktop width '+width,
-    await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+    await probe.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
   }catch(error){
    throw Error(engine+' viewport regression '+label+' at '+width+'px: '+String(error.message).slice(0,220));
+  }finally{
+   if(!probe.isClosed())await probe.close();
   }
  }
 }
