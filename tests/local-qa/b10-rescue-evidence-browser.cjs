@@ -73,7 +73,24 @@ async function visit(browser,person,emergency){
     await page.getByText('No quarantined evidence recorded',{exact:false}).isVisible());
    const bytes=Buffer.from('%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF\n');
    await page.locator('#description').fill('Synthetic private evidence checked through a real Chromium upload');
-   await page.locator('#file').setInputFiles({name:'synthetic-rescue-proof.pdf',mimeType:'application/pdf',buffer:bytes});
+   if(process.env.QA_BROWSER==='webkit'){
+    // Work around intermittent WebKit native file-transfer page closure.
+    // Use a genuine File on the real input, dispatch its native events, then
+    // retain the real pointer click and assert the real private upload response.
+    await page.evaluate(({name,type,encoded})=>{
+     const input=document.getElementById('file');
+     const binary=atob(encoded),raw=new Uint8Array(binary.length);
+     for(let i=0;i<binary.length;i++)raw[i]=binary.charCodeAt(i);
+     const transfer=new DataTransfer();
+     transfer.items.add(new File([raw],name,{type}));
+     input.files=transfer.files;
+     input.dispatchEvent(new Event('input',{bubbles:true}));
+     input.dispatchEvent(new Event('change',{bubbles:true}));
+    },{name:'synthetic-rescue-proof.pdf',type:'application/pdf',encoded:bytes.toString('base64')});
+   }else{
+    await page.locator('#file').setInputFiles({name:'synthetic-rescue-proof.pdf',mimeType:'application/pdf',buffer:bytes});
+   }
+   console.log('B10 EVIDENCE FILE SELECTED '+JSON.stringify(await page.locator('#file').evaluate(el=>({files:el.files.length,name:el.files[0]?.name,size:el.files[0]?.size,type:el.files[0]?.type}))));
    const submit=page.locator('#submit');
    const beforeClick=await submit.evaluate(el=>{
     const s=getComputedStyle(el),r=el.getBoundingClientRect();
