@@ -10,13 +10,15 @@ async function api(path,method,body){
  let data=null;try{data=await r.json()}catch{}return{ok:r.ok,data};
 }
 (async()=>{
- const now=new Date().toISOString();
- const clinic=(name,services,species,approved,published)=>({name,doctor_details:'Synthetic emergency listing',address:'QA Avenue',city:'Mumbai',state:'Maharashtra',pin_code:'400001',phone:'02223456789',whatsapp:name==='QA Emergency Dog Hospital'?'9876543210':null,latitude:19.07,longitude:72.88,consultation_fee_paise:0,services,species,doctor_name:'QA Doctor',registration_number:'QA-ONLY',registration_authority:'QA',identity_checked_at:now,registration_checked_at:now,qualifications_checked_at:now,clinic_checked_at:now,verification_status:approved?'approved':'pending',active:true,published});
+ const now=new Date().toISOString(),suffix=randomUUID().slice(0,8);
+ const emergencyClinic='QA Emergency Dog Hospital '+suffix,nonEmergencyClinic='QA Non Emergency Clinic '+suffix,catEmergencyClinic='QA Cat Emergency Clinic '+suffix,unpublishedClinic='QA Unpublished Emergency '+suffix;
+ const ambulanceDog='QA Ambulance Dog '+suffix,transportDog='QA Transport Dog '+suffix,pendingAmbulance='QA Pending Ambulance '+suffix,ambulanceCat='QA Ambulance Cat '+suffix,otherAreaTransport='QA Other Area Transport '+suffix;
+ const clinic=(name,services,species,approved,published)=>({name,doctor_details:'Synthetic emergency listing',address:'QA Avenue',city:'Mumbai',state:'Maharashtra',pin_code:'400001',phone:'02223456789',whatsapp:name.startsWith('QA Emergency Dog Hospital ')?'9876543210':null,latitude:19.07,longitude:72.88,consultation_fee_paise:0,services,species,doctor_name:'QA Doctor',registration_number:'QA-ONLY',registration_authority:'QA',identity_checked_at:now,registration_checked_at:now,qualifications_checked_at:now,clinic_checked_at:now,verification_status:approved?'approved':'pending',active:true,published});
  const seeded=await api('/rest/v1/clinics?select=*','POST',[
- clinic('QA Emergency Dog Hospital',['emergency','consultation'],['Dog'],true,true),
- clinic('QA Non Emergency Clinic',['consultation'],['Dog'],true,true),
- clinic('QA Cat Emergency Clinic',['emergency'],['Cat'],true,true),
- clinic('QA Unpublished Emergency',['emergency'],['Dog'],true,false)]);
+ clinic(emergencyClinic,['emergency','consultation'],['Dog'],true,true),
+ clinic(nonEmergencyClinic,['consultation'],['Dog'],true,true),
+ clinic(catEmergencyClinic,['emergency'],['Cat'],true,true),
+ clinic(unpublishedClinic,['emergency'],['Dog'],true,false)]);
  assert.ok(seeded.ok&&seeded.data.length===4,'synthetic directory fixtures');
  // Genuine anonymous directory query, with synthetic reviewers and reviewed/not-reviewed
  // transport providers in a dedicated QA PIN; never put these into production.
@@ -29,11 +31,11 @@ async function api(path,method,body){
   reviewed_by:approved?reviewer.data.id:null,verified_at:approved?now:null
  });
  const network=await api('/rest/v1/healthcare_network_providers?select=*','POST',[
-  provider('QA Ambulance Dog','animal_ambulance','400099',['Dog'],true),
-  provider('QA Transport Dog','animal_transport','400099',['Dog'],true),
-  provider('QA Pending Ambulance','animal_ambulance','400099',['Dog'],false),
-  provider('QA Ambulance Cat','animal_ambulance','400099',['Cat'],true),
-  provider('QA Other Area Transport','animal_transport','400098',['Dog'],true)]);
+  provider(ambulanceDog,'animal_ambulance','400099',['Dog'],true),
+  provider(transportDog,'animal_transport','400099',['Dog'],true),
+  provider(pendingAmbulance,'animal_ambulance','400099',['Dog'],false),
+  provider(ambulanceCat,'animal_ambulance','400099',['Cat'],true),
+  provider(otherAreaTransport,'animal_transport','400098',['Dog'],true)]);
  assert.ok(network.ok&&network.data.length===5,'synthetic healthcare transport fixtures');
  const browser=await (process.env.QA_BROWSER==='webkit'?webkit:chromium).launch({headless:true});
  try{
@@ -59,9 +61,9 @@ async function api(path,method,body){
     (await page.evaluate(()=>window.__geoCount))===1&&await page.locator('#city').evaluate(el=>document.activeElement===el));
    await page.locator('#city').fill('Mumbai');await page.locator('#species').selectOption('Dog');
    await page.locator('#search').click();
-   await page.locator('#results').getByRole('heading',{name:'QA Emergency Dog Hospital'}).first().waitFor({timeout:30000});
+   await page.locator('#results').getByRole('heading',{name:emergencyClinic}).first().waitFor({timeout:30000});
    const results=await page.locator('#results').innerText();
-   pass('only approved matching emergency species appears '+viewport.width,results.includes('QA Emergency Dog Hospital')&&!results.includes('QA Non Emergency Clinic')&&!results.includes('QA Cat Emergency Clinic')&&!results.includes('QA Unpublished Emergency'));
+   pass('only approved matching emergency species appears '+viewport.width,results.includes(emergencyClinic)&&!results.includes(nonEmergencyClinic)&&!results.includes(catEmergencyClinic)&&!results.includes(unpublishedClinic));
    pass('no response time or dispatch promised '+viewport.width,results.includes('Availability NOT confirmed')&&!results.includes('minutes away'));
    const landlineLinks=await page.locator('#results a[href^="tel:"]').evaluateAll(nodes=>nodes.map(a=>a.getAttribute('href')));
    console.log('SOS LANDLINE HREFS '+viewport.width+' '+JSON.stringify(landlineLinks));
@@ -76,18 +78,18 @@ async function api(path,method,body){
    pass('WhatsApp manual action requires click '+viewport.width,(await page.evaluate(()=>window.__manualShare?.[0]||'')).startsWith('https://wa.me/?text='));
    // An approved directory profile is a contact, never live ambulance dispatch.
    await page.locator('#pin').fill('400099');await page.locator('#search').click();
-   await page.getByRole('heading',{name:'QA Ambulance Dog'}).waitFor({timeout:30000});
+   await page.getByRole('heading',{name:ambulanceDog}).waitFor({timeout:30000});
    const transport=await page.locator('#transportResults').innerText();
-   pass('verified ambulance and transport categories shown '+viewport.width,transport.includes('QA Ambulance Dog')&&transport.includes('QA Transport Dog'));
-   pass('unreviewed and other-species transport excluded '+viewport.width,!transport.includes('QA Pending Ambulance')&&!transport.includes('QA Ambulance Cat'));
-   pass('other PIN transport excluded '+viewport.width,!transport.includes('QA Other Area Transport'));
+   pass('verified ambulance and transport categories shown '+viewport.width,transport.includes(ambulanceDog)&&transport.includes(transportDog));
+   pass('unreviewed and other-species transport excluded '+viewport.width,!transport.includes(pendingAmbulance)&&!transport.includes(ambulanceCat));
+   pass('other PIN transport excluded '+viewport.width,!transport.includes(otherAreaTransport));
    pass('transport contacts have clickable phone links '+viewport.width,(await page.locator('#transportResults a[href^="tel:"]').count())===2);
    pass('transport contacts have grounded direction links '+viewport.width,(await page.locator('#transportResults a[href^="https://www.google.com/maps/search/"]').count())===2);
    pass('no ambulance dispatch or live response time claimed '+viewport.width,transport.includes('Availability NOT confirmed')&&!transport.includes('minutes away')&&(await page.locator('#transportStatus').innerText()).includes('no dispatch was initiated'));
    await page.locator('#species').selectOption('Cat');await page.locator('#search').click();
-   await page.getByRole('heading',{name:'QA Ambulance Cat'}).waitFor({timeout:30000});
+   await page.getByRole('heading',{name:ambulanceCat}).waitFor({timeout:30000});
    const cats=await page.locator('#transportResults').innerText();
-   pass('transport contacts respect selected species '+viewport.width,cats.includes('QA Ambulance Cat')&&!cats.includes('QA Ambulance Dog')&&!cats.includes('QA Transport Dog'));
+   pass('transport contacts respect selected species '+viewport.width,cats.includes(ambulanceCat)&&!cats.includes(ambulanceDog)&&!cats.includes(transportDog));
    // A transport service failure must not leave an older provider card visible.
    await page.route('**/rest/v1/healthcare_network_providers**',route=>route.abort('failed'));
    await page.locator('#search').click();
@@ -114,10 +116,10 @@ async function api(path,method,body){
    await page.locator('#city').fill('');await page.locator('#pin').fill('');
    await page.locator('#species').selectOption('Dog');
    await page.locator('#quickHelp').click();
-   await page.locator('#results').getByRole('heading',{name:'QA Emergency Dog Hospital'}).first().waitFor({timeout:30000});
+   await page.locator('#results').getByRole('heading',{name:emergencyClinic}).first().waitFor({timeout:30000});
    const gpsOnly=await page.locator('#results').innerText();
    pass('one-tap permitted approximate GPS finds verified species-capable clinic '+viewport.width,
-    gpsOnly.includes('QA Emergency Dog Hospital')&&gpsOnly.includes('Availability NOT confirmed'));
+    gpsOnly.includes(emergencyClinic)&&gpsOnly.includes('Availability NOT confirmed'));
    pass('SOS shortcut does not expose precise coordinates or dispatch request '+viewport.width,
     !gpsOnly.includes('19.07')&&!gpsOnly.includes('72.88')&&
     (await page.locator('#quickStatus').innerText()).includes('Availability is not confirmed'));
