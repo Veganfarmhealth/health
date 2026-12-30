@@ -44,7 +44,7 @@ async function api(path, body, token=key, method='POST', apikey=key) {
   // directly, although Node can reach it. Proxy only the genuine magic-link
   // verification request through Playwright's API request context, preserving
   // the actual 302 response and browser redirect/token-fragment processing.
-  await page.route('http://127.0.0.1:54321/auth/v1/verify?**',async route=>{
+  await page.route('**/auth/v1/verify**',async route=>{
    const response=await route.fetch({maxRedirects:0});
    await route.fulfill({response});
   });
