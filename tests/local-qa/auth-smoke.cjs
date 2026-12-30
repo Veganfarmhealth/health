@@ -23,7 +23,7 @@ async function api(path, body, token=key, method='POST', apikey=key) {
   console.log('PASS genuine password session and refresh: '+role+' (identity only; role not assigned)');
  }
  const email='mail-'+randomUUID()+'@example.com';
- await api('/auth/v1/otp',{email,create_user:true});
+ await api('/auth/v1/otp?redirect_to='+encodeURIComponent('http://127.0.0.1:4173/auth-callback.html'),{email,create_user:true});
  let link;
  for(let i=0;i<30&&!link;i++){
   const r=await fetch('http://127.0.0.1:54324/api/v1/messages');
@@ -44,9 +44,21 @@ async function api(path, body, token=key, method='POST', apikey=key) {
   // directly, although Node can reach it. Proxy only the genuine magic-link
   // verification request through Playwright's API request context, preserving
   // the actual 302 response and browser redirect/token-fragment processing.
-  await page.route('**/auth/v1/verify**',async route=>{
-   const response=await route.fetch({maxRedirects:0});
-   await route.fulfill({response});
+  await page.route('**/*',async route=>{
+   const target=new URL(route.request().url());
+   if(target.pathname!=='/auth/v1/verify'){await route.continue();return;}
+   // Node's local network namespace can reach Supabase even when headless
+   // Chromium cannot open the Docker-published gateway directly. Proxy the
+   // real one-time verification response, including its 302 Location, then
+   // let Chromium follow the redirect to the disposable callback page.
+   const upstream=await fetch(target.toString(),{redirect:'manual'});
+   const headers={};
+   for(const name of ['location','content-type','cache-control']){
+    const value=upstream.headers.get(name);if(value)headers[name]=value;
+   }
+   const body=Buffer.from(await upstream.arrayBuffer());
+   console.log('MAGIC LINK VERIFY PROXY STATUS '+upstream.status);
+   await route.fulfill({status:upstream.status,headers,body});
   });
   await page.goto(link);
   const params=new URLSearchParams(new URL(page.url()).hash.slice(1));
