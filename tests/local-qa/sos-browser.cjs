@@ -65,15 +65,16 @@ async function api(path,method,body){
    const results=await page.locator('#results').innerText();
    pass('only approved matching emergency species appears '+viewport.width,results.includes(emergencyClinic)&&!results.includes(nonEmergencyClinic)&&!results.includes(catEmergencyClinic)&&!results.includes(unpublishedClinic));
    pass('no response time or dispatch promised '+viewport.width,results.includes('Availability NOT confirmed')&&!results.includes('minutes away'));
-   const landlineLinks=await page.locator('#results a[href^="tel:"]').evaluateAll(nodes=>nodes.map(a=>a.getAttribute('href')));
+   const clinicCard=page.locator('#results article').filter({hasText:emergencyClinic});
+   const landlineLinks=await clinicCard.locator('a[href^="tel:"]').evaluateAll(nodes=>nodes.map(a=>a.getAttribute('href')));
    console.log('SOS LANDLINE HREFS '+viewport.width+' '+JSON.stringify(landlineLinks));
    pass('Indian landline has international callable format '+viewport.width,landlineLinks.includes('tel:+912223456789'));
    const directWhatsApp=await page.locator('#results a').filter({hasText:'WhatsApp clinic'}).first().getAttribute('href');
    pass('verified clinic WhatsApp link uses approved mobile number and no coordinates '+viewport.width,
     directWhatsApp?.startsWith('https://wa.me/919876543210?text=')&&!directWhatsApp.includes('19.07')&&!directWhatsApp.includes('72.88'));
-   const directions=await page.locator('#results a[href*="google.com/maps/search"]').evaluateAll(nodes=>nodes.map(a=>a.getAttribute('href')));
+   const directions=await clinicCard.locator('a[href*="google.com/maps/search"]').evaluateAll(nodes=>nodes.map(a=>a.getAttribute('href')));
    console.log('SOS DIRECTIONS HREFS '+viewport.width+' '+JSON.stringify(directions));
-   pass('grounded directions link appears '+viewport.width,directions.some(h=>h?.startsWith('https://www.google.com/maps/search/?api=1&query=')));
+   pass('grounded directions link appears '+viewport.width,directions.length===1&&directions[0].includes(encodeURIComponent(emergencyClinic)));
    await page.locator('#whatsapp').click();
    pass('WhatsApp manual action requires click '+viewport.width,(await page.evaluate(()=>window.__manualShare?.[0]||'')).startsWith('https://wa.me/?text='));
    // An approved directory profile is a contact, never live ambulance dispatch.
@@ -83,8 +84,12 @@ async function api(path,method,body){
    pass('verified ambulance and transport categories shown '+viewport.width,transport.includes(ambulanceDog)&&transport.includes(transportDog));
    pass('unreviewed and other-species transport excluded '+viewport.width,!transport.includes(pendingAmbulance)&&!transport.includes(ambulanceCat));
    pass('other PIN transport excluded '+viewport.width,!transport.includes(otherAreaTransport));
-   pass('transport contacts have clickable phone links '+viewport.width,(await page.locator('#transportResults a[href^="tel:"]').count())===2);
-   pass('transport contacts have grounded direction links '+viewport.width,(await page.locator('#transportResults a[href^="https://www.google.com/maps/search/"]').count())===2);
+    const ambulanceCard=page.locator('#transportResults article').filter({hasText:ambulanceDog});
+    const transportCard=page.locator('#transportResults article').filter({hasText:transportDog});
+    const ownPhoneCount=await ambulanceCard.locator('a[href^="tel:"]').count()+await transportCard.locator('a[href^="tel:"]').count();
+    pass('transport contacts have clickable phone links '+viewport.width,ownPhoneCount===2);
+    const ownDirectionCount=await ambulanceCard.locator('a[href^="https://www.google.com/maps/search/"]').count()+await transportCard.locator('a[href^="https://www.google.com/maps/search/"]').count();
+    pass('transport contacts have grounded direction links '+viewport.width,ownDirectionCount===2);
    pass('no ambulance dispatch or live response time claimed '+viewport.width,transport.includes('Availability NOT confirmed')&&!transport.includes('minutes away')&&(await page.locator('#transportStatus').innerText()).includes('no dispatch was initiated'));
    await page.locator('#species').selectOption('Cat');await page.locator('#search').click();
    await page.getByRole('heading',{name:ambulanceCat}).waitFor({timeout:30000});
