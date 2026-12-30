@@ -82,3 +82,47 @@ These are selective additions; the original B branch and historical migrations r
 **WebKit evidence browser diagnosis:** C-20 diagnostic run [52582986988](https://github.com/Veganfarmhealth/health/actions/runs/52582986988) recorded the submit button as visible, enabled, not hidden, with a nonzero bounding box and no active animations immediately before the action. The WebKit page then closed during Playwright `scrollIntoViewIfNeeded`; the failure was `Target page, context or browser has been closed`. This corrects the earlier interpretation: the button's CSS visibility was not shown to be the root cause. The page/browser closure is confirmed; its underlying engine or test interaction cause remains unproven. C-20 [commit 7ab7a61](https://github.com/Veganfarmhealth/health/commit/7ab7a6115870ace5c4b710ed2846ef57ce15bfe1) adds crash/close/disconnect event capture and replaces Playwright's helper scroll with native page scrolling before the same real click. Exact fresh replay [52583793020](https://github.com/Veganfarmhealth/health/actions/runs/52583793020) and Auth [52583793222](https://github.com/Veganfarmhealth/health/actions/runs/52583793222) were pending/in progress at this checkpoint; no result inferred.
 
 **No certification promotion:** Feature 08 remains PARTIAL pending C-20 runtime/browser tests. Feature 07/15 remains PARTIAL pending WebKit pass and operational acceptance. All original 19 feature classifications remain unchanged until evidence is complete.
+
+## C-20 execution cycle 3 — 30 December 2026
+
+### Exact current refs and safety boundary
+- C-20 branch HEAD at this checkpoint: c50718b13d1d4250a0fcead454834683263ed3fc.
+- Production main: b82d8128e0ca3fc776cfd4adc68c29f5da282e67, unchanged; GitHub reports protected=false.
+- B emergency branch has advanced since the originally requested a86c7a8d to b8e61c0209830933e36a37af9bcf6813b96e14e7. C-20 was compared against that current head. Nine core B-10 files (Edge Function, quarantine migration, backend test, rescue UI, handover UI, grievance test, B-13 trust-independence test) match C-20 byte-for-byte. The WebKit browser test intentionally differs only for C-20 diagnostics and CI stability work. Comparison against the old B merge-base shows 54 commits ahead / 133 behind C-20's prior baseline; current comparison against RC a7cf5190 is 54 ahead / 46 behind. Do not blindly merge the divergent branch.
+- A clinical branch remains at f66868550dde958e536163fcaaf18715d2b200e6. Its four core clinical migrations are present unchanged on C-20; its implementation pages animal-health-id.html, animal-caregiver.html and vetnow.html are also matched. Clinical test differences were reviewed: C-20 retains additional signed-capability expiry/session tests and overlapping-refresh revocation coverage. These are selective reconciliations, not proof of complete integrated certification.
+
+### Exact evidence from the latest completed full replay
+[Run 52593597588](https://github.com/Veganfarmhealth/health/actions/runs/52593597588), exact SHA 15b892411ec72e5a14848839d89af0ec2970dd50, concluded FAILED. The SQL migration replay itself succeeded; 110 repository migrations were discovered and replayed on disposable local Supabase. The later browser/acceptance stage failed.
+
+Verified sub-results from that run:
+- Feature 08 pricing authorization: 30/30 passed, including direct table-update denial, administrator RPC, report privacy/moderation/audit and evidence invalidation.
+- Feature 08 administrator browser: 9 assertions passed through real local Auth, more-than-500 price loading, approve/revoke, report review and resolve. The final public pagination assertion failed because the test expected 502 rows although only 501 synthetic reviewed consultation fixtures matched the selected filters. The assertion was corrected to 501; no production code change was needed for this count mismatch.
+- B-10 evidence API: 32 assertions passed, covering ownership, denied foreign access, invalid file signatures, size/MIME checks, private quarantine, duplicate retry, admin review boundaries, direct download/signing denial and session revocation.
+- B-10 Chromium browser: 11 assertions passed.
+- WebKit evidence browser remained intermittent. One run passed real file upload, quarantine metadata, responsive widths and outsider/signed-out denial after pointer precondition checks; a later isolated WebKit retry closed the page during file-input inspection. C-20 now uses a genuine File object on the real input via DataTransfer for WebKit only, dispatches the normal input/change events, and retains the real pointer click plus the actual private Edge upload/response assertion. This is a test-transport workaround, not a forced click and not a certification pass.
+- Additional integrated WebKit failures on that run: SOS callable landline assertion, and receiving-clinic handover page/context closure. Queue WebKit passed; SOS Chromium passed. The SOS test now logs actual tel: hrefs for diagnosis; the receiving-handover failure remains open.
+- Pricing public pagination test corrected in [commit 280eb63](https://github.com/Veganfarmhealth/health/commit/280eb63ab879ce15c64cb3e7395f07f90f7cc667).
+- WebKit file-input diagnostic/test change [commit fde52d1](https://github.com/Veganfarmhealth/health/commit/fde52d123cffe789a9d632e74895598d2534f8e8); SOS callable-href diagnostic [commit 9d3eb07](https://github.com/Veganfarmhealth/health/commit/9d3eb07cc04e96175fb02aa2fd792ca5f73a968e).
+
+### B-18 login and role dashboard integration
+C-20 selectively imported B-18's two-option login chooser, clinic receptionist invitation RPC, role-specific professional dashboard, clinic-scoped team management and role-boundary browser tests. Changes are on C-20 only:
+- Login chooser: [b707775](https://github.com/Veganfarmhealth/health/commit/b707775c27f5c01c4975c51e53714e83a7a7ac41).
+- B-18 invitation migration: [4276df3](https://github.com/Veganfarmhealth/health/commit/4276df3a32057c2278e126d6d09025e0e8649448).
+- B-18 browser acceptance: [041cadf](https://github.com/Veganfarmhealth/health/commit/041cadf630c43a40327fa1171a3d6e6ff25afd74).
+- Isolated B-18 workflow targeting C-20: [fe5dd1b](https://github.com/Veganfarmhealth/health/commit/fe5dd1bdd706d7d205534448bf2dccddfb8aa43f).
+- Role-scoped team management and professional dashboard: [2b915b1](https://github.com/Veganfarmhealth/health/commit/2b915b119775f4794b166710def533e5ebfd21da), [c806cff](https://github.com/Veganfarmhealth/health/commit/c806cff678d0e2220994fa3c09bd9d8374eeec4e).
+- Public login entry points and sanitized Auth smoke diagnostics: [252726f](https://github.com/Veganfarmhealth/health/commit/252726f3e9aae1c879c00cfd8398d39b0f77c85f), [c50718b](https://github.com/Veganfarmhealth/health/commit/c50718b13d1d4250a0fcead454834683263ed3fc).
+
+The previous B-18 run [52589244725](https://github.com/Veganfarmhealth/health/actions/runs/52589244725) failed in the Auth smoke step before the role-dashboard browser tests; the previous test suppressed the cause. C-20 changed the catch to emit only a sanitized endpoint/status error. The new exact-current-HEAD B-18 workflow [52685030532](https://github.com/Veganfarmhealth/health/actions/runs/52685030532) and full replay [52685030547](https://github.com/Veganfarmhealth/health/actions/runs/52685030547) were pending at checkpoint time. No B-18 pass is claimed.
+
+### Fresh C-20 workflow queue
+- [Full disposable replay 52685030547](https://github.com/Veganfarmhealth/health/actions/runs/52685030547), SHA c50718b13d1d4250a0fcead454834683263ed3fc: pending.
+- [B-18 login/role QA 52685030532](https://github.com/Veganfarmhealth/health/actions/runs/52685030532), same SHA: pending.
+- [Feature 11 Digital Reception 52685020327](https://github.com/Veganfarmhealth/health/actions/runs/52685020327), SHA c806cff678d0e2220994fa3c09bd9d8374eeec4e: in progress at checkpoint, not the current C-20 HEAD.
+- Prior run [52684652221](https://github.com/Veganfarmhealth/health/actions/runs/52684652221) was cancelled when subsequent C-20 commits superseded its SHA; no conclusion inferred.
+
+### Production branch protection — administrator action requested
+GitHub still reports main protected=false. C-20 did not change repository administration or production code. A request was added to existing release-gate issue [#10](https://github.com/Veganfarmhealth/health/issues/10), asking an authorized repository administrator to require PR review, exact release status checks, up-to-date branches, and block force pushes/deletion/bypass. The connected integration cannot set or verify administrator-only protection; this gate remains OPEN.
+
+### Certification decision
+All 19 original feature statuses remain as previously recorded: no feature is promoted to PASS from these component assertions. Feature 08 remains PARTIAL pending current exact-SHA full replay and browser completion. Feature 07/15 remains PARTIAL pending WebKit evidence and receiving-clinic handover acceptance. Feature 01/02/10 role dashboard enhancement is integrated on C-20 but awaits the new B-18 workflow. Feature 18 remains BLOCKED pending admin branch protection, independent security review, hosted parity and restore evidence. Physical Android/iOS camera/GPS, real clinic/provider, hosted identity/storage, medical signed URL revocation, and real operational acceptance remain separately blocked/not tested. No hosted database writes, production merge, payment activation or emergency dispatch occurred.
