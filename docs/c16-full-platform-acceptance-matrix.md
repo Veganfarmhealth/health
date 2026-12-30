@@ -143,3 +143,26 @@ These results verify the tested local database, role and browser journeys, inclu
 ### Feature 08 — public pricing access and administrator browser acceptance
 
 On exact C-20 SHA 90bf6334f06c4b5763c866071cdf837d0345c920, workflow [52688287397](https://github.com/Veganfarmhealth/health/actions/runs/52688287397) reported all nine pricing administrator browser assertions passed. The actual admin page authenticated with a real local platform-admin session; loaded more than 500 entries; approved and revoked through the restricted RPC; reviewed and resolved discrepancies; and completed with no JavaScript exceptions. The public directory returned HTTP 200 without a login redirect and paginated all 500+ reviewed prices. This exposed and verified the correction that removed the customer auth guard from the public pricing directory. The full workflow still failed later in unrelated WebKit/rescue handover acceptance, so Feature 08 remains PARTIAL pending a successful current-head full replay and complete release gates.
+
+
+### C-20 expanded feature-sweep evidence — exact SHA 349e (30 December 2026)
+
+The expanded disposable local QA/browser run [52688898279](https://github.com/Veganfarmhealth/health/actions/runs/52688898279) produced these successful component results before its overall failure:
+
+| Original feature area | Exact component result |
+|---|---|
+| Authorization / account roles | 38 assertions passed |
+| Feature 07/12 ownerless rescue identity | 36 passed |
+| Feature 10 doctor dashboard | 11 passed; professional onboarding browser 50 passed; doctor schedule browser 8 passed |
+| Feature 12 identity corrections | 13 passed |
+| Feature 13 structured prescriptions | 18 passed; private medical storage 20 passed; file format 10 passed; quarantine authorization 11 passed; vaccination 10 passed |
+| Feature 14 AI rate-limit boundary | 14 local SQL assertions passed; no AI inference or paid provider is certified |
+| Feature 16 live clinic queue | 74 API assertions passed; authenticated browser 35 passed |
+| Feature 17 network/provider | network auth 22 passed; provider edit privacy 59 passed; provider edit browser 16 passed; referral auth 33 passed; destination inbox 31 passed |
+| Feature 19 accessibility | 114 authenticated axe scans / 259 checks passed on simulated viewports |
+| Cross-feature customer-to-clinical journey | 38 passed; manual QR scan only |
+| Feature 15 public SOS | 50 passed; synthetic providers only, no live dispatch |
+
+The overall workflow remains **FAILED**, not certified. The added Feature 03 identity-review assertion was over-strict: it required the entire pending case queue to contain exactly one item, even though earlier test suites had created independent cases. The test is corrected to locate the specific second synthetic application by its application ID. The B09 professional-verification browser test was also mistakenly placed in the API-only step before Playwright was installed; it has been moved to the browser step. Commits: [0e0dbbc](https://github.com/Veganfarmhealth/health/commit/0e0dbbc21229d1efce65d7cfe4da3383cadc950b) and [e2a1492](https://github.com/Veganfarmhealth/health/commit/e2a1492d155055bce9b153a79994991e2bd4b64e).
+
+Browser findings on this exact SHA: A11/B10 integrated Chromium passed 47 assertions. WebKit completed the Trust Score, customer care and attendance responsive checks, then its page/context closed during the receiving-clinic handover status wait. The independent B10 evidence WebKit test also closed during the post-upload verification. The SOS test passed its first invocation; a later invocation found stale synthetic rows from the earlier run and failed a global phone-link count. Latest C-20 changes scope SOS assertions to the unique fixture and add explicit WebKit closure diagnostics; these changes require a fresh run before any promotion.
