@@ -60,11 +60,20 @@ async function api(path, body, token=key, method='POST', apikey=key) {
    console.log('MAGIC LINK VERIFY PROXY STATUS '+upstream.status);
    await route.fulfill({status:upstream.status,headers,body});
   });
-  await page.goto(link);
-  const params=new URLSearchParams(new URL(page.url()).hash.slice(1));
-  const token=params.get('access_token');
-  assert.ok(token,'Magic link did not issue browser session');
-  assert.equal((await api('/auth/v1/user',undefined,token,'GET')).email,email);
-  console.log('PASS Mailpit genuine magic-link browser navigation and Auth user verification');
+  await page.goto(link,{waitUntil:'domcontentloaded'});
+  // The real callback exchanges the one-time PKCE code and redirects into
+  // the authenticated professional dashboard. Verify the persisted browser
+  // session there rather than assuming implicit-flow hash tokens.
+  await page.waitForURL(url=>url.pathname.endsWith('/pro.html'),{timeout:20000});
+  const browserSession=await page.evaluate(async({root,anon})=>{
+   const{createClient}=await import('https://esm.sh/@supabase/supabase-js@2.49.4');
+   const client=createClient(root,anon);
+   const{data,error}=await client.auth.getSession();
+   if(error||!data.session?.access_token)throw Error('Callback did not persist an authenticated browser session');
+   return{access_token:data.session.access_token,email:data.session.user?.email};
+  },{root,anon});
+  assert.equal(browserSession.email,email,'Magic-link callback browser identity');
+  assert.equal((await api('/auth/v1/user','GET',undefined,browserSession.access_token)).email,email);
+  console.log('PASS Mailpit genuine PKCE magic-link browser callback, persisted session and Auth identity');
  }finally{await browser.close();}
 })().catch(error=>{const safe=String(error?.message||error).replace(/(access_token|refresh_token|token|key|secret)[=: ]+[^\s,]+/ig,'$1=[REDACTED]').slice(0,500);console.error('Local Auth smoke failed: '+safe);process.exitCode=1;});
