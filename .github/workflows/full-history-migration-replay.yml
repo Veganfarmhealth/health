@@ -182,8 +182,6 @@ jobs:
           run_qa "Feature02 authorization" timeout --kill-after=10s 180s node tests/local-qa/authorization.cjs
           run_qa "Feature03 identity review syntax" node --check tests/local-qa/professional-identity-review.cjs
           run_qa "Feature03 identity review" timeout --kill-after=10s 180s node tests/local-qa/professional-identity-review.cjs
-          run_qa "Feature03 professional verification syntax" node --check tests/local-qa/b09-professional-verification.cjs
-          run_qa "Feature03 professional verification" timeout --kill-after=10s 180s node tests/local-qa/b09-professional-verification.cjs
           run_qa "Feature07 ownerless rescue identity syntax" node --check tests/local-qa/ownerless-rescue-id.cjs
           run_qa "Feature07 ownerless rescue identity" timeout --kill-after=10s 180s node tests/local-qa/ownerless-rescue-id.cjs
           run_qa "Feature09 cross-feature journey syntax" node --check tests/local-qa/cross-feature-journey.cjs
@@ -310,6 +308,9 @@ jobs:
           web_pid=$!
           trap 'kill "$web_pid" 2>/dev/null || true' EXIT
 
+          b09_verification_status=0
+          node --check tests/local-qa/b09-professional-verification.cjs || b09_verification_status=$?
+          timeout --kill-after=10s 240s node tests/local-qa/b09-professional-verification.cjs || b09_verification_status=$?
           feature19_axe_status=0
           node --check tests/local-qa/feature19-axe-auth.cjs || feature19_axe_status=$?
           timeout --kill-after=10s 240s node tests/local-qa/feature19-axe-auth.cjs || feature19_axe_status=$?
@@ -372,10 +373,13 @@ jobs:
           timeout --kill-after=10s 420s node tests/local-qa/a11-b10-integrated-browser.cjs || integrated_chromium_status=$?
           LIBGL_ALWAYS_SOFTWARE=1 WEBKIT_DISABLE_COMPOSITING_MODE=1 QA_BROWSER=webkit timeout --kill-after=10s 420s node tests/local-qa/a11-b10-integrated-browser.cjs || integrated_webkit_status=$?
 
+          echo "Feature19 axe: $feature19_axe_status; B09 professional verification: $b09_verification_status; B09 services: $b09_browser_status; provider edit: $provider_browser_status; professional onboarding: $onboarding_browser_status"
           echo "A appointment: $a_booking_status; pricing admin: $pricing_admin_status; customer account: $customer_browser_status; recovery: $recovery_browser_status; caregiver: $caregiver_browser_status; doctor schedule: $doctor_schedule_status; customer reception: $customer_reception_status"
           echo "Queue Chromium: $queue_chromium_status; SOS Chromium: $sos_chromium_status; Queue WebKit: $queue_webkit_status; SOS WebKit: $sos_webkit_status"
           echo "Integrated Chromium: $integrated_chromium_status; Integrated WebKit: $integrated_webkit_status"
-          test "$a_booking_status" -eq 0 && test "$pricing_admin_status" -eq 0 && \
+          test "$feature19_axe_status" -eq 0 && test "$b09_verification_status" -eq 0 && test "$b09_browser_status" -eq 0 && \
+               test "$provider_browser_status" -eq 0 && test "$onboarding_browser_status" -eq 0 && \
+               test "$a_booking_status" -eq 0 && test "$pricing_admin_status" -eq 0 && \
                test "$customer_browser_status" -eq 0 && test "$recovery_browser_status" -eq 0 && \
                test "$caregiver_browser_status" -eq 0 && test "$doctor_schedule_status" -eq 0 && \
                test "$customer_reception_status" -eq 0 && test "$queue_chromium_status" -eq 0 && \
