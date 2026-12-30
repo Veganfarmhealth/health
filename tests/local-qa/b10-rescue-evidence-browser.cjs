@@ -110,7 +110,7 @@ async function visit(browser,person,emergency){
     await page.getByText('Evidence privately received into quarantine.',{exact:false}).waitFor({timeout:30000});
    }catch(error){
     console.log('B10 EVIDENCE POST CLICK DIAGNOSTIC '+JSON.stringify({
-     pageClosed:page.isClosed(),browserConnected:browser.isConnected(),events:errors,
+     pageClosed:page.isClosed(),browserConnected:browser.isConnected(),events:signed.errors,
      url:page.isClosed()?null:page.url(),error:String(error.message).slice(0,240)
     }));
     throw error;
