@@ -160,7 +160,7 @@ async function visit(browser,person){
   await publicPage.locator('#species').selectOption('Dog');
   await publicPage.locator('#search').click();
   await publicPage.waitForFunction(expected=>document.querySelectorAll('#results .pricing-card').length===expected,501,{timeout:30000});
-  pass('public directory paginates all 500+ reviewed prices',await publicPage.locator('#results .pricing-card').count()===502);
+  pass('public directory paginates all 500+ reviewed prices',await publicPage.locator('#results .pricing-card').count()===501);
   await publicContext.close();
  }finally{await browser.close()}
  console.log('FEATURE 08 PRICING ADMIN BROWSER '+passed+' PASSED; disposable local Auth, DB and Chromium only');
