@@ -47,4 +47,4 @@ async function api(path, body, token=key, method='POST', apikey=key) {
   assert.equal((await api('/auth/v1/user',undefined,token,'GET')).email,email);
   console.log('PASS Mailpit genuine magic-link browser navigation and Auth user verification');
  }finally{await browser.close();}
-})().catch(()=>{console.error('Local Auth smoke failed; sensitive response details suppressed');process.exitCode=1;});
+})().catch(error=>{const safe=String(error?.message||error).replace(/(access_token|refresh_token|token|key|secret)[=: ]+[^\s,]+/ig,'$1=[REDACTED]').slice(0,500);console.error('Local Auth smoke failed: '+safe);process.exitCode=1;});
