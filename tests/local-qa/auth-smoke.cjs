@@ -1,3 +1,4 @@
+// C-20: real browser-owned PKCE verifier; local Supabase API traffic is proxied only inside disposable QA.
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const { chromium } = require('playwright');
