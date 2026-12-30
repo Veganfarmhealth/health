@@ -103,25 +103,19 @@ async function visit(browser,person,emergency){
    // Keep the control inside the visual viewport, then independently assert
    // visibility, enabled state, hit target and multi-frame stability. Use a real
    // pointer click after those checks instead of weakening Playwright with force.
-   const clickCheck=await page.evaluate(async()=>{
-    const el=document.getElementById('submit'),frames=[];
-    for(let i=0;i<5;i++){
-     await new Promise(resolve=>requestAnimationFrame(resolve));
-     const r=el.getBoundingClientRect();
-     frames.push({x:r.x,y:r.y,width:r.width,height:r.height});
-    }
-    const r=el.getBoundingClientRect(),s=getComputedStyle(el);
-    const hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
-    const stable=frames.slice(-3).every((v,i,a)=>i===0||
-     Math.abs(v.x-a[0].x)<0.25&&Math.abs(v.y-a[0].y)<0.25&&
-     Math.abs(v.width-a[0].width)<0.25&&Math.abs(v.height-a[0].height)<0.25);
-    return {disabled:el.disabled,display:s.display,visibility:s.visibility,opacity:s.opacity,
-     pointerEvents:s.pointerEvents,rect:{x:r.x,y:r.y,width:r.width,height:r.height},
-     innerHeight,stable,animations:el.getAnimations().length,
-     inViewport:r.top>=0&&r.bottom<=innerHeight,
-     hitTarget:hit===el||el.contains(hit)};
-   });
-   console.log('B10 EVIDENCE WEBKIT CLICK PRECONDITIONS '+JSON.stringify(clickCheck));
+   await page.waitForTimeout(50);
+    const clickCheck=await submit.evaluate((el,prior)=>{
+     const r=el.getBoundingClientRect(),s=getComputedStyle(el);
+     const hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
+     const stable=Math.abs(r.x-prior.x)<0.25&&Math.abs(r.y-prior.y)<0.25&&
+      Math.abs(r.width-prior.width)<0.25&&Math.abs(r.height-prior.height)<0.25;
+     return {disabled:el.disabled,display:s.display,visibility:s.visibility,opacity:s.opacity,
+      pointerEvents:s.pointerEvents,rect:{x:r.x,y:r.y,width:r.width,height:r.height},
+      innerHeight,stable,animations:el.getAnimations().length,
+      inViewport:r.top>=0&&r.bottom<=innerHeight,
+      hitTarget:hit===el||el.contains(hit)};
+    },beforeClick.rect);
+    console.log('B10 EVIDENCE WEBKIT CLICK PRECONDITIONS '+JSON.stringify(clickCheck));
    assert.ok(!clickCheck.disabled&&clickCheck.display!=='none'&&clickCheck.visibility!=='hidden'&&
     Number(clickCheck.opacity)>0&&clickCheck.pointerEvents!=='none'&&
     clickCheck.rect.width>0&&clickCheck.rect.height>0&&clickCheck.inViewport&&
