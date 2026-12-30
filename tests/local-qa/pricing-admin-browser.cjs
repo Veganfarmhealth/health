@@ -154,10 +154,13 @@ async function visit(browser,person){
    return route.fulfill({response,body,contentType:url.pathname.endsWith('.html')?'text/html':'application/javascript'});
   });
   const publicPage=await publicContext.newPage();
-  await publicPage.goto(site+'/pricing.html',{waitUntil:'domcontentloaded'});
    const publicErrors=[];
    publicPage.on('pageerror',error=>publicErrors.push(error.message));
    publicPage.on('console',message=>{if(message.type()==='error')publicErrors.push(message.text());});
+   const publicResponse=await publicPage.goto(site+'/pricing.html',{waitUntil:'domcontentloaded'});
+   console.log('PRICING PUBLIC PAGE RESPONSE '+JSON.stringify({status:publicResponse?.status(),url:publicPage.url()}));
+   assert.equal(publicResponse?.status(),200,'Public pricing directory must be reachable without login');
+   assert.ok(new URL(publicPage.url()).pathname.endsWith('/pricing.html'),'Public pricing page must not redirect to account login');
    try{
     await publicPage.waitForFunction(()=>{const s=document.getElementById('search');return s&&!s.disabled;},null,{timeout:30000});
    }catch(error){
