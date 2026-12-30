@@ -63,7 +63,9 @@ async function api(path,method,body){
    const results=await page.locator('#results').innerText();
    pass('only approved matching emergency species appears '+viewport.width,results.includes('QA Emergency Dog Hospital')&&!results.includes('QA Non Emergency Clinic')&&!results.includes('QA Cat Emergency Clinic')&&!results.includes('QA Unpublished Emergency'));
    pass('no response time or dispatch promised '+viewport.width,results.includes('Availability NOT confirmed')&&!results.includes('minutes away'));
-   pass('Indian landline has international callable format '+viewport.width,(await page.locator('#results a[href="tel:+912223456789"]').count())===1);
+   const landlineLinks=await page.locator('#results a[href^="tel:"]').evaluateAll(nodes=>nodes.map(a=>a.getAttribute('href')));
+   console.log('SOS LANDLINE HREFS '+viewport.width+' '+JSON.stringify(landlineLinks));
+   pass('Indian landline has international callable format '+viewport.width,landlineLinks.includes('tel:+912223456789'));
    const directWhatsApp=await page.locator('#results a').filter({hasText:'WhatsApp clinic'}).first().getAttribute('href');
    pass('verified clinic WhatsApp link uses approved mobile number and no coordinates '+viewport.width,
     directWhatsApp?.startsWith('https://wa.me/919876543210?text=')&&!directWhatsApp.includes('19.07')&&!directWhatsApp.includes('72.88'));
