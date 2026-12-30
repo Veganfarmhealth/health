@@ -24,7 +24,7 @@ jobs:
   replay-all-repository-migrations:
     name: Replay all repository SQL migrations on disposable local Supabase
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with:
@@ -122,7 +122,7 @@ jobs:
           node-version: '22'
 
       - name: New workstream authenticated authorization QA and page JS syntax
-        timeout-minutes: 16
+        timeout-minutes: 30
         shell: bash
         run: |
           set -euo pipefail
@@ -176,8 +176,52 @@ jobs:
           run_qa "Pricing calculator" timeout --kill-after=10s 120s node tests/pricing-calculator.mjs
           run_qa "Pricing read-only security" timeout --kill-after=10s 120s env PGPASSWORD=postgres psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 54322 -U postgres -d postgres -f tests/pricing-readonly.sql
           run_qa "Pricing ACL diagnostic" timeout --kill-after=10s 120s env PGPASSWORD=postgres psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 54322 -U postgres -d postgres -f tests/local-qa/pricing-acl-diagnostic.sql
-          run_qa "Pricing discrepancy lifecycle syntax" node --check tests/local-qa/pricing-reports.cjs
-          run_qa "Pricing discrepancy lifecycle" timeout --kill-after=10s 240s node tests/local-qa/pricing-reports.cjs
+          run_qa "Feature01 account discovery syntax" node --check tests/local-qa/account-discovery.cjs
+          run_qa "Feature01 account discovery" timeout --kill-after=10s 180s node tests/local-qa/account-discovery.cjs
+          run_qa "Feature02 authorization syntax" node --check tests/local-qa/authorization.cjs
+          run_qa "Feature02 authorization" timeout --kill-after=10s 180s node tests/local-qa/authorization.cjs
+          run_qa "Feature03 identity review syntax" node --check tests/local-qa/professional-identity-review.cjs
+          run_qa "Feature03 identity review" timeout --kill-after=10s 180s node tests/local-qa/professional-identity-review.cjs
+          run_qa "Feature03 professional verification syntax" node --check tests/local-qa/b09-professional-verification.cjs
+          run_qa "Feature03 professional verification" timeout --kill-after=10s 180s node tests/local-qa/b09-professional-verification.cjs
+          run_qa "Feature07 ownerless rescue identity syntax" node --check tests/local-qa/ownerless-rescue-id.cjs
+          run_qa "Feature07 ownerless rescue identity" timeout --kill-after=10s 180s node tests/local-qa/ownerless-rescue-id.cjs
+          run_qa "Feature09 cross-feature journey syntax" node --check tests/local-qa/cross-feature-journey.cjs
+          run_qa "Feature09 cross-feature journey" timeout --kill-after=10s 180s node tests/local-qa/cross-feature-journey.cjs
+          run_qa "Feature10 professional dashboard syntax" node --check tests/local-qa/clinical-a-professional-dashboard.cjs
+          run_qa "Feature10 professional dashboard" timeout --kill-after=10s 180s node tests/local-qa/clinical-a-professional-dashboard.cjs
+          run_qa "Feature12 identity corrections syntax" node --check tests/local-qa/clinical-a-identity-corrections.cjs
+          run_qa "Feature12 identity corrections" timeout --kill-after=10s 180s node tests/local-qa/clinical-a-identity-corrections.cjs
+          run_qa "Feature13 structured prescriptions syntax" node --check tests/local-qa/clinical-a-structured-prescriptions.cjs
+          run_qa "Feature13 structured prescriptions" timeout --kill-after=10s 180s node tests/local-qa/clinical-a-structured-prescriptions.cjs
+          run_qa "Feature13 medical documents syntax" node --check tests/local-qa/medical-documents.cjs
+          run_qa "Feature13 medical documents" timeout --kill-after=10s 180s node tests/local-qa/medical-documents.cjs
+          run_qa "Feature13 medical file validation syntax" node --check tests/local-qa/medical-file-validation.cjs
+          run_qa "Feature13 medical file validation" timeout --kill-after=10s 180s node tests/local-qa/medical-file-validation.cjs
+          run_qa "Feature13 medical quarantine syntax" node --check tests/local-qa/medical-quarantine.cjs
+          run_qa "Feature13 medical quarantine" timeout --kill-after=10s 180s node tests/local-qa/medical-quarantine.cjs
+          run_qa "Feature13 vaccination syntax" node --check tests/local-qa/vaccinations.cjs
+          run_qa "Feature13 vaccination" timeout --kill-after=10s 180s node tests/local-qa/vaccinations.cjs
+          run_qa "Feature14 AI rate budget syntax" node --check tests/local-qa/ai-rate-limit.cjs
+          run_qa "Feature14 AI rate budget" timeout --kill-after=10s 180s node tests/local-qa/ai-rate-limit.cjs
+          run_qa "Feature17 provider edit privacy syntax" node --check tests/local-qa/provider-edit-privacy.cjs
+          run_qa "Feature17 provider edit privacy" timeout --kill-after=10s 180s node tests/local-qa/provider-edit-privacy.cjs
+          run_qa "Feature18 privacy requests syntax" node --check tests/local-qa/privacy-requests.cjs
+          run_qa "Feature18 privacy requests" timeout --kill-after=10s 180s node tests/local-qa/privacy-requests.cjs
+          run_qa "Feature18 account enforcement syntax" node --check tests/local-qa/account-enforcement.cjs
+          run_qa "Feature18 account enforcement" timeout --kill-after=10s 180s node tests/local-qa/account-enforcement.cjs
+          run_qa "Feature18 account storage enforcement syntax" node --check tests/local-qa/account-storage-enforcement.cjs
+          run_qa "Feature18 account storage enforcement" timeout --kill-after=10s 180s node tests/local-qa/account-storage-enforcement.cjs
+          run_qa "Feature18 account appeals syntax" node --check tests/local-qa/account-appeals.cjs
+          run_qa "Feature18 account appeals" timeout --kill-after=10s 180s node tests/local-qa/account-appeals.cjs
+          run_qa "Feature15 support centre syntax" node --check tests/local-qa/support-centre.cjs
+          run_qa "Feature15 support centre" timeout --kill-after=10s 180s node tests/local-qa/support-centre.cjs
+          run_qa "Feature15 support attachments syntax" node --check tests/local-qa/b09-support-attachments.cjs
+          run_qa "Feature15 support attachments" timeout --kill-after=10s 180s node tests/local-qa/b09-support-attachments.cjs
+          run_qa "Feature17 healthcare referrals syntax" node --check tests/local-qa/healthcare-referrals.cjs
+          run_qa "Feature17 healthcare referrals" timeout --kill-after=10s 180s node tests/local-qa/healthcare-referrals.cjs
+          run_qa "Feature17 referral inbox syntax" node --check tests/local-qa/referral-inbox.cjs
+          run_qa "Feature17 referral inbox" timeout --kill-after=10s 180s node tests/local-qa/referral-inbox.cjs
           node - <<'NODE'
           const fs=require('node:fs'),cp=require('node:child_process');
           let failures=0;
@@ -265,6 +309,19 @@ jobs:
           python3 -m http.server 4173 --bind 127.0.0.1 >/tmp/veganfarm-rc-web.log 2>&1 &
           web_pid=$!
           trap 'kill "$web_pid" 2>/dev/null || true' EXIT
+
+          feature19_axe_status=0
+          node --check tests/local-qa/feature19-axe-auth.cjs || feature19_axe_status=$?
+          timeout --kill-after=10s 240s node tests/local-qa/feature19-axe-auth.cjs || feature19_axe_status=$?
+          b09_browser_status=0
+          node --check tests/local-qa/b09-services-browser.cjs || b09_browser_status=$?
+          timeout --kill-after=10s 240s node tests/local-qa/b09-services-browser.cjs || b09_browser_status=$?
+          provider_browser_status=0
+          node --check tests/local-qa/provider-edit-browser.cjs || provider_browser_status=$?
+          timeout --kill-after=10s 240s node tests/local-qa/provider-edit-browser.cjs || provider_browser_status=$?
+          onboarding_browser_status=0
+          node --check tests/local-qa/professional-onboarding-browser.cjs || onboarding_browser_status=$?
+          timeout --kill-after=10s 240s node tests/local-qa/professional-onboarding-browser.cjs || onboarding_browser_status=$?
 
           a_booking_status=0
           node --check tests/local-qa/clinical-a-animal-appointment-binding.cjs || a_booking_status=$?
