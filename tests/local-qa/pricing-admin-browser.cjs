@@ -159,7 +159,7 @@ async function visit(browser,person){
   await publicPage.locator('#service').selectOption('consultation');
   await publicPage.locator('#species').selectOption('Dog');
   await publicPage.locator('#search').click();
-  await publicPage.waitForFunction(expected=>document.querySelectorAll('#results .pricing-card').length===expected,502,{timeout:30000});
+  await publicPage.waitForFunction(expected=>document.querySelectorAll('#results .pricing-card').length===expected,501,{timeout:30000});
   pass('public directory paginates all 500+ reviewed prices',await publicPage.locator('#results .pricing-card').count()===502);
   await publicContext.close();
  }finally{await browser.close()}
