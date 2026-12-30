@@ -163,7 +163,17 @@ async function fits(page,label){
    await clinicView.page.locator('#clinicForm button').click();
    // WebKit may report success for the form click before the async inbox render
    // completes; retain actionable diagnostics rather than an opaque timeout.
-   await clinicView.page.getByText('Authorized clinic handovers loaded.',{exact:true}).waitFor({timeout:30000});
+   await clinicView.page.waitForFunction(()=>{
+     const text=document.querySelector('#status')?.textContent||'';
+     return text==='Authorized clinic handovers loaded.'||
+      text.includes('Currently verified')||text.includes('session')||
+      text.includes('clinic membership')||text.includes('unavailable')||
+      text.includes('Choose a clinic');
+    },{timeout:30000});
+    const inboxStatus=await clinicView.page.locator('#status').innerText();
+    if(inboxStatus!=='Authorized clinic handovers loaded.'){
+     throw Error('Receiving clinic inbox status: '+inboxStatus+'; pageErrors='+JSON.stringify(clinicView.errors));
+    }
    const acceptButton=clinicView.page.locator('#records article .actions button').filter({hasText:'Acknowledge receiving clinic acceptance'}).first();
    await acceptButton.waitFor({state:'visible',timeout:30000}).catch(async error=>{
     // A crashed WebKit renderer cannot evaluate DOM. Preserve the original
