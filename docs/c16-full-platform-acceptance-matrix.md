@@ -126,3 +126,14 @@ GitHub still reports main protected=false. C-20 did not change repository admini
 
 ### Certification decision
 All 19 original feature statuses remain as previously recorded: no feature is promoted to PASS from these component assertions. Feature 08 remains PARTIAL pending current exact-SHA full replay and browser completion. Feature 07/15 remains PARTIAL pending WebKit evidence and receiving-clinic handover acceptance. Feature 01/02/10 role dashboard enhancement is integrated on C-20 but awaits the new B-18 workflow. Feature 18 remains BLOCKED pending admin branch protection, independent security review, hosted parity and restore evidence. Physical Android/iOS camera/GPS, real clinic/provider, hosted identity/storage, medical signed URL revocation, and real operational acceptance remain separately blocked/not tested. No hosted database writes, production merge, payment activation or emergency dispatch occurred.
+
+
+
+### Additional exact evidence — Feature 11 Digital Reception (30 December 2026)
+
+[Feature 11 workflow 52685020327](https://github.com/Veganfarmhealth/health/actions/runs/52685020327) passed on exact C-20 SHA c806cff678d0e2220994fa3c09bd9d8374eeec4e. The disposable local run completed all jobs successfully and reported:
+- Reception authorization and mobile UI: 21/21 assertions passed.
+- QR authorization, token rotation, replay denial, concurrent scans and revocation: 27/27 passed.
+- Authenticated QR browser acceptance: 13/13 passed.
+
+These results verify the tested local database, role and browser journeys, including QR concurrency and session revocation. They do not certify physical camera interoperability on real Android/iOS devices; the camera/browser simulation remains supplemental. The run SHA is an earlier C-20 commit, not current HEAD c50718b/c867b9, and is recorded as exact component evidence only. Feature 11 remains PARTIAL pending physical device/clinic acceptance and complete integrated release evidence.
