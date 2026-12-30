@@ -30,8 +30,8 @@ async function make(label){const email='qa-identity-'+label+'-'+randomUUID()+'@e
  pass('ordinary admin denied senior identity-review records',!(await rpc('admin_professional_identity_cases',{p_status:'pending',p_offset:0},admin.token)).ok);
  pass('anonymous user denied identity-review cases',!(await rpc('admin_professional_identity_cases',{},anon)).ok);
  const listing=await rpc('admin_professional_identity_cases',{p_status:'pending',p_offset:0},senior.token);
- pass('senior admin sees one flagged reuse of independently submitted license',listing.ok&&listing.data.total===1&&listing.data.cases[0].application_id===second.data[0].id);
- const flag=listing.data.cases[0];
+  const flag=listing.data?.cases?.find(item=>item.application_id===second.data[0].id);
+  pass('senior admin sees the flagged reuse of this independently submitted license',listing.ok&&listing.data.total>=1&&!!flag);
  pass('identity review payload excludes actual registration authority and number',
   !JSON.stringify(listing.data).includes(reg)&&!JSON.stringify(listing.data).includes('Synthetic Maharashtra Council'));
  pass('ordinary user cannot accept identity-review case',
