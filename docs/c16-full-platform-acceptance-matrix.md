@@ -137,3 +137,9 @@ All 19 original feature statuses remain as previously recorded: no feature is pr
 - Authenticated QR browser acceptance: 13/13 passed.
 
 These results verify the tested local database, role and browser journeys, including QR concurrency and session revocation. They do not certify physical camera interoperability on real Android/iOS devices; the camera/browser simulation remains supplemental. The run SHA is an earlier C-20 commit, not current HEAD c50718b/c867b9, and is recorded as exact component evidence only. Feature 11 remains PARTIAL pending physical device/clinic acceptance and complete integrated release evidence.
+
+
+
+### Feature 08 — public pricing access and administrator browser acceptance
+
+On exact C-20 SHA 90bf6334f06c4b5763c866071cdf837d0345c920, workflow [52688287397](https://github.com/Veganfarmhealth/health/actions/runs/52688287397) reported all nine pricing administrator browser assertions passed. The actual admin page authenticated with a real local platform-admin session; loaded more than 500 entries; approved and revoked through the restricted RPC; reviewed and resolved discrepancies; and completed with no JavaScript exceptions. The public directory returned HTTP 200 without a login redirect and paginated all 500+ reviewed prices. This exposed and verified the correction that removed the customer auth guard from the public pricing directory. The full workflow still failed later in unrelated WebKit/rescue handover acceptance, so Feature 08 remains PARTIAL pending a successful current-head full replay and complete release gates.
