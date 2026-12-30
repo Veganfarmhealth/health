@@ -48,6 +48,7 @@ async function visit(browser,who,path,width=390){
  const page=await ctx.newPage();
  const errors=[],requestFailures=[];
  page.on('pageerror',e=>errors.push(String(e.message)));
+ page.on('close',()=>crashes.push('page closed: '+path));
  page.on('requestfailed',r=>requestFailures.push({url:r.url(),error:r.failure()?.errorText||'request failed'}));
  // Bootstrap genuine Auth on an inert same-origin document, not the emergency
  // application (which starts its own Auth clients and background work).
@@ -163,13 +164,25 @@ async function fits(page,label){
    await clinicView.page.locator('#clinicForm button').click();
    // WebKit may report success for the form click before the async inbox render
    // completes; retain actionable diagnostics rather than an opaque timeout.
-   await clinicView.page.waitForFunction(()=>{
-     const text=document.querySelector('#status')?.textContent||'';
-     return text==='Authorized clinic handovers loaded.'||
-      text.includes('Currently verified')||text.includes('session')||
-      text.includes('clinic membership')||text.includes('unavailable')||
-      text.includes('Choose a clinic');
-    },{timeout:30000});
+   try{
+     await clinicView.page.waitForFunction(()=>{
+      const text=document.querySelector('#status')?.textContent||'';
+      return text==='Authorized clinic handovers loaded.'||
+       text.includes('Currently verified')||text.includes('session')||
+       text.includes('clinic membership')||text.includes('unavailable')||
+       text.includes('Choose a clinic');
+     },{timeout:30000});
+    }catch(error){
+     const diagnostic={pageClosed:clinicView.page.isClosed(),crashes:clinicView.crashes,
+      errors:clinicView.errors,requestFailures:clinicView.requestFailures,
+      browserConnected:clinicView.isolatedBrowser?clinicView.isolatedBrowser.isConnected():browser.isConnected(),
+      error:String(error.message).slice(0,240)};
+     if(!clinicView.page.isClosed()){
+      try{diagnostic.status=await clinicView.page.locator('#status').innerText()}catch(e){diagnostic.statusError=e.message}
+     }
+     console.log('RC HANDOVER PAGE DIAGNOSTIC '+JSON.stringify(diagnostic));
+     throw error;
+    }
     const inboxStatus=await clinicView.page.locator('#status').innerText();
     if(inboxStatus!=='Authorized clinic handovers loaded.'){
      throw Error('Receiving clinic inbox status: '+inboxStatus+'; pageErrors='+JSON.stringify(clinicView.errors));
