@@ -3,11 +3,33 @@
  */
 const assert=require('node:assert/strict'),{randomUUID}=require('node:crypto');
 const {chromium,webkit}=require('playwright');
+const {mkdtempSync,writeFileSync,rmSync}=require('node:fs');
+const {tmpdir}=require('node:os');
+const {join}=require('node:path');
 const root='http://127.0.0.1:54321',site='http://127.0.0.1:4173';
 const anon=process.env.QA_ANON_KEY,service=process.env.QA_SERVICE_KEY;
 assert.ok(anon&&service);
 if(process.env.QA_PROJECT_URL&&process.env.QA_PROJECT_URL!==root)throw Error('Hosted evidence browser QA refused');
 let count=0;function pass(name,yes){assert.ok(yes,name);count++;console.log('PASS B10 EVIDENCE browser '+name)}
+// A structurally complete PDF fixture exercises real on-disk browser upload,
+// private Edge validation and quarantine without relying on malformed bytes.
+function syntheticValidPdf(){
+ const objects=[
+  '<< /Type /Catalog /Pages 2 0 R >>',
+  '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+  '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] >>'
+ ];
+ let body='%PDF-1.4\n',offsets=[0];
+ for(let i=0;i<objects.length;i++){
+  offsets.push(Buffer.byteLength(body,'latin1'));
+  body+=(i+1)+' 0 obj\n'+objects[i]+'\nendobj\n';
+ }
+ const xref=Buffer.byteLength(body,'latin1');
+ body+='xref\n0 '+(objects.length+1)+'\n0000000000 65535 f \n';
+ for(const offset of offsets.slice(1))body+=String(offset).padStart(10,'0')+' 00000 n \n';
+ body+='trailer\n<< /Size '+(objects.length+1)+' /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF\n';
+ return Buffer.from(body,'latin1');
+}
 async function api(path,method='GET',body,token=anon){
  const r=await fetch(root+path,{method,headers:{apikey:anon,Authorization:'Bearer '+token,
   Prefer:'return=representation',...(body===undefined?{}:{'Content-Type':'application/json'})},
@@ -63,6 +85,9 @@ async function visit(browser,person,emergency){
   p_situation:'Synthetic browser quarantine demonstration',
   p_pickup_area:'Synthetic Mumbai rescue location'},owner.token);
  assert.ok(created.ok);const emergency=created.data;
+ const fixtureDir=mkdtempSync(join(tmpdir(),'vfh-evidence-ui-'));
+ const fixturePath=join(fixtureDir,'synthetic-rescue-proof.pdf');
+ writeFileSync(fixturePath,syntheticValidPdf(),{flag:'wx',mode:0o600});
  const browser=await (process.env.QA_BROWSER==='webkit'?webkit:chromium).launch();
  try{
   const signed=await visit(browser,owner,emergency);
@@ -71,9 +96,9 @@ async function visit(browser,person,emergency){
    await page.locator('#workspace').waitFor({state:'visible',timeout:30000});
    pass('signed-in current rescuer can open quarantine workspace',
     await page.getByText('No quarantined evidence recorded',{exact:false}).isVisible());
-   const bytes=Buffer.from('%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF\n');
+   // Use an actual file path for the positive quarantine upload.
    await page.locator('#description').fill('Synthetic private evidence checked through a real Chromium upload');
-   await page.locator('#file').setInputFiles({name:'synthetic-rescue-proof.pdf',mimeType:'application/pdf',buffer:bytes});
+   await page.locator('#file').setInputFiles(fixturePath);
    console.log('B10 EVIDENCE FILE SELECTED '+JSON.stringify(await page.locator('#file').evaluate(el=>({files:el.files.length,name:el.files[0]?.name,size:el.files[0]?.size,type:el.files[0]?.type}))));
    const submit=page.locator('#submit');
    const beforeClick=await submit.evaluate(el=>{
@@ -139,6 +164,6 @@ async function visit(browser,person,emergency){
    pass('signed-out visitor cannot view evidence',
     await unsigned.page.locator('#workspace').isHidden());
   }finally{await unsigned.ctx.close()}
- }finally{await browser.close()}
+ }finally{await browser.close();rmSync(fixtureDir,{recursive:true,force:true})}
  console.log('B10 RESCUE EVIDENCE CHROMIUM '+count+' PASSED using local GoTrue and private Edge service');
 })().catch(e=>{console.error('FAIL B10 EVIDENCE BROWSER '+String(e.stack||e).replace(/[A-Za-z0-9_-]{64,}/g,'[REDACTED]'));process.exitCode=1});
