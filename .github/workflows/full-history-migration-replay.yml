@@ -138,6 +138,14 @@ jobs:
           echo "::add-mask::$ANON_KEY"
           echo "::add-mask::$SERVICE_ROLE_KEY"
           export QA_ANON_KEY="$ANON_KEY" QA_SERVICE_KEY="$SERVICE_ROLE_KEY"
+          python3 -m http.server 4173 --bind 127.0.0.1 >/tmp/c24-crossfeature-web.log 2>&1 &
+          web_pid=$!
+          trap 'kill "$web_pid" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:4173/emergency.html >/dev/null; then break; fi
+            sleep 1
+          done
+          curl --fail --silent http://127.0.0.1:4173/emergency.html >/dev/null
           qa_failures=0
           run_qa() {
             local label="$1"; shift
