@@ -113,6 +113,42 @@ async function main(){
    const foreignAudit=await api('/rest/v1/medical_document_download_authorizations?select=id','GET',undefined,foreign.token);
    pass('other owner cannot enumerate private download audit',foreignAudit.ok&&foreignAudit.data.length===0);
 
+   // Hold the genuine Storage delete response, leave the page, and verify
+   // that stale UI code never sends the subsequent metadata DELETE.
+   let metadataDeletes=0,releaseRemoval,removalSeen;
+   const removalPending=new Promise(resolve=>{removalSeen=resolve});
+   const holdRemoval=new Promise(resolve=>{releaseRemoval=resolve});
+   page.on('request',request=>{
+    if(request.method()==='DELETE'&&request.url().includes('/rest/v1/animal_medical_documents'))metadataDeletes++;
+   });
+   await page.route(/\/storage\/v1\/object\/vfh-medical-private(?:\/|\?|$)/,async route=>{
+    if(route.request().method()!=='DELETE')return route.continue();
+    removalSeen();await holdRemoval;await route.continue();
+   });
+   page.once('dialog',dialog=>dialog.accept());
+   await page.getByRole('button',{name:'Delete document'}).click();
+   await Promise.race([removalPending,new Promise((_,reject)=>setTimeout(()=>reject(Error('Medical file removal did not start')),15000))]);
+   await page.evaluate(()=>window.dispatchEvent(new Event('pagehide')));
+   releaseRemoval();
+   await page.waitForTimeout(600);
+   pass('stale session cannot start metadata deletion after private file removal',metadataDeletes===0);
+   const stillMetadata=await api('/rest/v1/animal_medical_documents?select=id&id=eq.'+saved.data[0].id,'GET',undefined,owner.token);
+   pass('abandoned delete retains private metadata for safe reconciliation',stillMetadata.ok&&stillMetadata.data.length===1);
+   await page.unroute(/\/storage\/v1\/object\/vfh-medical-private(?:\/|\?|$)/);
+   await page.evaluate(()=>window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true})));
+   await page.locator('#medicalRecords').waitFor({state:'visible',timeout:30000});
+
+   // Delay file inspection, then leave the page before upload can begin.
+   await page.locator('#medicalTitle').fill('Abandoned synthetic upload');
+   await page.locator('#medicalFile').setInputFiles({name:'abandoned.pdf',mimeType:'application/pdf',buffer:pdf});
+   await page.evaluate(()=>{const original=Blob.prototype.arrayBuffer;let release;const gate=new Promise(resolve=>{release=resolve});window.__releaseFileRead=null;Blob.prototype.arrayBuffer=function(){window.__releaseFileRead=()=>{Blob.prototype.arrayBuffer=original;release()};return gate.then(()=>original.call(this));};});
+   await page.locator('#medicalUploadButton').click();
+   await page.waitForFunction(()=>!!window.__releaseFileRead);
+   await page.evaluate(()=>{window.dispatchEvent(new Event('pagehide'));window.__releaseFileRead();});
+   await page.waitForTimeout(350);
+   pass('abandoned file inspection cannot start a new Storage upload',storagePosts===1);
+   await page.evaluate(()=>window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true})));
+   await page.locator('#medicalRecords').waitFor({state:'visible',timeout:30000});
    // Hold a genuine PostgREST private read, simulate leaving this authenticated
    // page, then release the response. No private data may be re-rendered.
    let releaseMedical,medicalSeen;

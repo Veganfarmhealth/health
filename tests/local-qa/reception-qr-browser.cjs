@@ -66,6 +66,8 @@ async function main(){
    await own.page.locator('#qrImage').waitFor({state:'visible',timeout:25000});
    pass('QR image renders for customer browser',await own.page.locator('#qrImage').getAttribute('src')!==null);
    pass('owner QR page has no horizontal mobile overflow',await own.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+   await own.page.evaluate(()=>window.dispatchEvent(new Event('pagehide')));
+   pass('page exit clears private QR and appointment choices',await own.page.locator('#panel').isHidden()&&await own.page.locator('#code').inputValue()===''&&await own.page.locator('#appointment option').count()===0);
   }finally{await own.context.close();}
   const rec=await sessionPage(browser,reception,'/professional-reception.html?clinic='+c.id);
   try{

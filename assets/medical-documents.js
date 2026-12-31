@@ -85,12 +85,20 @@ async function listDocuments(){
     remove.disabled=true;
     try{
      await authCheck();
+     if(!current(epoch,owner,request))return;
      const storage=await db.storage.from(bucket).remove([file.storage_path]);
+     if(!current(epoch,owner,request))return;
+     await authCheck();
+     if(!current(epoch,owner,request))return;
      if(storage.error)throw Error('Unable to delete private file. Record was retained.');
-     const meta=await db.from('animal_medical_documents').delete().eq('id',file.id).eq('user_id',uid);
+     const meta=await db.from('animal_medical_documents').delete().eq('id',file.id).eq('user_id',owner);
+     if(!current(epoch,owner,request))return;
+     await authCheck();
+     if(!current(epoch,owner,request))return;
      if(meta.error)throw Error('File removed but metadata cleanup failed. Refresh and contact support.');
      say('Private document deleted.');await listDocuments();
-    }catch(err){say(err.message);remove.disabled=false;}
+    }catch(err){if(current(epoch,owner,request)){say(err.message);remove.disabled=false;}}
+    finally{if(current(epoch,owner,request))remove.disabled=false;}
    };
    // Explicit per-document, per-verified-clinic sharing. No public URLs or automatic sharing.
    const shareWrap=document.createElement('section');shareWrap.className='medical-sharing';
@@ -182,30 +190,34 @@ e('medicalUpload').onsubmit=async event=>{
  event.preventDefault();
  const submit=e('medicalUploadButton');submit.disabled=true;
  const selected=e('medicalFile').files[0],animal=e('medicalAnimal').value;
+ const epoch=sessionEpoch,owner=uid,title=e('medicalTitle').value.trim(),kind=e('medicalKind').value;
  try{
   await authCheck();
   if(!ownerAnimals.has(animal))throw Error('Select an animal you own.');
   // Verify actual file header/trailer (and image decoder) before any Storage request.
   // A matching signature does not establish malware safety or clinical authenticity.
   const inspected=await verifyMedicalFile(selected);
-  const title=e('medicalTitle').value.trim();
+  if(!current(epoch,owner))return;
   if(!title||title.length>120)throw Error('Enter a short document title.');
   await authCheck();
-  const path=uid+'/'+animal+'/'+crypto.randomUUID()+'.'+inspected.extension;
+  if(!current(epoch,owner))return;
+  const path=owner+'/'+animal+'/'+crypto.randomUUID()+'.'+inspected.extension;
   say('Uploading securely into your private animal folder…');
   const uploaded=await db.storage.from(bucket).upload(path,selected,{contentType:inspected.mime,upsert:false,cacheControl:'0'});
   if(uploaded.error)throw Error('Private upload rejected. Check file format and your permissions.');
+  if(!current(epoch,owner))return;
   const metadata=await db.from('animal_medical_documents').insert({
-   user_id:uid,animal_id:animal,storage_path:path,document_kind:e('medicalKind').value,
+   user_id:owner,animal_id:animal,storage_path:path,document_kind:kind,
    display_name:title,content_type:inspected.mime,file_size_bytes:inspected.size
   });
+  if(!current(epoch,owner))return;
   if(metadata.error){
    await db.storage.from(bucket).remove([path]);
    throw Error('Document metadata was rejected. Private upload was rolled back where possible.');
   }
   e('medicalUpload').reset();e('medicalAnimal').value=animal;
-  await listDocuments();say('Document uploaded into private quarantine. Downloads and sharing remain disabled until genuine scanner clearance.');
- }catch(err){say(err.message);}finally{submit.disabled=!ownerAnimals.size;}
+  await listDocuments();if(current(epoch,owner))say('Document uploaded into private quarantine. Downloads and sharing remain disabled until genuine scanner clearance.');
+ }catch(err){if(current(epoch,owner))say(err.message);}finally{if(current(epoch,owner))submit.disabled=!ownerAnimals.size;}
 };
 async function init(){
  const epoch=sessionEpoch;
