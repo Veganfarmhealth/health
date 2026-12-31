@@ -109,16 +109,17 @@ async function refresh(){
  say('Your private document invitations and caregiver permissions are up to date.');
 }
 e('issueForm').onsubmit=async ev=>{
- ev.preventDefault();const button=e('issueButton');button.disabled=true;clearToken();
+ ev.preventDefault();const button=e('issueButton'),gen=epoch,owner=userId;button.disabled=true;clearToken();
  try{
-  await session();const id=e('ownerDocument').value;
+  await session();if(gen!==epoch||owner!==userId)return;const id=e('ownerDocument').value;
   if(!uuid(id)||!ownerDocumentIds.has(id)||!e('issueConsent').checked)throw Error('Choose your own document and confirm explicit permission.');
   const r=await db.rpc('medical_invite_caregiver',{p_document:id,p_hours:Number(e('duration').value),p_confirm:true});
+  if(gen!==epoch||owner!==userId)return;
   if(r.error||!uuid(r.data))throw Error('Unable to create private caregiver invitation.');
   e('inviteOutput').value=r.data;e('invitationPanel').hidden=false;
   e('issueConsent').checked=false;await loadOwner();
-  say('Private, one-use invitation created. Share it only with the intended caregiver.')
- }catch(err){say(err.message)}finally{button.disabled=false}
+  if(gen===epoch&&owner===userId)say('Private, one-use invitation created. Share it only with the intended caregiver.')
+ }catch(err){if(gen===epoch&&owner===userId)say(err.message)}finally{button.disabled=false}
 };
 e('acceptForm').onsubmit=async ev=>{
  ev.preventDefault();const button=e('acceptButton');button.disabled=true;
@@ -135,8 +136,12 @@ e('copyInvite').onclick=async()=>{try{if(!uuid(e('inviteOutput').value))throw Er
 e('clearInvite').onclick=()=>{clearToken();say('Invitation token hidden from this screen. Create a new one if necessary.')};
 e('refreshOwner').onclick=()=>loadOwner().then(()=>say('Owner permissions refreshed.')).catch(err=>say(err.message));
 e('refreshCaregiver').onclick=()=>loadCaregiver().then(()=>say('Caregiver attachments refreshed.')).catch(err=>say(err.message));
-db.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT')hide()});
-(async()=>{
- try{const {data,error}=await db.auth.getUser();if(error||!data.user)throw Error('Sign in at My Account first.');userId=data.user.id;e('workspace').hidden=false;await refresh()}
- catch(err){hide();say(err.message+' Your files are not shown while signed out.')}
-})();
+db.auth.onAuthStateChange((event,session)=>{if(event==='SIGNED_OUT'||(userId&&session?.user?.id!==userId))hide()});
+window.addEventListener('pagehide',hide);
+window.addEventListener('pageshow',event=>{if(event.persisted)void init()});
+async function init(){
+ const gen=epoch;
+ try{const {data,error}=await db.auth.getUser();if(gen!==epoch)return;if(error||!data.user)throw Error('Sign in at My Account first.');userId=data.user.id;e('workspace').hidden=false;await refresh()}
+ catch(err){if(gen===epoch){hide();say(err.message+' Your files are not shown while signed out.')}}
+}
+init();

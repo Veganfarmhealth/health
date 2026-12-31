@@ -116,6 +116,10 @@ function localFixtureClear(id){
    pass('owner browser creates a one-use invitation',/^[0-9a-f-]{36}$/i.test(invite));
    await page.getByText('Awaiting acceptance',{exact:false}).waitFor({timeout:30000});
    pass('owner sees pending permission, but not a public medical URL',(await page.locator('#ownerGrants').innerText()).includes('Awaiting acceptance')&&!page.url().includes('storage'));
+   await page.evaluate(()=>window.dispatchEvent(new Event('pagehide')));
+   pass('page exit clears private invitation token and owner records',await page.locator('#workspace').isHidden()&&await page.locator('#inviteOutput').inputValue()===''&&await page.locator('#ownerGrants article').count()===0);
+   await page.evaluate(()=>window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true})));
+   await page.locator('#workspace').waitFor({state:'visible'});
    pass('owner private UI fits mobile viewport',await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
    const a11y=await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa','wcag21a','wcag21aa']).analyze();
    console.log('CAREGIVER OWNER AXE '+JSON.stringify(a11y.violations.map(v=>({id:v.id,impact:v.impact}))));
