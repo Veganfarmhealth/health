@@ -35,8 +35,16 @@ async function contextFor(browser,person){
  await page.goto(site+'/emergency.html',{waitUntil:'domcontentloaded'});
  await page.evaluate(async({base,anon,session})=>{
   const {createClient}=await import('https://esm.sh/@supabase/supabase-js@2.49.4');
-  const db=createClient(base,anon);const result=await db.auth.setSession({access_token:session.access_token,refresh_token:session.refresh_token});
-  if(result.error||!result.data.session)throw Error('Could not persist genuine local Supabase session');
+  // Isolate the disposable fixture client from the application's Auth storage.
+  const db=createClient(base,anon,{auth:{persistSession:true,autoRefreshToken:false,storageKey:'qa-b18-fixture-session'}});
+  const result=await db.auth.setSession({access_token:session.access_token,refresh_token:session.refresh_token});
+  if(result.error||!result.data.session)throw Error('Could not establish genuine local Supabase session');
+  // Preserve the app's real GoTrue session across subsequent page navigation.
+  // This key corresponds to supabase-js default for the local Auth project.
+  const appKey='sb-'+new URL(base).hostname.split('.')[0]+'-auth-token';
+  localStorage.setItem(appKey,JSON.stringify(result.data.session));
+  const stored=JSON.parse(localStorage.getItem(appKey)||'null');
+  if(stored?.access_token!==result.data.session.access_token)throw Error('Could not persist genuine local Auth session for app navigation');
  },{base,anon,session:person.session});
  return{ctx,page};
 }
