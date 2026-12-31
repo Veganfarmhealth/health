@@ -34,23 +34,10 @@ async function api(path, body, token=key, method='POST', apikey=key) {
      const html=(await response.text()).replaceAll('https://fkktmbffvwyhgcbppwtv.supabase.co',base).replace(/sb_publishable_[A-Za-z0-9_-]+/g,key);
      await route.fulfill({response,body:html});return;
     }
-    if(target.origin!==base){await route.continue();return;}
-    const request=route.request(),headers=request.headers(),forward={};
-    for(const name of ['apikey','authorization','content-type','accept','x-client-info',
-     'x-supabase-api-version','prefer','access-control-request-method','access-control-request-headers']){
-     if(headers[name])forward[name]=headers[name];
-    }
-    const method=request.method();
-    const body=['GET','HEAD','OPTIONS'].includes(method)?undefined:request.postDataBuffer()||undefined;
-    const upstream=await fetch(target.toString(),{method,headers:forward,body,redirect:'manual'});
-    const responseHeaders={};
-    for(const [name,value] of upstream.headers.entries()){
-     if(!['connection','content-length','transfer-encoding','content-encoding','keep-alive'].includes(name))
-      responseHeaders[name]=value;
-    }
-    const responseBody=Buffer.from(await upstream.arrayBuffer());
-    console.log('LOCAL AUTH BROWSER PROXY '+method+' '+target.pathname+' '+upstream.status);
-    await route.fulfill({status:upstream.status,headers:responseHeaders,body:responseBody});
+    // Let the browser follow genuine GoTrue redirects and handle CORS itself.
+    // Never replay a one-time verification URL through a manual proxy.
+    if(target.hostname==='fkktmbffvwyhgcbppwtv.supabase.co')return route.abort();
+    return route.continue();
    });
    await page.goto('http://127.0.0.1:4173/tests/local-qa/auth-smoke-browser.html',{waitUntil:'domcontentloaded'});
    const otp=await page.evaluate(async({root,anon,email})=>{
@@ -81,7 +68,13 @@ async function api(path, body, token=key, method='POST', apikey=key) {
   // The real callback exchanges the one-time PKCE code and redirects into
   // the authenticated professional dashboard. Verify the persisted browser
   // session there rather than assuming implicit-flow hash tokens.
-  await page.waitForURL(url=>url.pathname.endsWith('/pro.html'),{timeout:20000});
+  try {
+   await page.waitForURL(url=>url.pathname.endsWith('/pro.html'),{timeout:20000});
+  } catch(error) {
+   const state=await page.evaluate(()=>({path:location.pathname,hasCode:new URLSearchParams(location.search).has('code'),hasError:new URLSearchParams(location.search).has('error'),stage:document.documentElement.dataset.authStage||null,failure:document.documentElement.dataset.authFailureCode||null})).catch(()=>({pageUnavailable:true}));
+   console.error('AUTH CALLBACK SAFE DIAGNOSTIC '+JSON.stringify(state));
+   throw error;
+  }
   const browserSession=await page.evaluate(async({root,anon})=>{
    const{createClient}=await import('https://esm.sh/@supabase/supabase-js@2.49.4');
    const client=createClient(root,anon);
