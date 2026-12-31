@@ -28,7 +28,8 @@ let uid=null,epoch=0,clinicRoles=new Map(),admin=false,doctors=new Map();
 const format=d=>new Date(d).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',dateStyle:'medium',timeStyle:'short'});
 function reset(){++epoch;uid=null;admin=false;clinicRoles.clear();doctors.clear();e('workspace').hidden=true;for(const k of ['clinic','assignDoctor','leaveDoctor','slot','assignments','leaveList'])e(k).replaceChildren()}
 async function current(expected,token,clinic){
- const u=await db.auth.getUser();if(token!==epoch||!uid||u.error||u.data.user?.id!==expected){reset();throw Error('Professional session ended or changed. Sign in again.')}
+ const u=await db.auth.getUser();if(token!==epoch)return false;
+ if(!uid||u.error||u.data.user?.id!==expected){reset();throw Error('Professional session ended or changed. Sign in again.')}
  const [status,role,verified]=await Promise.all([
   db.rpc('my_health_account_status'),db.from('vetnow_staff').select('clinic_id,professional_role').eq('user_id',uid).eq('clinic_id',clinic).maybeSingle(),
   db.from('clinics').select('id').eq('id',clinic).eq('active',true).eq('published',true).eq('verification_status','approved').maybeSingle()
@@ -43,6 +44,8 @@ function options(el,rows,getValue,getLabel){el.replaceChildren();for(const row o
 async function refresh(){
  const g=++epoch,id=e('clinic').value,who=uid;if(!id||!who)return;
  e('assignments').replaceChildren();e('leaveList').replaceChildren();
+ for(const k of ['assignDoctor','leaveDoctor','slot'])e(k).replaceChildren();
+ e('assignSave').disabled=true;e('leaveSave').disabled=true;
  e('clinicStatus').textContent='Rechecking clinic access…';
  try{
   if(!await current(who,g,id))return;
@@ -92,7 +95,7 @@ e('assignForm').onsubmit=async ev=>{
   const r=await db.rpc('assign_clinical_slot_doctor',{p_clinic:id,p_slot:e('slot').value,p_doctor:e('assignDoctor').value});
   if(r.error||r.data!==true)throw Error('Doctor assignment rejected: slot may be booked, closed or overlap leave.');
   e('assignStatus').textContent='Doctor assigned to this verified clinic slot.';await refresh();
- }catch(err){e('assignStatus').textContent=err.message}finally{btn.disabled=false}
+ }catch(err){e('assignStatus').textContent=err.message}finally{if(g===epoch)btn.disabled=false}
 };
 e('leaveForm').onsubmit=async ev=>{
  ev.preventDefault();const btn=e('leaveSave'),g=epoch,who=uid,id=e('clinic').value;btn.disabled=true;
@@ -102,14 +105,14 @@ e('leaveForm').onsubmit=async ev=>{
   const r=await db.rpc('record_clinical_doctor_leave',{p_clinic:id,p_doctor:e('leaveDoctor').value,p_start:start.toISOString(),p_end:end.toISOString(),p_note:e('leaveNote').value.trim()||null});
   if(r.error||!r.data)throw Error('Leave rejected: another booking, overlapping leave or insufficient clinic permission.');
   e('leaveForm').reset();e('leaveStatus').textContent='Doctor leave recorded; unbooked overlapping slots closed.';await refresh();
- }catch(err){e('leaveStatus').textContent=err.message}finally{btn.disabled=false}
+ }catch(err){e('leaveStatus').textContent=err.message}finally{if(g===epoch)btn.disabled=false}
 };
 e('clinic').onchange=refresh;
 // A revocation or tab return can invalidate an existing clinic. Keep the refresh
 // control outside the protected workspace so users can recheck and see denial.
 e('refresh').onclick=async()=>{e('refresh').disabled=true;try{await init()}finally{e('refresh').disabled=false}};
 db.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT'){reset();e('status').textContent='Signed out.'}});
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)void init()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)reset();else void init()});
 window.addEventListener('pageshow',ev=>{if(ev.persisted)void init()});
 window.addEventListener('pagehide',reset);
 init();

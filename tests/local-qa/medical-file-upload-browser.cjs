@@ -113,6 +113,17 @@ async function main(){
    const foreignAudit=await api('/rest/v1/medical_document_download_authorizations?select=id','GET',undefined,foreign.token);
    pass('other owner cannot enumerate private download audit',foreignAudit.ok&&foreignAudit.data.length===0);
 
+   // Delay file inspection, then leave the page before upload can begin.
+   await page.locator('#medicalTitle').fill('Abandoned synthetic upload');
+   await page.locator('#medicalFile').setInputFiles({name:'abandoned.pdf',mimeType:'application/pdf',buffer:pdf});
+   await page.evaluate(()=>{const original=Blob.prototype.arrayBuffer;let release;const gate=new Promise(resolve=>{release=resolve});window.__releaseFileRead=null;Blob.prototype.arrayBuffer=function(){window.__releaseFileRead=()=>{Blob.prototype.arrayBuffer=original;release()};return gate.then(()=>original.call(this));};});
+   await page.locator('#medicalUploadButton').click();
+   await page.waitForFunction(()=>!!window.__releaseFileRead);
+   await page.evaluate(()=>{window.dispatchEvent(new Event('pagehide'));window.__releaseFileRead();});
+   await page.waitForTimeout(350);
+   pass('abandoned file inspection cannot start a new Storage upload',storagePosts===1);
+   await page.evaluate(()=>window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true})));
+   await page.locator('#medicalRecords').waitFor({state:'visible',timeout:30000});
    // Hold a genuine PostgREST private read, simulate leaving this authenticated
    // page, then release the response. No private data may be re-rendered.
    let releaseMedical,medicalSeen;
