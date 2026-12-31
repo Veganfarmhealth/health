@@ -31,7 +31,7 @@ if(error||(!code&&(!access_token||!refresh_token))){
  status.textContent='This sign-in link is invalid or expired. Request a new link from professional access.';
 }else{
  const client=createClient(endpoint,publishableKey,{
-  auth:{detectSessionInUrl:false,persistSession:true,autoRefreshToken:true}
+  auth:{flowType:'pkce',detectSessionInUrl:false,persistSession:true,autoRefreshToken:true}
  });
  try{
   document.documentElement.dataset.authStage='set-session';
