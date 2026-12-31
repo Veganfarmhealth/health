@@ -2,7 +2,7 @@ name: Full historical migration replay (disposable)
 
 on:
   push:
-    branches: [veganfarm-integration-qa, veganfarm-a10-unified-integration-qa, veganfarm-a10-b09-unified-integration-qa, veganfarm-a11-clinical-expansion, veganfarm-b10-emergency-services, a11-b10-integrated-rc-v1, a11-b10-release-certification-final, c20-autonomous-certification]
+    branches: [veganfarm-integration-qa, veganfarm-a10-unified-integration-qa, veganfarm-a10-b09-unified-integration-qa, veganfarm-a11-clinical-expansion, veganfarm-b10-emergency-services, a11-b10-integrated-rc-v1, a11-b10-release-certification-final, c20-autonomous-certification, c31-webkit-evidence-pdf-fixture]
     paths:
       - '.github/workflows/full-history-migration-replay.yml'
       - '.github/workflows/local-auth-qa.yml'
@@ -125,7 +125,7 @@ jobs:
         timeout-minutes: 15
         run: |
           set -euo pipefail
-          npm install --no-save --package-lock=false playwright@1.51.1 @axe-core/playwright
+          npm install --no-save --package-lock=false playwright@1.66.1 @axe-core/playwright
           npx playwright install --with-deps chromium webkit
 
       - name: New workstream authenticated authorization QA and page JS syntax
