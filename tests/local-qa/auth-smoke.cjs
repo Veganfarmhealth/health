@@ -65,7 +65,7 @@ async function api(path, body, token=key, method='POST', apikey=key) {
     const msg=data.messages.find(m=>m.To.some(t=>t.Address===email));
     if(msg){
      const detail=await (await fetch('http://127.0.0.1:54324/api/v1/message/'+msg.ID)).json();
-     link=(detail.Text||'').match(/https?:\\/\\/[^\\s<>]+\\/auth\\/v1\\/verify\\?[^\\s<>]+/)?.[0];
+      link=(detail.Text||'').match(/https?:\/\/[^\s<>]+\/auth\/v1\/verify\?[^\s<>]+/)?.[0];
     }
     if(!link)await new Promise(r=>setTimeout(r,1000));
    }
