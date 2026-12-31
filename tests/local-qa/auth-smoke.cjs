@@ -29,6 +29,11 @@ async function api(path, body, token=key, method='POST', apikey=key) {
    const page=await browser.newPage();
    await page.route('**/*',async route=>{
     const target=new URL(route.request().url());
+    if(target.origin==='http://127.0.0.1:4173' && target.pathname.endsWith('.html')){
+     const response=await route.fetch();
+     const html=(await response.text()).replaceAll('https://fkktmbffvwyhgcbppwtv.supabase.co',base).replace(/sb_publishable_[A-Za-z0-9_-]+/g,key);
+     await route.fulfill({response,body:html});return;
+    }
     if(target.origin!==base){await route.continue();return;}
     const request=route.request(),headers=request.headers(),forward={};
     for(const name of ['apikey','authorization','content-type','accept','x-client-info',
@@ -50,13 +55,13 @@ async function api(path, body, token=key, method='POST', apikey=key) {
    await page.goto('http://127.0.0.1:4173/tests/local-qa/auth-smoke-browser.html',{waitUntil:'domcontentloaded'});
    const otp=await page.evaluate(async({root,anon,email})=>{
     const{createClient}=await import('https://esm.sh/@supabase/supabase-js@2.49.4');
-    const client=createClient(root,anon);
+    const client=createClient(root,anon,{auth:{flowType:'pkce'}});
     const{data,error}=await client.auth.signInWithOtp({
      email,options:{emailRedirectTo:'http://127.0.0.1:4173/auth-callback.html'}
     });
     if(error)throw Error('Browser OTP request failed: '+error.message);
     return !!data;
-   },{root,anon,email});
+   },{root:base,anon:key,email});
    assert.ok(otp,'Browser did not request a magic link');
    let link;
    for(let i=0;i<30&&!link;i++){
@@ -83,9 +88,9 @@ async function api(path, body, token=key, method='POST', apikey=key) {
    const{data,error}=await client.auth.getSession();
    if(error||!data.session?.access_token)throw Error('Callback did not persist an authenticated browser session');
    return{access_token:data.session.access_token,email:data.session.user?.email};
-  },{root,anon});
+  },{root:base,anon:key});
   assert.equal(browserSession.email,email,'Magic-link callback browser identity');
-  assert.equal((await api('/auth/v1/user','GET',undefined,browserSession.access_token)).email,email);
+  assert.equal((await api('/auth/v1/user',undefined,browserSession.access_token,'GET')).email,email);
   console.log('PASS Mailpit genuine PKCE magic-link browser callback, persisted session and Auth identity');
  }finally{await browser.close();}
 })().catch(error=>{const safe=String(error?.message||error).replace(/(access_token|refresh_token|token|key|secret)[=: ]+[^\s,]+/ig,'$1=[REDACTED]').slice(0,500);console.error('Local Auth smoke failed: '+safe);process.exitCode=1;});
