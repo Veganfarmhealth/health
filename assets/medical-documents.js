@@ -85,12 +85,20 @@ async function listDocuments(){
     remove.disabled=true;
     try{
      await authCheck();
+     if(!current(epoch,owner,request))return;
      const storage=await db.storage.from(bucket).remove([file.storage_path]);
+     if(!current(epoch,owner,request))return;
+     await authCheck();
+     if(!current(epoch,owner,request))return;
      if(storage.error)throw Error('Unable to delete private file. Record was retained.');
-     const meta=await db.from('animal_medical_documents').delete().eq('id',file.id).eq('user_id',uid);
+     const meta=await db.from('animal_medical_documents').delete().eq('id',file.id).eq('user_id',owner);
+     if(!current(epoch,owner,request))return;
+     await authCheck();
+     if(!current(epoch,owner,request))return;
      if(meta.error)throw Error('File removed but metadata cleanup failed. Refresh and contact support.');
      say('Private document deleted.');await listDocuments();
-    }catch(err){say(err.message);remove.disabled=false;}
+    }catch(err){if(current(epoch,owner,request)){say(err.message);remove.disabled=false;}}
+    finally{if(current(epoch,owner,request))remove.disabled=false;}
    };
    // Explicit per-document, per-verified-clinic sharing. No public URLs or automatic sharing.
    const shareWrap=document.createElement('section');shareWrap.className='medical-sharing';
