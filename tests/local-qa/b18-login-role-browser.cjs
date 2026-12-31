@@ -152,6 +152,14 @@ async function openPro(browser,person){
    pass('clinic administrator receives team invitation form with receptionist-only role scope',await p.page.locator('#assign').isVisible()&&await p.page.locator('#role option').count()===1&&await p.page.locator('#role').inputValue()==='receptionist');
   }finally{await p.ctx.close();}
 
+  // The earlier customer dashboard journey signs out and invalidates its
+  // refresh token. Reauthenticate through real disposable GoTrue rather than
+  // reusing the revoked session for this independent negative role test.
+  const customerAgain=await api('/auth/v1/token?grant_type=password','POST',
+   {email:customer.email,password:customer.password});
+  assert.ok(customerAgain.ok&&customerAgain.data.access_token&&customerAgain.data.refresh_token,
+   'Customer must obtain a fresh real session after logout');
+  customer.session=customerAgain.data;
   p=await openPro(browser,customer);
   try{
    await p.page.locator('#denied').waitFor({state:'visible',timeout:30000});
