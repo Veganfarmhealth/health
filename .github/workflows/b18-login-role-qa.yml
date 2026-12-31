@@ -2,7 +2,7 @@ name: B-18 two-option login and role dashboard QA
 
 on:
   push:
-    branches: [veganfarm-b10-emergency-services]
+    branches: [veganfarm-b10-emergency-services, veganfarm-b31-auth-fixture-fix]
     paths:
       - '.github/workflows/b18-login-role-qa.yml'
       - 'login.html'
