@@ -10,8 +10,10 @@ async function api(path, body, token=key, method='POST', apikey=key) {
  if(!r.ok) throw Error('Auth endpoint '+path.split('?')[0]+' HTTP '+r.status);
  return r.status===204?null:r.json();
 }
+let authStage='initialize';
 (async()=>{
  const password=randomUUID()+randomUUID();
+ authStage='password-and-refresh';
  for(const role of ['platform-admin','clinic-owner','clinic-admin','vet','receptionist','customer','unauthorized']){
   const email=role+'-'+randomUUID()+'@example.com';
   const user=await api('/auth/v1/admin/users',{email,password,email_confirm:true},admin,'POST',admin);
@@ -22,8 +24,10 @@ async function api(path, body, token=key, method='POST', apikey=key) {
   await api('/auth/v1/logout',undefined,refreshed.access_token);
   console.log('PASS genuine password session and refresh: '+role+' (identity only; role not assigned)');
  }
+ authStage='otp-issue';
  const email='mail-'+randomUUID()+'@example.com';
  await api('/auth/v1/otp',{email,create_user:true});
+ authStage='mailpit-lookup';
  let link;
  for(let i=0;i<30&&!link;i++){
   const r=await fetch('http://127.0.0.1:54324/api/v1/messages');
@@ -37,6 +41,7 @@ async function api(path, body, token=key, method='POST', apikey=key) {
  }
  assert.ok(link,'Mailpit magic link missing');
  assert.equal(new URL(link).origin,base);
+ authStage='magic-link-browser';
  const browser=await chromium.launch();
  try{
   const page=await browser.newPage();
@@ -47,4 +52,4 @@ async function api(path, body, token=key, method='POST', apikey=key) {
   assert.equal((await api('/auth/v1/user',undefined,token,'GET')).email,email);
   console.log('PASS Mailpit genuine magic-link browser navigation and Auth user verification');
  }finally{await browser.close();}
-})().catch(()=>{console.error('Local Auth smoke failed; sensitive response details suppressed');process.exitCode=1;});
+})().catch(error=>{const safeStatus=/^Auth endpoint \/[^ ]+ HTTP [0-9]{3}$/.test(String(error?.message))?String(error.message):'details suppressed';console.error('Local Auth smoke failed at '+authStage+': '+safeStatus);process.exitCode=1;});
