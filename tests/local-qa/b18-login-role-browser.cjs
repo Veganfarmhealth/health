@@ -137,6 +137,9 @@ async function openPro(browser,person){
    pass('clinic administrator receives Clinic administrator dashboard',await p.page.locator('#professionalHeading').innerText()==='Clinic administrator dashboard');
    pass('clinic administrator receives scoped team and pricing tools',await p.page.locator('#navTeam').isVisible()&&await p.page.locator('#navPrice').isVisible());
    await p.page.goto(site+'/professional-team.html?clinic='+a.id,{waitUntil:'domcontentloaded'});
+   await p.page.waitForFunction(()=>document.body.innerText.includes('Requested clinic not authorized.'));
+   pass('clinic administrator is denied cross-clinic team access',await p.page.locator('#panel').isHidden());
+   await p.page.goto(site+'/professional-team.html?clinic='+b.id,{waitUntil:'domcontentloaded'});
    await p.page.locator('#panel').waitFor({state:'visible',timeout:20000});
    pass('clinic administrator receives team invitation form with receptionist-only role scope',await p.page.locator('#assign').isVisible()&&await p.page.locator('#role option').count()===1&&await p.page.locator('#role').inputValue()==='receptionist');
   }finally{await p.ctx.close();}
