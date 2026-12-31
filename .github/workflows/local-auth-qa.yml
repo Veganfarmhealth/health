@@ -6,6 +6,7 @@ on:
     # shared local Supabase ports; other branches retain standalone Local Auth QA.
     branches-ignore:
       - c20-autonomous-certification
+      - c31-webkit-evidence-pdf-fixture
     paths:
       - 'supabase/config.toml'
       - 'tests/local-qa/**'
