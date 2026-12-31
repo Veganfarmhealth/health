@@ -23,7 +23,7 @@ for each row execute function health_private.validate_team_account();
 -- A-27: replace dashboard function without widening its authorized audience.
 -- SECURITY DEFINER is narrowly gated to a live verified clinic, scoped staff
 -- operations, and a usable account. No animal names or private health records.
-create function public.professional_clinic_dashboard_summary(p_clinic uuid)
+create or replace function public.professional_clinic_dashboard_summary(p_clinic uuid)
 returns jsonb language plpgsql stable security definer set search_path='' as $body$
 declare result jsonb; open_slots bigint; doctors bigint;
 begin
