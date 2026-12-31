@@ -121,7 +121,7 @@ async function main(){
    page.on('request',request=>{
     if(request.method()==='DELETE'&&request.url().includes('/rest/v1/animal_medical_documents'))metadataDeletes++;
    });
-   await page.route(/\/storage\/v1\/object\/vfh-medical-private\//,async route=>{
+   await page.route(/\/storage\/v1\/object\/vfh-medical-private(?:\/|\?|$)/,async route=>{
     if(route.request().method()!=='DELETE')return route.continue();
     removalSeen();await holdRemoval;await route.continue();
    });
@@ -134,7 +134,7 @@ async function main(){
    pass('stale session cannot start metadata deletion after private file removal',metadataDeletes===0);
    const stillMetadata=await api('/rest/v1/animal_medical_documents?select=id&id=eq.'+saved.data[0].id,'GET',undefined,owner.token);
    pass('abandoned delete retains private metadata for safe reconciliation',stillMetadata.ok&&stillMetadata.data.length===1);
-   await page.unroute(/\/storage\/v1\/object\/vfh-medical-private\//);
+   await page.unroute(/\/storage\/v1\/object\/vfh-medical-private(?:\/|\?|$)/);
    await page.evaluate(()=>window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true})));
    await page.locator('#medicalRecords').waitFor({state:'visible',timeout:30000});
 
