@@ -6,6 +6,7 @@ on:
     paths:
       - '.github/workflows/b18-login-role-qa.yml'
       - 'login.html'
+      - 'auth-callback.html'
       - 'index.html'
       - 'account.html'
       - 'pro.html'
