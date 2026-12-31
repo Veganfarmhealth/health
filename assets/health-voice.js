@@ -15,7 +15,7 @@ mic.onclick=()=>{
  if(!Recognition||recognition)return;
  try{
   // A new microphone session interrupts current playback but does not delete text.
-  window.speechSynthesis?.cancel();playbackDone();
+  playbackDone();window.speechSynthesis?.cancel();
   const r=new Recognition();recognition=r;
   r.lang=lang.value==='hi-IN'?'hi-IN':'en-IN';
   r.continuous=false;r.interimResults=true;r.maxAlternatives=1;
@@ -53,9 +53,10 @@ mic.onclick=()=>{
   mic.disabled=true;stop.disabled=false;status.textContent='Listening…';r.start();
  }catch{end();status.textContent='Unable to start microphone. Type instead.'}
 };
-stop.onclick=()=>{if(recognition){recognition.onerror=null;recognition.onresult=null;recognition.onend=null;recognition.abort();}end();status.textContent='Microphone stopped without saving a partial transcript.'};
+stop.onclick=()=>{const r=recognition;end();if(r){r.onerror=null;r.onresult=null;r.onend=null;try{r.abort()}catch{}}status.textContent='Microphone stopped without saving a partial transcript.'};
 read.disabled=!('speechSynthesis'in window)||!('SpeechSynthesisUtterance'in window);
 read.onclick=()=>{
+ if(recognition){status.textContent='Stop the microphone before starting playback.';return}
  const answer=document.getElementById('answer').textContent.trim();
  const bubbles=document.querySelectorAll('#guidedLog .guided-bubble.assistant');
  const latest=bubbles.length?bubbles[bubbles.length-1].textContent.trim():'';
@@ -68,7 +69,7 @@ read.onclick=()=>{
  const rate=Number(speed?.value||1);
  if(!Number.isFinite(rate)||rate<0.75||rate>1.5){status.textContent='Choose a playback speed between 0.75× and 1.5×.';return}
  try{
-  window.speechSynthesis.cancel();playbackDone();
+  playbackDone();window.speechSynthesis.cancel();
   const u=new SpeechSynthesisUtterance(spoken);utterance=u;u.lang=locale;u.rate=rate;
   u.onend=()=>{if(utterance===u)playbackDone()};u.onerror=()=>{if(utterance!==u)return;playbackDone();status.textContent='Voice playback unavailable. Read the text above.'};
   window.speechSynthesis.speak(u);
@@ -78,7 +79,7 @@ read.onclick=()=>{
  }catch{playbackDone();status.textContent='Voice playback unavailable. Read the text above.'}
 };
 pause.onclick=()=>{
- if(!('speechSynthesis'in window))return;
+ if(!utterance||!('speechSynthesis'in window))return;
  if(window.speechSynthesis.paused){window.speechSynthesis.resume();paused=false;pause.textContent='Pause playback';status.textContent='Voice playback resumed.'}
  else if(window.speechSynthesis.speaking){window.speechSynthesis.pause();paused=true;pause.textContent='Resume playback';status.textContent='Voice playback paused.'}
 };
