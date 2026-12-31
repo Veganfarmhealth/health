@@ -41,15 +41,16 @@ let authStage='initialize';
  }
  assert.ok(link,'Mailpit magic link missing');
  assert.equal(new URL(link).origin,base);
- authStage='magic-link-browser';
- const browser=await chromium.launch();
- try{
-  const page=await browser.newPage();
-  await page.goto(link);
-  const params=new URLSearchParams(new URL(page.url()).hash.slice(1));
-  const token=params.get('access_token');
-  assert.ok(token,'Magic link did not issue browser session');
-  assert.equal((await api('/auth/v1/user',undefined,token,'GET')).email,email);
-  console.log('PASS Mailpit genuine magic-link browser navigation and Auth user verification');
- }finally{await browser.close();}
+ authStage='magic-link-verification';
+ // Follow the real one-use GoTrue link, but do not require the external
+ // configured Site URL to be running inside the disposable test environment.
+ const verified=await fetch(link,{redirect:'manual'});
+ assert.ok(verified.status>=300&&verified.status<400,'Magic link verification did not redirect');
+ const destination=verified.headers.get('location');
+ assert.ok(destination,'Magic link verification redirect missing');
+ const params=new URLSearchParams(new URL(destination,base).hash.slice(1));
+ const token=params.get('access_token');
+ assert.ok(token,'Magic link did not issue a browser session');
+ assert.equal((await api('/auth/v1/user',undefined,token,'GET')).email,email);
+ console.log('PASS Mailpit genuine one-use magic link and verified GoTrue identity');
 })().catch(error=>{const safeStatus=/^Auth endpoint \/[^ ]+ HTTP [0-9]{3}$/.test(String(error?.message))?String(error.message):'details suppressed';console.error('Local Auth smoke failed at '+authStage+': '+safeStatus);process.exitCode=1;});
