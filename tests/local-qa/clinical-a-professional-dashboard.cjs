@@ -54,6 +54,20 @@ async function user(label){
  // rejected by the verified-clinic mutation audit/authorization trigger.
  const admin=await user('admin');const adminRole=await api('/rest/v1/admin_users','POST',{user_id:admin.id},service);
  assert.ok(adminRole.ok,'Synthetic platform administrator provisioned for clinic suspension');
+ const suspend=await rpc('decide_health_account_enforcement',{p_target_user:vet.id,p_new_status:'suspended',p_reason:'Synthetic dashboard suspension regression'},admin.token);
+ assert.ok(suspend.ok&&suspend.data===true);
+ const suspended=await rpc('professional_clinic_dashboard_summary',{p_clinic:a.id},reception.token);
+ pass('individually suspended veterinarian excluded from active count',suspended.ok&&suspended.data.active_veterinarians===0);
+ pass('suspended veterinarian old session denied dashboard',!(await rpc('professional_clinic_dashboard_summary',{p_clinic:a.id},vet.token)).ok);
+ const restore=await rpc('decide_health_account_enforcement',{p_target_user:vet.id,p_new_status:'active',p_reason:'Synthetic dashboard restoration regression'},admin.token);
+ assert.ok(restore.ok&&restore.data===true);
+ const restored=await rpc('professional_clinic_dashboard_summary',{p_clinic:a.id},reception.token);
+ pass('restored account does not implicitly restore active clinic membership',restored.ok&&restored.data.active_veterinarians===0);
+ pass('restored but unassigned veterinarian denied dashboard',!(await rpc('professional_clinic_dashboard_summary',{p_clinic:a.id},vet.token)).ok);
+ const reassigned=await api('/rest/v1/vetnow_staff','POST',{clinic_id:a.id,user_id:vet.id,professional_role:'veterinarian'},service);
+ assert.ok(reassigned.ok);
+ const assignedAgain=await rpc('professional_clinic_dashboard_summary',{p_clinic:a.id},vet.token);
+ pass('explicit fixture reassignment restores eligible doctor count',assignedAgain.ok&&assignedAgain.data.active_veterinarians===1);
  const prohibited=await api('/rest/v1/clinics?id=eq.'+a.id,'PATCH',{active:false},owner.token);
  pass('ordinary customer cannot suspend a verified clinic',!prohibited.ok||prohibited.data?.length===0);
  const revoke=await api('/rest/v1/clinics?id=eq.'+a.id+'&select=id,active,published','PATCH',{active:false,published:false},admin.token);
