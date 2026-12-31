@@ -59,6 +59,15 @@ async function user(label){
  const suspended=await rpc('professional_clinic_dashboard_summary',{p_clinic:a.id},reception.token);
  pass('individually suspended veterinarian excluded from active count',suspended.ok&&suspended.data.active_veterinarians===0);
  pass('suspended veterinarian old session denied dashboard',!(await rpc('professional_clinic_dashboard_summary',{p_clinic:a.id},vet.token)).ok);
+ const blockedReadd=await api('/rest/v1/vetnow_staff?select=user_id','POST',
+   {clinic_id:a.id,user_id:vet.id,professional_role:'veterinarian'},service);
+ pass('suspended doctor cannot be reattached even by a privileged staff import',
+   !blockedReadd.ok);
+ const blockedForeign=await api('/rest/v1/vetnow_staff?select=user_id','POST',
+   {clinic_id:b.id,user_id:vet.id,professional_role:'veterinarian'},service);
+ pass('suspended doctor cannot be assigned to a different clinic',
+   !blockedForeign.ok);
+
  const restore=await rpc('decide_health_account_enforcement',{p_target_user:vet.id,p_new_status:'active',p_reason:'Synthetic dashboard restoration regression'},admin.token);
  assert.ok(restore.ok&&restore.data===true);
  const restored=await rpc('professional_clinic_dashboard_summary',{p_clinic:a.id},reception.token);
@@ -68,6 +77,30 @@ async function user(label){
  assert.ok(reassigned.ok);
  const assignedAgain=await rpc('professional_clinic_dashboard_summary',{p_clinic:a.id},vet.token);
  pass('explicit fixture reassignment restores eligible doctor count',assignedAgain.ok&&assignedAgain.data.active_veterinarians===1);
+ // Disposable service-role fixture only: simulate an imported historical
+ // enforcement state without the normal RPC's membership-deletion side effect.
+ // The aggregate must still exclude a stale membership independently.
+ const historical=await api('/rest/v1/health_account_enforcements?user_id=eq.'+vet.id+'&select=user_id,enforcement_status',
+   'PATCH',{enforcement_status:'suspended'},service);
+ assert.ok(historical.ok&&historical.data.length===1&&historical.data[0].enforcement_status==='suspended',
+   'isolated stale-membership fixture');
+ const staleMember=await api('/rest/v1/vetnow_staff?select=user_id&clinic_id=eq.'+a.id+'&user_id=eq.'+vet.id,
+   'GET',undefined,service);
+ pass('stale private membership is present only in deliberately inconsistent test fixture',
+   staleMember.ok&&staleMember.data.length===1);
+ const staleSummary=await rpc('professional_clinic_dashboard_summary',{p_clinic:a.id},reception.token);
+ pass('server aggregate excludes suspended doctor even with stale membership',
+   staleSummary.ok&&staleSummary.data.active_veterinarians===0);
+ pass('suspended doctor cannot use old authenticated dashboard session with stale membership',
+   !(await rpc('professional_clinic_dashboard_summary',{p_clinic:a.id},vet.token)).ok);
+ const resetFixture=await api('/rest/v1/health_account_enforcements?user_id=eq.'+vet.id+'&select=enforcement_status',
+   'PATCH',{enforcement_status:'active'},service);
+ assert.ok(resetFixture.ok&&resetFixture.data.length===1,
+   'isolated fixture restored without recording an operational decision');
+ const restoredCount=await rpc('professional_clinic_dashboard_summary',{p_clinic:a.id},reception.token);
+ pass('eligible veterinarian counted again after simulated restriction cleared',
+   restoredCount.ok&&restoredCount.data.active_veterinarians===1);
+
  const prohibited=await api('/rest/v1/clinics?id=eq.'+a.id,'PATCH',{active:false},owner.token);
  pass('ordinary customer cannot suspend a verified clinic',!prohibited.ok||prohibited.data?.length===0);
  const revoke=await api('/rest/v1/clinics?id=eq.'+a.id+'&select=id,active,published','PATCH',{active:false,published:false},admin.token);

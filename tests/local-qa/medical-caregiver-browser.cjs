@@ -133,6 +133,32 @@ function localFixtureClear(id){
    await page.getByText('No currently authorized caregiver attachments.',{exact:false}).waitFor({timeout:30000});
    pass('caregiver cannot see owner-only document choices',await page.locator('#ownerDocument option').count()===1);
    pass('caregiver has no attachments before accepting',(await page.locator('#caregiverGrants').innerText()).includes('No currently authorized'));
+   // Hold the genuine acceptance response after server execution, then leave the workspace.
+   let releaseAccept, observedAccept;
+   const heldAccept=new Promise(resolve=>{releaseAccept=resolve});
+   const reachedAccept=new Promise(resolve=>{observedAccept=resolve});
+   const acceptRoute='**/rest/v1/rpc/medical_accept_caregiver_invite';
+   await page.route(acceptRoute,async route=>{
+    const response=await route.fetch();observedAccept();await heldAccept;await route.fulfill({response});
+   });
+   await page.locator('#inviteToken').fill(invite);
+   await page.locator('#acceptConsent').check();
+   await page.locator('#acceptButton').click();
+   await reachedAccept;
+   await page.evaluate(()=>window.dispatchEvent(new Event('pagehide')));
+   releaseAccept();
+   await page.waitForFunction(()=>!document.querySelector('#acceptButton').disabled);
+   pass('abandoned acceptance cannot repopulate private workspace',await page.locator('#workspace').isHidden()&&await page.locator('#caregiverGrants article').count()===0);
+   await page.unroute(acceptRoute);
+   // Server acceptance is not undone by browser cleanup; revoke and issue fresh consent.
+   const accepted=await api('/rest/v1/medical_caregiver_grants?select=id&document_id=eq.'+d.data[0].id+'&revoked_at=is.null','GET',undefined,owner.token);
+   assert.ok(accepted.ok&&accepted.data.length===1);
+   const revoked=await api('/rest/v1/rpc/medical_revoke_caregiver','POST',{p_grant:accepted.data[0].id},owner.token);
+   assert.ok(revoked.ok&&revoked.data===true);
+   const fresh=await api('/rest/v1/rpc/medical_invite_caregiver','POST',{p_document:d.data[0].id,p_hours:12,p_confirm:true},owner.token);
+   assert.ok(fresh.ok);invite=fresh.data;
+   await page.evaluate(()=>window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true})));
+   await page.locator('#workspace').waitFor({state:'visible'});
    await page.locator('#inviteToken').fill(invite);
    await page.locator('#acceptConsent').check();
    await page.locator('#acceptButton').click();
