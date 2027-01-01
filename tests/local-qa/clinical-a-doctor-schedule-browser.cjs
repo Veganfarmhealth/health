@@ -1,5 +1,6 @@
 /* Feature 10: genuine authenticated mobile Chromium clinic doctor allocation + leave. */
-const assert=require('node:assert/strict'),{randomUUID}=require('node:crypto'),{chromium}=require('playwright');
+const assert=require('node:assert/strict'),{randomUUID}=require('node:crypto'),{chromium,webkit}=require('playwright');
+const browserEngine=process.env.QA_BROWSER==='webkit'?webkit:chromium;
 const base='http://127.0.0.1:54321',site='http://127.0.0.1:4173',anon=process.env.QA_ANON_KEY,service=process.env.QA_SERVICE_KEY;
 assert.ok(anon&&service,'Disposable local credentials required');
 if(process.env.QA_PROJECT_URL&&process.env.QA_PROJECT_URL!==base)throw Error('Hosted QA refused');
@@ -57,7 +58,7 @@ const futureIst=h=>new Date(Date.now()+h*3600000+330*60000).toISOString().slice(
  const slot=await api('/rest/v1/vetnow_slots?select=id,starts_at,is_open','POST',{
  clinic_id:clinicId,starts_at:future(3),ends_at:future(3.5),capacity:3,is_open:true},service);
  assert.ok(slot.ok&&slot.data.length===1);
- const browser=await chromium.launch();try{
+ const browser=await browserEngine.launch();try{
   const no=await open(browser,outsider);try{
    await no.page.getByText('No assigned clinic access.',{exact:false}).waitFor({timeout:30000});
    pass('unassigned signed-in account never sees scheduling interface',await no.page.locator('#workspace').isHidden());
