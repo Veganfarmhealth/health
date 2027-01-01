@@ -96,6 +96,45 @@ const future=h=>new Date(Date.now()+h*3600000).toISOString();
   (!raceOwner.data.length||raceSlot.data[0].is_open===false));
  pass('allocation and leave are serialized without a security error',
   raceAssign.ok&&raceAssign.data===true||!raceAssign.ok);
+ // Race an authenticated booking against approved leave for the assigned veterinarian.
+ const raceStart=Date.now()+15*3600000,raceEnd=raceStart+30*60000;
+ const raceSlotResult=await api('/rest/vetnow_slots?select=id,starts_at,ends_at','POST',{
+  clinic_id:a.id,starts_at:new Date(raceStart).toISOString(),ends_at:new Date(raceEnd).toISOString(),capacity:1,is_open:true
+ },service);
+ assert.ok(raceSlotResult.ok&&raceSlotResult.data.length===1);
+ const raceSlot=raceSlotResult.data[0];
+ assert.ok((await assign(raceSlot.id,doctorA.id,reception.token)).ok);
+ const raceResults=await Promise.all([
+  api('/rest/vetnow_slots?select=id','GET',undefined,customer.token),
+  api('/rest/vetnow_slots?select=id','GET',undefined,customer.token)
+ ]);
+ const simultaneous=await Promise.all([
+  api('/rest/appointment_requests?select=id','POST',{
+   user_id:customer.id,clinic_id:a.id,animal_name:'Synthetic leave race patient',
+   reason:'Synthetic booking versus leave race',slot_id:raceSlot.id,requested_at:raceSlot.starts_at
+  },customer.token),
+  rpc('record_clinical_doctor_leave',{
+   p_clinic:a.id,p_doctor:doctorA.id,p_start:new Date(raceStart-15*60000).toISOString(),
+   p_end:new Date(raceEnd+15*60000).toISOString(),p_note:'Synthetic booking/leave concurrency'
+  },doctorA.token)
+ ]);
+ pass('concurrent booking and doctor leave cannot both commit',
+  !(simultaneous[0].ok&&simultaneous[1].ok)&&(simultaneous[0].ok||simultaneous[1].ok));
+ const [activeRaceBooking,activeRaceLeave]=await Promise.all([
+  api('/rest/appointment_requests?select=id&slot_id=eq.'+raceSlot.id+'&status=in.(requested,confirmed)','GET',undefined,service),
+  api('/rest/clinical_doctor_leave?select=id&clinic_id=eq.'+a.id+'&doctor_user_id=eq.'+doctorA.id+
+   '&starts_at=lt.'+encodeURIComponent(new Date(raceEnd+15*60000).toISOString())+
+   '&ends_at=gt.'+encodeURIComponent(new Date(raceStart-15*60000).toISOString())+'&cancelled_at=is.null','GET',undefined,service)
+ ]);
+ pass('booking/leave race leaves no overlapping reservation and active leave',
+  activeRaceBooking.ok&&activeRaceLeave.ok&&!(activeRaceBooking.data.length&&activeRaceLeave.data.length));
+ if(activeRaceLeave.ok&&activeRaceLeave.data.length){
+  const denied=await api('/rest/appointment_requests?select=id','POST',{
+   user_id:outsider.id,clinic_id:a.id,animal_name:'Synthetic post-leave patient',
+   reason:'Booking during approved leave must fail',slot_id:raceSlot.id,requested_at:raceSlot.starts_at
+  },outsider.token);
+  pass('new booking denied after approved doctor leave',!denied.ok);
+ }
  // Real simultaneous requests against a capacity-one slot, followed by competing cancellation.
  const raceBookingSlot=await api('/rest/v1/vetnow_slots?select=id,starts_at','POST',{
   clinic_id:a.id,starts_at:future(18),ends_at:future(18.5),capacity:1,is_open:true
