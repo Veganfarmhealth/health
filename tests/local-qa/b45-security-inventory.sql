@@ -27,8 +27,10 @@ with function_rows as (
         has_function_privilege('anon',f.oid,'EXECUTE') as anon_can_execute,
         has_function_privilege('authenticated',f.oid,'EXECUTE') as authenticated_can_execute,
         has_function_privilege('service_role',f.oid,'EXECUTE') as service_role_can_execute,
-        (f.prosrc ~* '\\mexecute\\M|\\mformat\\s*\\(') as dynamic_sql_marker,
-        (f.prosrc ~* 'auth\\.uid|auth\\.role|health_account_usable|can_operate|is_health_admin|is_senior_account_enforcer|current_user|session_user') as authorization_marker,
+        (f.prosrc ~* '(execute|format[[:space:]]*[(])') as dynamic_sql_marker,
+        (f.prosrc ~* 'auth[.]uid|auth[.]role|health_account_usable|can_operate|is_health_admin|is_senior_account_enforcer|current_user|session_user') as authorization_marker,
+        coalesce((select jsonb_agg(distinct jsonb_build_object('schema',m[2],'relation',m[3]))
+         from regexp_matches(f.prosrc,'(?i)(from|join|update|into|delete[[:space:]]+from)[[:space:]]+(public|health_private|storage)[.]([a-z_][a-z0-9_]*)','g') as m),'[]'::jsonb) as source_relation_references,
         coalesce((select jsonb_agg(jsonb_build_object(
            'schema',rn.nspname,'relation',rc.relname,'kind',rc.relkind
          ) order by rn.nspname,rc.relname)
@@ -65,6 +67,9 @@ select jsonb_pretty(jsonb_build_object(
   'definer_anon_execute_count',(select count(*) from function_inventory where security_definer and anon_can_execute),
   'definer_authenticated_execute_count',(select count(*) from function_inventory where security_definer and authenticated_can_execute),
   'definer_dynamic_sql_marker_count',(select count(*) from function_inventory where security_definer and dynamic_sql_marker),
+  'definer_default_search_path_count',(select count(*) from function_inventory where security_definer and search_path='(database default)'),
+  'definer_no_authorization_marker_count',(select count(*) from function_inventory where security_definer and not authorization_marker),
+  'definer_superuser_owner_count',(select count(*) from function_inventory where security_definer and owner_is_superuser),
   'relation_count',(select count(*) from table_inventory),
   'rls_enabled_relation_count',(select count(*) from table_inventory where rls_enabled),
   'policy_count',(select count(*) from policy_inventory)
