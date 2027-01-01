@@ -13,7 +13,7 @@
 
 | Priority | Area | Why it matters | Evidence reviewed | Status |
 |---:|---|---|---|---|
-| 1 | Authentication, session revocation and account enforcement | Old JWTs, suspended professionals, stale sessions and callback misuse can cross role boundaries | `health_account_usable()`, session storage gate, auth regression suite | Partially reviewed; more callback/refresh tests required |
+| 1 | Authentication, session revocation and account enforcement | Old JWTs, suspended professionals, stale sessions and callback misuse can cross role boundaries | `health_account_usable()`, session storage gate, account-enforcement RPC and session tests | B-40 session-revocation trigger and fresh-login regression committed; CI pending; callback/refresh matrix remains open |
 | 2 | Medical records and private Storage | Cross-customer medical disclosure has high impact | Private buckets, owner mapping, clinic/caregiver grants, quarantine, signed-URL denial tests | Partially reviewed; no production Storage certification |
 | 3 | Edge request-body resource exhaustion (rescue, support and assistant) | Unbounded multipart/JSON buffering can exhaust Edge memory before file/payload validation | All three Edge Functions and existing upload/quota RPCs | Bounded-stream corrections and lazy cancellation regressions committed; CI pending |
 | 4 | SECURITY DEFINER RPC and RLS | Function ownership, search path, EXECUTE grants or missing actor checks can bypass table policies | Emergency, handover, pricing, QR and enforcement migrations sampled | Partial review; exhaustive function inventory pending |
@@ -38,6 +38,21 @@
 **Regression committed on B-40:** Added lazy chunked-stream tests without `Content-Length` for rescue evidence, support attachments and the veterinary assistant. The tests require HTTP 413 and verify that upload requests do not create reservations; they also check that the client stream is cancelled before the full 8 MiB is sent. Existing valid upload, authorization, quarantine and cross-account tests remain in place.
 
 **Status:** Code and test changes committed; exact-SHA GitHub Actions result still required. Do not call this fixed until the workflow demonstrates the negative test and the valid-upload tests both pass.
+
+## Confirmed finding — reinstatement must not revive pre-suspension sessions
+
+**Severity:** High (stale authenticated session could regain access after an account restriction is lifted).  
+**Affected component:** `public.health_account_enforcements`, GoTrue `auth.sessions`, private Storage and authenticated RLS boundaries.
+
+**Threat:** The existing account-enforcement predicate denied a suspended account, but the enforcement decision did not delete its active GoTrue sessions. If an administrator later restored the account to active, an old unexpired access token whose `auth.sessions` row remained present could become usable again without fresh authentication.
+
+**Expected decision:** Suspension/permanent ban must revoke every existing GoTrue session. Reinstatement changes account status only; it must not recreate old sessions or refresh tokens. The user must authenticate again.
+
+**Correction committed on B-40:** Added `20270101090000_b40_revoke_sessions_on_enforcement.sql`. An AFTER INSERT/UPDATE trigger deletes all `auth.sessions` rows when an account transitions into suspended/permanently banned. Session deletion invalidates the old session and its associated refresh-token lifecycle. Restoring status to active does not recreate a session.
+
+**Regression committed on B-40:** Updated `clinical-a-live-session-boundaries.cjs` to exercise suspension and reinstatement through the real administrator RPC using synthetic local users. It checks old JWT denial, refresh-token denial, old JWT remaining denied after reinstatement, fresh password authentication restoring authorized access, and another account remaining unaffected.
+
+**Status:** Migration and regression committed; exact-SHA full-history replay and authenticated Storage tests pending. Treat as unresolved until those checks pass.
 
 ## Feature-by-feature security matrix
 
