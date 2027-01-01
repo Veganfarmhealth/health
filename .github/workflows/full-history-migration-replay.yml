@@ -132,6 +132,8 @@ jobs:
           echo "::add-mask::$ANON_KEY"
           echo "::add-mask::$SERVICE_ROLE_KEY"
           export QA_ANON_KEY="$ANON_KEY" QA_SERVICE_KEY="$SERVICE_ROLE_KEY"
+          node --check tests/local-qa/clinical-a-doctor-schedule.cjs
+          node tests/local-qa/clinical-a-doctor-schedule.cjs
           node --check tests/local-qa/a11-followup.cjs
           node tests/local-qa/a11-followup.cjs
           node --check tests/local-qa/a11-appointment-accountability.cjs
