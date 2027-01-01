@@ -78,7 +78,8 @@ async function visit(browser,person,emergency){
    fs.writeFileSync(proofPath,bytes,{mode:0o600});
    await page.locator('#description').fill('Synthetic private evidence checked through a real Chromium upload');
    try {
-    await page.locator('#file').setInputFiles(proofPath);
+    try {
+     await page.locator('#file').setInputFiles(proofPath);
    } catch(error) {
     console.log('B10 EVIDENCE FILE INPUT DIAGNOSTIC '+JSON.stringify({
      pageClosed:page.isClosed(),browserConnected:browser.isConnected(),
@@ -90,8 +91,8 @@ async function visit(browser,person,emergency){
      error:String(error.message).slice(0,240)
     }));
     throw error;
-   } finally { fs.rmSync(proofPath,{force:true}); }
-   await page.locator('#submit').click();
+    }
+    await page.locator('#submit').click();
    try {
     await page.getByText('Evidence privately received into quarantine.',{exact:false}).waitFor({timeout:30000});
    } catch(error) {
@@ -106,6 +107,7 @@ async function visit(browser,person,emergency){
     console.log('B10 EVIDENCE SUBMIT FAILURE DIAGNOSTIC '+JSON.stringify(diagnostic));
     throw error;
    }
+   } finally { fs.rmSync(proofPath,{force:true}); }
    pass('owner submits actual file and sees quarantined metadata',
     await page.locator('#items .entry').count()===1&&
     (await page.locator('#items').innerText()).includes('quarantined'));
