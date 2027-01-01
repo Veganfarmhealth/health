@@ -42,6 +42,12 @@ async function main(){
  pass('Seven genuine Supabase Auth identities and sessions',true);
  const adminRole=await db('admin_users','POST',{user_id:admin.id},service);
  pass('Platform administrator application role',adminRole.status===201);
+ const anonymousAdminPredicate=await rpc('is_health_admin',{});
+ pass('Anonymous caller cannot execute legacy admin predicate',!anonymousAdminPredicate.ok);
+ const authenticatedAdminPredicate=await rpc('is_health_admin',{},admin.token);
+ pass('Authenticated platform administrator can execute legacy admin predicate',authenticatedAdminPredicate.ok&&authenticatedAdminPredicate.body===true);
+ const customerAdminPredicate=await rpc('is_health_admin',{},customer.token);
+ pass('Authenticated non-admin receives false from legacy admin predicate',customerAdminPredicate.ok&&customerAdminPredicate.body===false);
  const approved=new Date().toISOString();
  const makeClinic=(name)=>({
    name,doctor_details:'Synthetic local QA only',address:'Synthetic Test Street',
