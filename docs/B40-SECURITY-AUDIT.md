@@ -166,7 +166,8 @@ The successful CI runs prove the checked-in source against disposable local Supa
 ## B-45 live catalog inventory and exact-SHA evidence — 1 January 2027
 
 **Tested application/migration SHA:** 393c585158f516c5c7eb96ad34172db67007feaf  
-**Full security workflow:** [#53132149408 — SUCCESS](https://github.com/Veganfarmhealth/health/actions/runs/53132149408)
+**Full security workflow:** [#53132149408 — SUCCESS](https://github.com/Veganfarmhealth/health/actions/runs/53132149408)  
+**Standalone Local Auth workflow:** [#53132149398 — SUCCESS](https://github.com/Veganfarmhealth/health/actions/runs/53132149398)
 
 The full workflow replayed the historical migration chain against disposable local Supabase, started only local Edge Functions, used synthetic identities and files, and passed Chromium and WebKit.
 
