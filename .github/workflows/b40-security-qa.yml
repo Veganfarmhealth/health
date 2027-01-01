@@ -11,6 +11,7 @@ on:
       - 'tests/local-qa/b10-rescue-evidence.cjs'
       - 'tests/local-qa/b09-support-attachments.cjs'
       - 'tests/local-qa/historical-foundation.sql'
+      - 'docs/B40-SECURITY-AUDIT.md'
       - 'login.html'
       - 'index.html'
       - 'account.html'
@@ -196,4 +197,5 @@ jobs:
         if: always()
         run: |
           if [ -f /tmp/b18-web.pid ]; then kill "$(cat /tmp/b18-web.pid)" 2>/dev/null || true; fi
-          supabase stop --no-backup >/tmp/b18-supabase-stop.log 2>&1 || true
+          if [ -f /tmp/b40-edge-functions.pid ]; then kill "$(cat /tmp/b40-edge-functions.pid)" 2>/dev/null || true; fi
+          supabase stop --no-backup >/tmp/b40-supabase-stop.log 2>&1 || true
