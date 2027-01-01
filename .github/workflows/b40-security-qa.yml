@@ -245,6 +245,7 @@ jobs:
           echo "::add-mask::$ANON_KEY"
           echo "::add-mask::$SERVICE_ROLE_KEY"
           export QA_ANON_KEY="$ANON_KEY" QA_SERVICE_KEY="$SERVICE_ROLE_KEY" QA_PROJECT_URL="http://127.0.0.1:54321"
+          node tests/local-qa/admin-mfa-contract.cjs
           node --check tests/local-qa/auth-smoke.cjs
           timeout --kill-after=10s 240s node tests/local-qa/auth-smoke.cjs
           node --check tests/local-qa/authorization.cjs
