@@ -26,9 +26,10 @@ async function api(path, body, token=key, method='POST', apikey=key) {
  }
   const email='mail-'+randomUUID()+'@example.com';
   const browser=await chromium.launch();
+ const context=await browser.newContext({serviceWorkers:'block'});
   try{
-   const page=await browser.newPage();
- await grantLoopbackAccess(page.context(),'http://127.0.0.1:4173');
+   const page=await context.newPage();
+ await grantLoopbackAccess(context,'http://127.0.0.1:4173');
    const otpNetwork={failed:[],requests:[],responses:[],console:[],preflight:null};
    page.on('request',request=>{const u=new URL(request.url());if(u.origin===base&&u.pathname.startsWith('/auth/v1/')){const h=request.headers();otpNetwork.requests.push({method:request.method(),path:u.pathname,origin:h.origin||null,contentType:h['content-type']||null,requestedHeaders:h['access-control-request-headers']||null});}});
    page.on('requestfailed',request=>{const u=new URL(request.url());if(u.origin===base)otpNetwork.failed.push({method:request.method(),path:u.pathname,error:request.failure()?.errorText||'unknown'});});
@@ -36,7 +37,9 @@ async function api(path, body, token=key, method='POST', apikey=key) {
    page.on('console',message=>{const s=message.text();if(/CORS|Failed to fetch|Access to fetch|ERR_FAILED/i.test(s))otpNetwork.console.push(s.slice(0,400));});
    page.on('request',request=>{const u=new URL(request.url());if(u.pathname.endsWith('/auth-callback.html'))console.log('PKCE callback navigation target '+JSON.stringify({origin:u.origin,path:u.pathname}));});
    try{const r=await fetch(base+'/auth/v1/otp',{method:'OPTIONS',headers:{Origin:'http://127.0.0.1:4173','Access-Control-Request-Method':'POST','Access-Control-Request-Headers':'apikey,authorization,content-type,x-client-info'}});otpNetwork.preflight={status:r.status,allowOrigin:r.headers.get('access-control-allow-origin'),allowMethods:r.headers.get('access-control-allow-methods'),allowHeaders:r.headers.get('access-control-allow-headers')};}catch(error){otpNetwork.preflight={error:String(error?.message||error).slice(0,200)};}
-   await page.route('**/*',async route=>{
+   await context.route('**/*',async route=>{
+    const routeUrl=new URL(route.request().url());
+    if(routeUrl.pathname==='/auth-callback.html')console.log('AUTH CALLBACK TEST ROUTE HIT '+JSON.stringify({origin:routeUrl.origin,path:routeUrl.pathname}));
     const target=new URL(route.request().url());
     if(target.origin==='http://127.0.0.1:4173' && target.pathname.endsWith('.html')){
      const response=await route.fetch();
@@ -111,5 +114,5 @@ async function api(path, body, token=key, method='POST', apikey=key) {
   assert.equal(browserSession.email,email,'Magic-link callback browser identity');
   assert.equal((await api('/auth/v1/user',undefined,browserSession.access_token,'GET')).email,email);
   console.log('PASS Mailpit genuine PKCE magic-link browser callback, persisted session and Auth identity');
- }finally{await browser.close();}
+ }finally{await context.close();await browser.close();}
 })().catch(error=>{const safe=String(error?.message||error).replace(/(access_token|refresh_token|token|key|secret)[=: ]+[^\s,]+/ig,'$1=[REDACTED]').slice(0,500);console.error('Local Auth smoke failed: '+safe);process.exitCode=1;});

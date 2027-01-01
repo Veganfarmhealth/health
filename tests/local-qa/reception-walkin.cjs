@@ -1,5 +1,6 @@
 /* Feature 11 Stage 1C: real disposable GoTrue/JWT/SQL RLS & receptionist walk-in browser. */
 const assert=require('node:assert/strict'),{randomUUID}=require('node:crypto'),{chromium}=require('playwright');
+const grantLoopbackAccess=require('./grant-loopback-access.cjs');
 const base='http://127.0.0.1:54321',app='http://127.0.0.1:4173',anon=process.env.QA_ANON_KEY,service=process.env.QA_SERVICE_KEY;
 assert.ok(anon&&service,'Disposable local keys required');
 let count=0;const pass=(label,truth)=>{assert.ok(truth,label);count++;console.log('PASS walk-in '+label)};
@@ -48,6 +49,7 @@ const rpc=(args,token)=>req('/rest/v1/rpc/register_reception_walkin','POST',args
  const browser=await chromium.launch({headless:true});
  try{
   const context=await browser.newContext({viewport:{width:390,height:844},reducedMotion:'reduce'});
+  await grantLoopbackAccess(context,app);
   await context.route('https://fkktmbffvwyhgcbppwtv.supabase.co/**',route=>route.abort());
   await context.route('**/*',async route=>{
    const url=new URL(route.request().url());

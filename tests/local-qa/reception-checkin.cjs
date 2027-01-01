@@ -1,5 +1,6 @@
 /* Feature 11 Stage 1A: genuine local Supabase Auth/RLS + browser checks. No hosted DB or patient records. */
 const assert=require('node:assert/strict'),{randomUUID}=require('node:crypto'),{chromium}=require('playwright');
+const grantLoopbackAccess=require('./grant-loopback-access.cjs');
 const auth='http://127.0.0.1:54321',app='http://127.0.0.1:4173';
 const anon=process.env.QA_ANON_KEY,service=process.env.QA_SERVICE_KEY;
 assert.ok(anon&&service,'Only local keys may be supplied');
@@ -25,6 +26,7 @@ const denied=r=>!r.ok||r.data===false;
 const future=h=>new Date(Date.now()+h*3600000).toISOString();
 async function browserSession(browser,who,path){
  const context=await browser.newContext({viewport:{width:390,height:844}});
+ await grantLoopbackAccess(context,app);
  await context.route('https://fkktmbffvwyhgcbppwtv.supabase.co/**',route=>route.abort());
  await context.route('**/*',async route=>{
   const url=new URL(route.request().url());
