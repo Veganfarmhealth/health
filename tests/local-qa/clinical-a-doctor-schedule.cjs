@@ -114,13 +114,13 @@ const future=h=>new Date(Date.now()+h*3600000).toISOString();
   },doctorB.token)
  ]);
  pass('independent leave request succeeds during concurrent allocation',raceLeave.ok&&/^[0-9a-f-]{36}$/.test(raceLeave.data));
- const [raceSlot,raceOwner]=await Promise.all([
+ const [raceAllocationSlot,raceOwner]=await Promise.all([
   api('/rest/v1/vetnow_slots?select=is_open&id=eq.'+fresh.data[0].id,'GET',undefined,service),
   api('/rest/v1/clinical_slot_doctors?select=doctor_user_id&slot_id=eq.'+fresh.data[0].id,'GET',undefined,service)
  ]);
  pass('concurrent leave and allocation cannot leave an absent doctor on open schedule',
-  raceSlot.ok&&raceSlot.data.length===1&&raceOwner.ok&&
-  (!raceOwner.data.length||raceSlot.data[0].is_open===false));
+  raceAllocationSlot.ok&&raceAllocationSlot.data.length===1&&raceOwner.ok&&
+  (!raceOwner.data.length||raceAllocationSlot.data[0].is_open===false));
  pass('allocation and leave are serialized without a security error',
   raceAssign.ok&&raceAssign.data===true||!raceAssign.ok);
  // Race an authenticated booking against approved leave for the assigned veterinarian.
