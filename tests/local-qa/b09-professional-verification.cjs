@@ -1,5 +1,6 @@
 /* B-09 professional milestones: genuine isolated GoTrue, RLS, review audit. */
 const assert=require("node:assert/strict"),{randomUUID}=require("node:crypto"),{execFileSync}=require("node:child_process");
+const {upgradeToAal2}=require("./admin-aal2-fixture.cjs");
 const root="http://127.0.0.1:54321",anon=process.env.QA_ANON_KEY,service=process.env.QA_SERVICE_KEY;
 assert.ok(anon&&service,"Disposable local Supabase credentials required");
 if(process.env.QA_PROJECT_URL&&process.env.QA_PROJECT_URL!==root)throw Error("Hosted QA forbidden");
@@ -13,7 +14,7 @@ async function user(label){
  const email="qa-b09-review-"+label+"-"+randomUUID()+"@example.invalid",password=randomUUID()+randomUUID();
  const made=await api("/auth/v1/admin/users","POST",{email,password,email_confirm:true},service);assert.ok(made.ok&&made.data?.id);
  const login=await api("/auth/v1/token?grant_type=password","POST",{email,password});assert.ok(login.ok&&login.data?.access_token);
- return{id:made.data.id,token:login.data.access_token};
+ return{id:made.data.id,token:login.data.access_token,email,password};
 }
 const specimen=(who,reg)=>({
  applicant_id:who.id,requested_role:"veterinarian",professional_name:"Synthetic QA Applicant",
@@ -79,6 +80,7 @@ const specimen=(who,reg)=>({
  const sql="select count(*)::integer from health_private.professional_verification_audit where application_id='"+id+"'";
  const output=execFileSync("psql",["-X","-A","-t","-h","127.0.0.1","-p","54322","-U","postgres","-d","postgres","-c",sql],{env:{...process.env,PGPASSWORD:"postgres"},encoding:"utf8"});
  pass("each change recorded in immutable private audit",Number(output.trim())>=4);
+ await upgradeToAal2(admin,anon);
  const suspended=await rpc("decide_health_account_enforcement",{
   p_target_user:owner.id,p_new_status:"suspended",p_reason:"Synthetic QA restriction for current application JWT"},admin.token);
  assert.ok(suspended.ok);
