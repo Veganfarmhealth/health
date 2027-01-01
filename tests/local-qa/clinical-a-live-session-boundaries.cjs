@@ -59,23 +59,29 @@ async function newUser(label){
  pass('suspended but cryptographically valid JWT cannot retrieve private medical bytes',
   !(await storage('object/authenticated/vfh-medical-private/'+medicalPath,'GET',owner.token)).ok);
  pass('suspended but cryptographically valid JWT cannot retrieve private recovery bytes',!(await get(owner.token)).ok);
+ const staleRefresh=await api('/auth/v1/token?grant_type=refresh_token','POST',{refresh_token:owner.refresh});
+ pass('suspension revokes the previously issued refresh token',!staleRefresh.ok);
  const restoredAccount=await api('/rest/v1/health_account_enforcements?user_id=eq.'+owner.id,'PATCH',
   {enforcement_status:'active',updated_at:new Date().toISOString()},service);
- pass('local fixture restores account without changing its Auth session',restoredAccount.ok);
- pass('restored active session can retrieve its own medical bytes',
-  (await storage('object/authenticated/vfh-medical-private/'+medicalPath,'GET',owner.token)).ok);
- const before=await api('/rest/v1/customer_animals?select=id&user_id=eq.'+owner.id,'GET',undefined,owner.token);
- pass('live GoTrue session can read current owner database records',before.ok&&before.data.length===1);
- const result=await api('/auth/v1/logout?scope=global','POST',undefined,owner.token);
+ pass('local fixture restores account status without recreating sessions',restoredAccount.ok);
+ pass('restored account old pre-suspension JWT remains revoked',!(await storage('object/authenticated/vfh-medical-private/'+medicalPath,'GET',owner.token)).ok);
+ const reauthenticated=await api('/auth/v1/token?grant_type=password','POST',{email:owner.email,password:owner.password});
+ assert.ok(reauthenticated.ok&&reauthenticated.data.access_token,'Fresh authentication after reinstatement');
+ const activeToken=reauthenticated.data.access_token;
+ pass('restored account receives a new authenticated session only after fresh login',
+  (await storage('object/authenticated/vfh-medical-private/'+medicalPath,'GET',activeToken)).ok);
+ const before=await api('/rest/v1/customer_animals?select=id&user_id=eq.'+owner.id,'GET',undefined,activeToken);
+ pass('fresh GoTrue session can read current owner database records',before.ok&&before.data.length===1);
+ const result=await api('/auth/v1/logout?scope=global','POST',undefined,activeToken);
  pass('genuine GoTrue global signout accepted',result.ok);
- const after=await api('/rest/v1/customer_animals?select=id&user_id=eq.'+owner.id,'GET',undefined,owner.token);
- pass('cryptographically unexpired old JWT cannot read private database rows after logout',after.ok&&after.data.length===0);
+ const after=await api('/rest/v1/customer_animals?select=id&user_id=eq.'+owner.id,'GET',undefined,activeToken);
+ pass('cryptographically unexpired JWT cannot read private database rows after logout',after.ok&&after.data.length===0);
  const write=await api('/rest/v1/customer_animals?select=id','POST',{
- name:'Forbidden after logout',species:'Dog',user_id:owner.id},owner.token);
+ name:'Forbidden after logout',species:'Dog',user_id:owner.id},activeToken);
  pass('terminated GoTrue JWT cannot create another private animal record',!write.ok);
- const image=await get(owner.token);
+ const image=await get(activeToken);
  pass('terminated old JWT cannot re-download private recovery bytes',!image.ok);
- const oldReport=await api('/rest/v1/animal_recovery_photos?select=id&animal_id=eq.'+animal,'GET',undefined,owner.token);
+ const oldReport=await api('/rest/v1/animal_recovery_photos?select=id&animal_id=eq.'+animal,'GET',undefined,activeToken);
  pass('terminated old JWT cannot enumerate private recovery metadata',oldReport.ok&&oldReport.data.length===0);
  const secondUser=await api('/rest/v1/customer_animals?select=id&user_id=eq.'+other.id,'GET',undefined,other.token);
  pass('another active session remains unaffected',secondUser.ok&&secondUser.data.length===1);
