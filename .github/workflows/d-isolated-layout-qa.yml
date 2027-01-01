@@ -46,7 +46,15 @@ jobs:
                       const label=document.createElement('label');label.className='pricing-card';label.textContent='SyntheticLongEstimatorService'.repeat(12);document.querySelector('#estimateServices').append(label);
                     });
                   }
-                  const overflow=await page.evaluate(()=>({width:innerWidth,scroll:document.documentElement.scrollWidth,elements:[...document.querySelectorAll('body *')].filter(e=>{const r=e.getBoundingClientRect();return r.width>0&&(r.right>innerWidth+1||r.left< -1)}).map(e=>({tag:e.tagName,id:e.id,cls:String(e.className),right:e.getBoundingClientRect().right})).slice(0,30)}));
+                  const overflow=await page.evaluate(()=>{
+                    const nodes=[document.documentElement,document.body,...document.querySelectorAll('body *')];
+                    const elements=nodes.map(e=>{
+                      const b=e.getBoundingClientRect(),css=getComputedStyle(e);
+                      return{tag:e.tagName,id:e.id,cls:String(e.className||'').slice(0,70),left:b.left,right:b.right,width:b.width,scrollWidth:e.scrollWidth,clientWidth:e.clientWidth,position:css.position,overflowX:css.overflowX,whiteSpace:css.whiteSpace};
+                    });
+                    const offenders=elements.filter(e=>e.right>innerWidth+1||e.left< -1||e.scrollWidth>e.clientWidth+1).sort((a,b)=>(b.scrollWidth-b.clientWidth)-(a.scrollWidth-a.clientWidth));
+                    return{width:innerWidth,scroll:document.documentElement.scrollWidth,bodyScroll:document.body.scrollWidth,elements:offenders.slice(0,20)};
+                  });
                   count++;if(overflow.scroll>width+1||overflow.elements.length)failures.push({file,width,overflow});
                   if(file==='login.html'){
                     for(const [id,href] of [['professionalOption','pro.html'],['customerOption','account.html']]){
