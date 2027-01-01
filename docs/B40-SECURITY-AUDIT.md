@@ -15,14 +15,14 @@
 |---:|---|---|---|---|
 | 1 | Authentication, session revocation and account enforcement | Old JWTs, suspended professionals, stale sessions and callback misuse can cross role boundaries | `health_account_usable()`, session storage gate, auth regression suite | Partially reviewed; more callback/refresh tests required |
 | 2 | Medical records and private Storage | Cross-customer medical disclosure has high impact | Private buckets, owner mapping, clinic/caregiver grants, quarantine, signed-URL denial tests | Partially reviewed; no production Storage certification |
-| 3 | Rescue-evidence Edge intake | Unbounded multipart buffering could exhaust Edge memory before file-size validation | `rescue-evidence/index.ts`, quarantine RPCs and B-10 tests | Confirmed bounded-stream defect corrected in B-40; CI pending |
-| 4 | Support-attachment Edge intake | Same unbounded multipart parsing risk on support upload path | `support-attachments/index.ts`, private attachment RPCs and B-09 tests | Confirmed bounded-stream defect corrected in B-40; CI pending |
-| 5 | SECURITY DEFINER RPC and RLS | Function ownership, search path, EXECUTE grants or missing actor checks can bypass table policies | Emergency, handover, pricing, QR and enforcement migrations sampled | Partial review; exhaustive function inventory pending |
-| 6 | Emergency coordination and rescue evidence | Unauthorized assignment, status changes or cross-case evidence access could misdirect responders | B-10 emergency, handover, grievance and evidence migrations | Partial review; adversarial matrix pending |
-| 7 | Pricing and financial records | Unauthorized approval or post-approval mutation could misrepresent clinic charges | Admin review RPC, column grants, report audit trigger | Partial review; settlement/payment scope not fully reviewed |
-| 8 | Appointment, QR and digital queue | Replay, duplicate bookings, cross-clinic operations and races affect care access | Appointment transitions, clinical QR, atomic queue RPCs | Partial review; race and replay suite expansion pending |
-| 9 | Professional onboarding and administrative separation | Self-assigned roles, stale clinic memberships or weak suspension boundaries | Activation gates, identity review, staff invitation and enforcement migrations | Partial review; all-role negative tests pending |
-| 10 | Browser/API perimeter, dependencies and operational recovery | XSS, unsafe redirects, CORS, leaked secrets, vulnerable packages and unrecoverable data | Three Edge functions, Supabase local config, existing release-readiness notes | Not yet fully reviewed |
+| 3 | Rescue-evidence Edge intake | Unbounded multipart buffering could exhaust Edge memory before file-size validation | `rescue-evidence/index.ts`, quarantine RPCs and B-10 tests | Bounded-stream correction and cancellation regression committed; CI pending |
+| 4 | Support-attachment Edge intake | Same unbounded multipart parsing risk on support upload path | `support-attachments/index.ts`, private attachment RPCs and B-09 tests | Bounded-stream correction and cancellation regression committed; CI pending |
+| 5 | Veterinary assistant Edge intake | Unbounded JSON body buffering before the 12 KB check could exhaust Edge memory; endpoint is still inference-disabled | `vet-assistant/index.ts`, adapter and quota RPC | Bounded byte-stream correction and cancellation regression committed; CI pending |\n| 6 | SECURITY DEFINER RPC and RLS | Function ownership, search path, EXECUTE grants or missing actor checks can bypass table policies | Emergency, handover, pricing, QR and enforcement migrations sampled | Partial review; exhaustive function inventory pending |
+| 7 | Emergency coordination and rescue evidence | Unauthorized assignment, status changes or cross-case evidence access could misdirect responders | B-10 emergency, handover, grievance and evidence migrations | Partial review; adversarial matrix pending |
+| 8 | Pricing and financial records | Unauthorized approval or post-approval mutation could misrepresent clinic charges | Admin review RPC, column grants, report audit trigger | Partial review; settlement/payment scope not fully reviewed |
+| 9 | Appointment, QR and digital queue | Replay, duplicate bookings, cross-clinic operations and races affect care access | Appointment transitions, clinical QR, atomic queue RPCs | Partial review; race and replay suite expansion pending |
+| 10 | Professional onboarding and administrative separation | Self-assigned roles, stale clinic memberships or weak suspension boundaries | Activation gates, identity review, staff invitation and enforcement migrations | Partial review; all-role negative tests pending |
+| 11 | Browser/API perimeter, dependencies and operational recovery | XSS, unsafe redirects, CORS, leaked secrets, vulnerable packages and unrecoverable data | Three Edge functions, Supabase local config, existing release-readiness notes | Not yet fully reviewed |
 
 ## Confirmed finding — multipart upload body is not bounded before parsing
 
@@ -33,9 +33,9 @@
 
 **Expected decision:** Reject a multipart request whose actual streamed body exceeds 5 MiB plus a bounded 64 KiB multipart allowance, before parsing fields or creating a reservation.
 
-**Correction committed on B-40:** Added `boundedFormData()` to both Edge functions. It counts actual bytes while reading the request stream, cancels once the hard request limit is crossed, reconstructs a bounded request only after the stream is fully within limit, and returns HTTP 413 on oversize input. Malformed multipart data returns HTTP 400.
+**Correction committed on B-40:** Added `boundedFormData()` to both upload Edge functions and `boundedText()` to the veterinary assistant. Each counts actual streamed bytes, cancels once the hard limit is crossed, and only then parses multipart or decodes JSON. Oversize requests return HTTP 413; malformed multipart/UTF-8 returns HTTP 400. The assistant remains inference-disabled.
 
-**Regression committed on B-40:** Added chunked multipart tests that omit `Content-Length`, stream 6 MiB, require HTTP 413, and verify no attachment/evidence reservation is created. Existing valid upload, authorization, quarantine and cross-account tests remain in place.
+**Regression committed on B-40:** Added lazy chunked-stream tests without `Content-Length` for rescue evidence, support attachments and the veterinary assistant. The tests require HTTP 413 and verify that upload requests do not create reservations; they also check that the client stream is cancelled before the full 8 MiB is sent. Existing valid upload, authorization, quarantine and cross-account tests remain in place.
 
 **Status:** Code and test changes committed; exact-SHA GitHub Actions result still required. Do not call this fixed until the workflow demonstrates the negative test and the valid-upload tests both pass.
 
@@ -82,7 +82,7 @@ The roadmap names below match `docs/feature-roadmap.md`. “Existing evidence”
 
 ## Exact-SHA verification rule
 
-The B-40 Edge upload regression must run on the exact commit containing both Edge fixes, both chunked-upload tests and `.github/workflows/b40-security-qa.yml`. A workflow on an earlier SHA does not certify later changes. Failed steps must be inspected and the root cause fixed without weakening assertions.
+The B-40 Edge regression must run on the exact commit containing all three Edge fixes/tests and `.github/workflows/b40-security-qa.yml`. A workflow on an earlier SHA does not certify later changes. Failed steps must be inspected and the root cause fixed without weakening assertions.
 
 ## Release gates
 
