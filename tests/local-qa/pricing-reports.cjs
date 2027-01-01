@@ -134,6 +134,8 @@ async function user(label){const email='qa-price-'+label+'-'+randomUUID()+'@exam
   entry_id:priceId,private_notes:'Synthetic QA evidence record',evidence_path:'qa/pricing/synthetic-proof.pdf'
  },admin.token);
  pass('administrator can attach private pricing evidence',privateEvidence.ok);
+ const unverifiedEvidence=await api('/rest/v1/pricing_private_reviews?select=entry_id&entry_id=eq.'+priceId,'GET',undefined,passwordOnlyAdmin);
+ pass('old AAL1 token cannot read persisted private pricing evidence',unverifiedEvidence.ok&&unverifiedEvidence.data?.length===0);
  const evidenceInvalidated=await api('/rest/v1/pricing_entries?select=id,reviewed_at&id=eq.'+priceId,'GET',undefined,admin.token);
  pass('adding private evidence invalidates prior publication approval',
   evidenceInvalidated.ok&&evidenceInvalidated.data[0]?.reviewed_at===null);
@@ -142,5 +144,7 @@ async function user(label){const email='qa-price-'+label+'-'+randomUUID()+'@exam
  const priceAudit=await api('/rest/v1/pricing_audit?select=action,entry_id,before_record,after_record&entry_id=eq.'+priceId,'GET',undefined,admin.token);
  pass('approval, rejection and evidence invalidation preserve price audit history',
   priceAudit.ok&&priceAudit.data.filter(x=>x.action==='UPDATE').length>=3);
+ const unverifiedAudit=await api('/rest/v1/pricing_audit?select=action&entry_id=eq.'+priceId,'GET',undefined,passwordOnlyAdmin);
+ pass('old AAL1 token cannot browse populated private pricing audit',unverifiedAudit.ok&&unverifiedAudit.data.length===0);
  console.log('FEATURE08 PRICING DISCREPANCY '+passed+' PASSED; disposable local Supabase only');
 })().catch(e=>{console.error('FAIL pricing reports '+String(e.stack||e));process.exitCode=1});
