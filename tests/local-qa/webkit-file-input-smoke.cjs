@@ -9,7 +9,7 @@ const {webkit}=require('playwright');
  const browser=await webkit.launch();
  const file=path.join(os.tmpdir(),'webkit-file-input-'+randomUUID()+'.pdf');
  try{
-  fs.writeFileSync(file,Buffer.from('%PDF-1.4\\n%%EOF\\n'),{mode:0o600});
+  fs.writeFileSync(file,Buffer.from('%PDF-1.4\n%%EOF\n'),{mode:0o600});
   const page=await browser.newPage();
   const events=[];
   page.on('crash',()=>events.push('PAGE_CRASH'));
