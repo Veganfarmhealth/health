@@ -44,7 +44,7 @@ permissions:
 
 concurrency:
   group: b40-security-qa-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   b40-security-acceptance:
