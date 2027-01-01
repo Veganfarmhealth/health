@@ -17,7 +17,7 @@ async function api(path,method='GET',body,token=anon){
 async function user(label){const email='qa-price-'+label+'-'+randomUUID()+'@example.invalid',password=randomUUID()+randomUUID();
  const made=await api('/auth/v1/admin/users','POST',{email,password,email_confirm:true},service);assert.ok(made.ok);
  const signed=await api('/auth/v1/token?grant_type=password','POST',{email,password});assert.ok(signed.ok);
- return{id:made.data.id,token:signed.data.access_token};}
+ return{id:made.data.id,token:signed.data.access_token,email,password};}
 (async()=>{
  const [admin,staff,reception,customer,other]=await Promise.all(['admin','staff','reception','customer','other'].map(user));
  assert.ok((await api('/rest/v1/admin_users','POST',{user_id:admin.id},service)).ok);
