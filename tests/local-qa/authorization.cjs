@@ -45,6 +45,8 @@ async function main(){
  const anonymousAdminPredicate=await rpc('is_health_admin',{});
  pass('Anonymous caller cannot execute legacy admin predicate',!anonymousAdminPredicate.ok);
  const authenticatedAdminPredicate=await rpc('is_health_admin',{},admin.token);
+ const adminRoleRead=await db('admin_users','GET',undefined,service,'?select=user_id&user_id=eq.'+admin.id);
+ console.log('B45 admin predicate diagnostic '+JSON.stringify({adminRoleReadStatus:adminRoleRead.status,adminRoleRows:adminRoleRead.body?.length,predicateStatus:authenticatedAdminPredicate.status,predicateBody:authenticatedAdminPredicate.body}));
  pass('Authenticated platform administrator can execute legacy admin predicate',authenticatedAdminPredicate.ok&&authenticatedAdminPredicate.body===true);
  const customerAdminPredicate=await rpc('is_health_admin',{},customer.token);
  pass('Authenticated non-admin receives false from legacy admin predicate',customerAdminPredicate.ok&&customerAdminPredicate.body===false);
