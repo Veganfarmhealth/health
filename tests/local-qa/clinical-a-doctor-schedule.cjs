@@ -74,6 +74,33 @@ const future=h=>new Date(Date.now()+h*3600000).toISOString();
  pass('leave cannot displace booked patient',!occupiedLeave.ok);
  const stillOpen=await api('/rest/v1/vetnow_slots?select=is_open&id=eq.'+s.data[1].id,'GET',undefined,reception.token);
  pass('failed leave keeps patient slot open',stillOpen.ok&&stillOpen.data[0].is_open===true);
+ // A pending customer reschedule must not move a booking onto a doctor's leave.
+ const proposedSlot=await api('/rest/v1/vetnow_slots?select=id,starts_at,ends_at','POST',{
+  clinic_id:a.id,starts_at:future(20),ends_at:future(20.5),capacity:1,is_open:true
+ },service);
+ assert.ok(proposedSlot.ok&&proposedSlot.data.length===1);
+ pass('clinic can assign a different veterinarian to a future reschedule slot',
+  (await assign(proposedSlot.data[0].id,doctorB.id,reception.token)).ok);
+ const proposal=await rpc('request_appointment_reschedule',{
+  p_id:booking.data[0].id,p_target_slot_id:proposedSlot.data[0].id
+ },customer.token);
+ pass('customer can request a future same-clinic reschedule',proposal.ok&&proposal.data===true);
+ const targetLeave=await rpc('record_clinical_doctor_leave',{
+  p_clinic:a.id,p_doctor:doctorB.id,p_start:future(19.5),p_end:future(21),
+  p_note:'Synthetic target doctor leave for reschedule acceptance test'
+ },doctorB.token);
+ pass('target doctor leave closes unbooked proposed slot',targetLeave.ok);
+ const rejectedReview=await rpc('review_appointment_reschedule',{
+  p_id:booking.data[0].id,p_approve:true
+ },reception.token);
+ pass('clinic cannot approve reschedule onto a leave-closed slot',!rejectedReview.ok);
+ const unchangedBooking=await api('/rest/v1/appointment_requests?select=slot_id,reschedule_target_slot_id,status&id=eq.'+
+  booking.data[0].id,'GET',undefined,service);
+ pass('failed reschedule approval preserves original reservation and pending proposal',
+  unchangedBooking.ok&&unchangedBooking.data.length===1&&
+  unchangedBooking.data[0].slot_id===s.data[1].id&&
+  unchangedBooking.data[0].reschedule_target_slot_id===proposedSlot.data[0].id&&
+  unchangedBooking.data[0].status==='requested');
  pass('other doctor can independently accept free slot',(await assign(s.data[2].id,doctorB.id,reception.token)).ok);
  const fresh=await api('/rest/v1/vetnow_slots?select=id,is_open','POST',{
   clinic_id:a.id,starts_at:future(12),ends_at:future(12.5),capacity:1,is_open:true
