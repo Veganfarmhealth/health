@@ -159,29 +159,29 @@ jobs:
           echo "::add-mask::$SERVICE_ROLE_KEY"
           export QA_ANON_KEY="$ANON_KEY" QA_SERVICE_KEY="$SERVICE_ROLE_KEY" QA_PROJECT_URL="http://127.0.0.1:54321"
           node --check tests/local-qa/account-enforcement.cjs
-          timeout --kill-after=10s 180s node tests/local-qa/account-enforcement.cjs
+          timeout --kill-after=10s 120s node tests/local-qa/account-enforcement.cjs
           node --check tests/local-qa/account-storage-enforcement.cjs
-          timeout --kill-after=10s 180s node tests/local-qa/account-storage-enforcement.cjs
+          timeout --kill-after=10s 120s node tests/local-qa/account-storage-enforcement.cjs
           node --check tests/local-qa/medical-caregiver.cjs
-          timeout --kill-after=10s 180s node tests/local-qa/medical-caregiver.cjs
+          timeout --kill-after=10s 120s node tests/local-qa/medical-caregiver.cjs
           node --check tests/local-qa/medical-sharing.cjs
-          timeout --kill-after=10s 180s node tests/local-qa/medical-sharing.cjs
+          timeout --kill-after=10s 120s node tests/local-qa/medical-sharing.cjs
           node --check tests/local-qa/b10-rescue-coordination.cjs
-          timeout --kill-after=10s 180s node tests/local-qa/b10-rescue-coordination.cjs
+          timeout --kill-after=10s 120s node tests/local-qa/b10-rescue-coordination.cjs
           node --check tests/local-qa/b10-handover-grievance.cjs
-          timeout --kill-after=10s 180s node tests/local-qa/b10-handover-grievance.cjs
+          timeout --kill-after=10s 120s node tests/local-qa/b10-handover-grievance.cjs
           node --check tests/local-qa/pricing-reports.cjs
-          timeout --kill-after=10s 180s node tests/local-qa/pricing-reports.cjs
+          timeout --kill-after=10s 120s node tests/local-qa/pricing-reports.cjs
           node --check tests/local-qa/clinic-queue.cjs
-          timeout --kill-after=10s 180s node tests/local-qa/clinic-queue.cjs
+          timeout --kill-after=10s 120s node tests/local-qa/clinic-queue.cjs
           node --check tests/local-qa/reception-qr.cjs
-          timeout --kill-after=10s 180s node tests/local-qa/reception-qr.cjs
+          timeout --kill-after=10s 120s node tests/local-qa/reception-qr.cjs
           node --check tests/local-qa/b09-professional-verification.cjs
-          timeout --kill-after=10s 180s node tests/local-qa/b09-professional-verification.cjs
+          timeout --kill-after=10s 120s node tests/local-qa/b09-professional-verification.cjs
           node --check tests/local-qa/professional-staff-invitations.cjs
-          timeout --kill-after=10s 180s node tests/local-qa/professional-staff-invitations.cjs
+          timeout --kill-after=10s 120s node tests/local-qa/professional-staff-invitations.cjs
           node --check tests/local-qa/b13-trust-score-emergency-independence.cjs
-          timeout --kill-after=10s 180s node tests/local-qa/b13-trust-score-emergency-independence.cjs
+          timeout --kill-after=10s 120s node tests/local-qa/b13-trust-score-emergency-independence.cjs
 
 
       - name: Install real browser dependencies
