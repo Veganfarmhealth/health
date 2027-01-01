@@ -52,6 +52,13 @@ async function assurance(db){
  pass('two independently assigned administrators recognized',!admin1.error&&admin1.data===true&&!admin2.error&&admin2.data===true);
  pass('ordinary customer not administrator',!guest.error&&guest.data===false);
  pass('initial administrator sessions require authenticator', (await assurance(one)).currentLevel==='aal1'&&(await assurance(two)).currentLevel==='aal1');
+ const discoveryArgs={p_query:'',p_role:'',p_status:'',p_offset:0};
+ const deniedAal1=await one.rpc('admin_search_registered_accounts',discoveryArgs);
+ pass('AAL1 administrator denied server-side account discovery',!!deniedAal1.error&&deniedAal1.error.code==='42501');
+ const deniedSecond=await two.rpc('admin_search_registered_accounts',discoveryArgs);
+ pass('second AAL1 administrator also denied discovery',!!deniedSecond.error);
+ const deniedGuest=await outsider.rpc('admin_search_registered_accounts',discoveryArgs);
+ pass('ordinary customer denied account discovery',!!deniedGuest.error);
  const {data:enrollment,error:enrollmentError}=await one.auth.mfa.enroll({factorType:'totp',friendlyName:'Local-only admin MFA regression'});
  assert.ifError(enrollmentError);
  assert.ok(enrollment?.id&&enrollment?.totp?.secret,'Real GoTrue MFA enrollment');
@@ -69,6 +76,9 @@ async function assurance(db){
  assert.ifError(validError);
  assert.ok(valid?.access_token,'Real GoTrue TOTP verification must issue MFA session');
  pass('first administrator reaches actual AAL2',(await assurance(one)).currentLevel==='aal2');
+ const verifiedDiscovery=await one.rpc('admin_search_registered_accounts',discoveryArgs);
+ pass('real AAL2 admin permitted account search',!verifiedDiscovery.error&&Array.isArray(verifiedDiscovery.data?.accounts));
+ pass('AAL2 account search excludes raw email and phone',!verifiedDiscovery.error&&verifiedDiscovery.data.accounts.every(x=>!Object.hasOwn(x,'email')&&!Object.hasOwn(x,'phone')));
  const {data:afterFactors,error:afterError}=await one.auth.mfa.listFactors();assert.ifError(afterError);
  pass('TOTP factor becomes verified',(afterFactors.totp||[]).some(f=>f.id===enrollment.id&&f.status==='verified'));
  pass('second administrator remains independent AAL1',(await assurance(two)).currentLevel==='aal1');
@@ -77,6 +87,8 @@ async function assurance(db){
  pass('administrator logout clears browser-equivalent SDK session',!(await one.auth.getSession()).data.session);
  const fresh=await login(first);
  pass('new password login does not inherit previous AAL2',(await assurance(fresh)).currentLevel==='aal1');
+ const afterRelogin=await fresh.rpc('admin_search_registered_accounts',discoveryArgs);
+ pass('fresh AAL1 login cannot replay former discovery privilege',!!afterRelogin.error);
  const {data:secondFactors,error:secondFactorsError}=await fresh.auth.mfa.listFactors();assert.ifError(secondFactorsError);
  pass('fresh login still requires previously enrolled factor',(secondFactors.totp||[]).some(f=>f.id===enrollment.id&&f.status==='verified'));
  await Promise.all([fresh.auth.signOut(),two.auth.signOut(),outsider.auth.signOut()]);
