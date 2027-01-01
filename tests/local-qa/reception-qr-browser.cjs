@@ -1,3 +1,4 @@
+const grantLoopbackAccess=require('./grant-loopback-access.cjs');
 /* Feature 11: genuine customer QR -> clinic receptionist browser workflow, local-only. */
 const {chromium}=require('playwright'),assert=require('node:assert/strict'),{randomUUID}=require('node:crypto');
 const base='http://127.0.0.1:54321',app='http://127.0.0.1:4173',anon=process.env.QA_ANON_KEY,service=process.env.QA_SERVICE_KEY;
@@ -19,6 +20,7 @@ async function user(label){
 }
 async function sessionPage(browser,user,path){
  const context=await browser.newContext({viewport:{width:390,height:844},permissions:[]});
+ await grantLoopbackAccess(const context=await browser.newContext({viewport:{width:390,height:844},permissions:[]});,'http://127.0.0.1:4173');
  await context.route('https://fkktmbffvwyhgcbppwtv.supabase.co/**',route=>route.abort());
  await context.route('**/*',async route=>{
   const u=new URL(route.request().url());

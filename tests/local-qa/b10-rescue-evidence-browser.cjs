@@ -1,3 +1,4 @@
+const grantLoopbackAccess=require('./grant-loopback-access.cjs');
 /* B-10 genuine local Auth + Chromium evidence quarantine UI.
  * Private local Supabase Edge and Storage; not an operational medical release.
  */
@@ -47,6 +48,7 @@ async function person(label){
 async function visit(browser,person,emergency){
  const viewportHeight=process.env.QA_BROWSER==='webkit'?1800:850;
  const ctx=await browser.newContext({viewport:{width:390,height:viewportHeight},reducedMotion:'reduce'});
+ await grantLoopbackAccess(const ctx=await browser.newContext({viewport:{width:390,height:viewportHeight},reducedMotion:'reduce'});,'http://127.0.0.1:4173');
  await ctx.route('https://fkktmbffvwyhgcbppwtv.supabase.co/**',route=>route.abort());
  await ctx.route('**/*',async route=>{
   const url=new URL(route.request().url());

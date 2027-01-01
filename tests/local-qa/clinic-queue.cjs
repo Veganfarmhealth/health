@@ -144,7 +144,7 @@ const rpc=(name,args,token)=>req('/rest/v1/rpc/'+name,'POST',args,token);
  assert.ok(freshStaff.ok&&freshStaff.data?.access_token,'Restored receptionist must complete a fresh GoTrue login');
  staff.token=freshStaff.data.access_token;
  pass('restored receptionist can resume only with a new genuine session',
-  (await rpc('set_clinic_queue_priority',{p_queue_id:w.data.queue_id,p_emergency:false,p_version:1},staff.token)).ok);
+  (await rpc('set_clinic_queue_display',{...boardArgs,p_enabled:true},staff.token)).ok);
  const donePosition=await rpc('my_clinic_queue_positions',{},customer.token);
  pass('completed consultation never advertises a waiting position',donePosition.ok&&donePosition.data.length===1&&donePosition.data[0].waiting_position===null);
  pass('outsider cannot mark emergency',!(await rpc('set_clinic_queue_priority',{p_queue_id:w.data.queue_id,p_emergency:false,p_version:1},guest.token)).ok);

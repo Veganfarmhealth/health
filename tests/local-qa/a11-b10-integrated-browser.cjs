@@ -1,3 +1,4 @@
+const grantLoopbackAccess=require('./grant-loopback-access.cjs');
 /* A-11 + B-10 RC authenticated Chromium acceptance against disposable Supabase.
  * Actual UI + actual local Auth/RPC/RLS; synthetic fixtures, never hosted data.
  * No external dispatch, medical diagnosis, private evidence upload or financial activation.
@@ -33,6 +34,7 @@ async function visit(browser,who,path,width=390){
  const isolatedBrowser=engine==='webkit'?await webkit.launch():null;
  const activeBrowser=isolatedBrowser||browser;
  const ctx=await activeBrowser.newContext({viewport:{width,height:850},reducedMotion:'reduce'});
+ await grantLoopbackAccess(const ctx=await activeBrowser.newContext({viewport:{width,height:850},reducedMotion:'reduce'});,'http://127.0.0.1:4173');
  const crashes=[];
  ctx.on('page',p=>p.on('crash',()=>crashes.push('page crash: '+path)));
  activeBrowser.on('disconnected',()=>crashes.push('browser disconnected: '+path));

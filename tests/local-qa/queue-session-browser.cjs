@@ -1,3 +1,4 @@
+const grantLoopbackAccess=require('./grant-loopback-access.cjs');
 /* Feature 16: genuine Supabase sessions, professional clinic switching, revoked-role and browser isolation.
  * Local-only synthetic users/clinics; no mock responses or production database calls.
  */
@@ -20,6 +21,7 @@ async function user(label){
 const clinic=name=>({name,doctor_details:'Synthetic QA',address:'QA road Mumbai',city:'Mumbai',state:'Maharashtra',pin_code:'400001',phone:'0000000000',latitude:19.076,longitude:72.878,consultation_fee_paise:0,services:['consultation'],species:['Dog'],doctor_name:'Synthetic',registration_number:'QA-NONREAL',registration_authority:'QA',identity_checked_at:new Date().toISOString(),registration_checked_at:new Date().toISOString(),qualifications_checked_at:new Date().toISOString(),clinic_checked_at:new Date().toISOString(),verification_status:'approved',active:true,published:true});
 async function pageFor(browser,who,filename,viewport){
  const context=await browser.newContext({viewport,reducedMotion:'reduce'});
+ await grantLoopbackAccess(const context=await browser.newContext({viewport,reducedMotion:'reduce'});,'http://127.0.0.1:4173');
  await context.route('https://fkktmbffvwyhgcbppwtv.supabase.co/**',route=>route.abort());
  await context.route('**/*',async route=>{
   const url=new URL(route.request().url());
@@ -57,6 +59,7 @@ async function pageFor(browser,who,filename,viewport){
  try{
   // Public kiosk is anonymous and uses a different browser context without Auth.
   const kioskContext=await browser.newContext({viewport:{width:390,height:844},reducedMotion:'reduce'});
+ await grantLoopbackAccess(const kioskContext=await browser.newContext({viewport:{width:390,height:844},reducedMotion:'reduce'});,'http://127.0.0.1:4173');
   await kioskContext.route('https://fkktmbffvwyhgcbppwtv.supabase.co/**',route=>route.abort());
   await kioskContext.route('**/*',async route=>{
    const u=new URL(route.request().url());

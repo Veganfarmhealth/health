@@ -1,3 +1,4 @@
+const grantLoopbackAccess=require('./grant-loopback-access.cjs');
 /* Cross-feature regression: true page + real local Auth + professional role checks.
  * This is not proof of completing the full customer-to-reception journey.
  * Does not contact the hosted production Supabase project. */
@@ -22,6 +23,7 @@ async function request(path,method="GET",body,token=anon){
  try{
   for(const viewport of [{width:390,height:844},{width:768,height:1024},{width:1440,height:900}]){
    const context=await b.newContext({viewport});
+ await grantLoopbackAccess(const context=await b.newContext({viewport});,'http://127.0.0.1:4173');
    const page=await context.newPage();
    // Avoid production calls: point every actual hosted Supabase endpoint to isolated local Auth.
    let productionCalls=0;

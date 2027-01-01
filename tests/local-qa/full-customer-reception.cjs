@@ -1,3 +1,4 @@
+const grantLoopbackAccess=require('./grant-loopback-access.cjs');
 /* A continuous, authorized synthetic customer -> clinic -> reception journey.
  * Requires disposable local Supabase and Chromium. No hosted Supabase or mocks for DB/Auth/RPC.
  * Camera uses the manual entry path; actual camera hardware remains a separate acceptance gate.
@@ -29,6 +30,7 @@ async function person(label){
 }
 async function sessionPage(browser,identity,path){
  const context=await browser.newContext({viewport:{width:390,height:844},reducedMotion:"reduce"});
+ await grantLoopbackAccess(const context=await browser.newContext({viewport:{width:390,height:844},reducedMotion:"reduce"});,'http://127.0.0.1:4173');
  await context.route("https://fkktmbffvwyhgcbppwtv.supabase.co/**",route=>{prodRequests++;return route.abort()});
  await context.route("**/*",async route=>{
   const u=new URL(route.request().url());
