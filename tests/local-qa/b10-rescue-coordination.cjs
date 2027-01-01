@@ -1,5 +1,6 @@
 /* B-10: genuine isolated GoTrue, PostgREST and audited rescue coordination. */
 const assert=require('node:assert/strict'),{randomUUID}=require('node:crypto');
+const {upgradeToAal2}=require('./admin-aal2-fixture.cjs');
 const base='http://127.0.0.1:54321',anon=process.env.QA_ANON_KEY,service=process.env.QA_SERVICE_KEY;
 assert.ok(anon&&service,'Disposable local Supabase credentials required');
 if(process.env.QA_PROJECT_URL&&process.env.QA_PROJECT_URL!==base)throw Error('Refusing hosted emergency QA');
@@ -18,7 +19,7 @@ async function user(label){
  assert.ok(u.ok,'Create synthetic '+label);
  const s=await req('/auth/v1/token?grant_type=password','POST',{email,password});
  assert.ok(s.ok&&s.data?.access_token,'Genuine local JWT');
- return{id:u.data.id,token:s.data.access_token};
+ return{id:u.data.id,token:s.data.access_token,email,password};
 }
 (async()=>{
  const [rescuer,other,admin]=await Promise.all(['rescuer','other','admin'].map(user));
@@ -97,6 +98,7 @@ async function user(label){
  pass('coordinator can cancel pending request',cancelled.ok&&cancelled.data===true);
  const events=await req('/rest/v1/vfh_rescue_emergency_events?select=*','GET',undefined,rescuer.token);
  pass('private event audit not enumerable by client',!events.ok);
+ await upgradeToAal2(admin,anon);
  const suspended=await rpc('decide_health_account_enforcement',{
  p_target_user:rescuer.id,p_new_status:'suspended',
  p_reason:'Synthetic B10 QA restricted existing user JWT'},admin.token);
