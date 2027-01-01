@@ -19,26 +19,28 @@ main{padding:clamp(30px,7vw,76px) 0 54px}.eyebrow{font-size:12px;letter-spacing:
 footer{text-align:center;color:#617568;font-size:13px;padding:0 16px 30px}footer a{color:#153d30}
 @media(max-width:680px){.options{grid-template-columns:1fr}.option{min-height:0}.intro{text-align:left;margin-bottom:24px}.intro h1{font-size:34px}}
 @media(prefers-reduced-motion:reduce){.option{transition:none}.option:hover{transform:none}}
+header.wrap{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.admin-access{color:#153d30;font-weight:700;padding:12px 14px;border:1px solid #b8c7b9;border-radius:12px;text-decoration:none}.eyebrow,.brand span span{color:#79541f!important}.action{gap:10px}.option{min-width:0}.registration-note{max-width:900px;margin:24px auto 0;color:#405d4e;line-height:1.6}.registration-note a{color:#153d30;font-weight:700}
 </style>
 </head>
 <body>
-<header class="wrap"><a class="brand" href="index.html" aria-label="Veganfarm Health home"><span class="brand-mark" aria-hidden="true">✚</span><span>Veganfarm <span style="color:#94783f">Health</span></span></a></header>
+<header class="wrap"><a class="brand" href="index.html" aria-label="Veganfarm Health home"><span class="brand-mark" aria-hidden="true">✚</span><span>Veganfarm <span style="color:#94783f">Health</span></span></a><a class="admin-access" href="admin.html">Admin Access</a></header>
 <main class="wrap">
 <section class="intro" aria-labelledby="pageTitle"><div class="eyebrow">SECURE ACCESS TO ANIMAL HEALTHCARE</div><h1 id="pageTitle">How would you like to continue?</h1><p>Choose the account that matches how you use Veganfarm Health. Your permissions are verified securely after sign-in.</p></section>
 <section class="options" aria-label="Choose one account type">
-<a class="option" id="customerOption" href="account.html">
-<span class="icon" aria-hidden="true">♡</span><h2>Customer / Pet Parent</h2>
-<p>Find trusted care and manage the health journey of animals in your care.</p>
-<ul><li>Find verified veterinarians</li><li>Book and manage appointments</li><li>Animal Health IDs and medical records</li><li>Emergency assistance and follow-ups</li></ul>
-<span class="action">Continue as customer <span aria-hidden="true">→</span></span>
-</a>
 <a class="option" id="professionalOption" href="pro.html">
-<span class="icon" aria-hidden="true">✚</span><h2>Doctor / Hospital / Clinic Team</h2>
-<p>Access professional tools assigned to your verified identity and clinic membership.</p>
+<span class="icon" aria-hidden="true">✚</span><h2>Veterinary Professional</h2>
+<p>For veterinarians, hospitals and clinic teams. Clinical access requires approval and authorized clinic membership.</p>
 <ul><li>Professional and clinic profiles</li><li>Appointments, availability and leave</li><li>Digital reception and live queues</li><li>Authorized clinical and network tools</li></ul>
 <span class="action">Continue as professional <span aria-hidden="true">→</span></span>
 </a>
+<a class="option" id="customerOption" href="account.html">
+<span class="icon" aria-hidden="true">♡</span><h2>Rescue &amp; Animal Care</h2>
+<p>For rescuers, NGOs, caregivers and pet parents. Find trusted care and manage animals in your care.</p>
+<ul><li>Find verified veterinarians</li><li>Book and manage appointments</li><li>Animal Health IDs and medical records</li><li>Emergency assistance and follow-ups</li></ul>
+<span class="action">Continue to animal care <span aria-hidden="true">→</span></span>
+</a>
 </section>
+<p class="registration-note">New veterinary professional? <a href="professional-onboarding.html">Apply for professional onboarding</a>. Rescue and animal care users can continue through secure account access. Platform booking fee: ₹0; consultation charges are paid directly to the clinic.</p>
 </main>
 <footer>Secure sign-in powered by Veganfarm Health. <a href="emergency.html">Emergency guidance is available without signing in.</a></footer>
 </body></html>
