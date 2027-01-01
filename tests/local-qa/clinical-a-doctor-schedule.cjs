@@ -104,10 +104,6 @@ const future=h=>new Date(Date.now()+h*3600000).toISOString();
  assert.ok(raceSlotResult.ok&&raceSlotResult.data.length===1);
  const raceSlot=raceSlotResult.data[0];
  assert.ok((await assign(raceSlot.id,doctorA.id,reception.token)).ok);
- const raceResults=await Promise.all([
-  api('/rest/vetnow_slots?select=id','GET',undefined,customer.token),
-  api('/rest/vetnow_slots?select=id','GET',undefined,customer.token)
- ]);
  const simultaneous=await Promise.all([
   api('/rest/v1/appointment_requests?select=id','POST',{
    user_id:customer.id,clinic_id:a.id,animal_name:'Synthetic leave race patient',
@@ -121,7 +117,7 @@ const future=h=>new Date(Date.now()+h*3600000).toISOString();
  pass('concurrent booking and doctor leave cannot both commit',
   !(simultaneous[0].ok&&simultaneous[1].ok)&&(simultaneous[0].ok||simultaneous[1].ok));
  const [activeRaceBooking,activeRaceLeave]=await Promise.all([
-  api('/rest/appointment_requests?select=id&slot_id=eq.'+raceSlot.id+'&status=in.(requested,confirmed)','GET',undefined,service),
+  api('/rest/v1/appointment_requests?select=id&slot_id=eq.'+raceSlot.id+'&status=in.(requested,confirmed)','GET',undefined,service),
   api('/rest/v1/clinical_doctor_leave?select=id&clinic_id=eq.'+a.id+'&doctor_user_id=eq.'+doctorA.id+
    '&starts_at=lt.'+encodeURIComponent(new Date(raceEnd+15*60000).toISOString())+
    '&ends_at=gt.'+encodeURIComponent(new Date(raceStart-15*60000).toISOString())+'&cancelled_at=is.null','GET',undefined,service)
@@ -129,7 +125,7 @@ const future=h=>new Date(Date.now()+h*3600000).toISOString();
  pass('booking/leave race leaves no overlapping reservation and active leave',
   activeRaceBooking.ok&&activeRaceLeave.ok&&!(activeRaceBooking.data.length&&activeRaceLeave.data.length));
  if(activeRaceLeave.ok&&activeRaceLeave.data.length){
-  const denied=await api('/rest/appointment_requests?select=id','POST',{
+  const denied=await api('/rest/v1/appointment_requests?select=id','POST',{
    user_id:outsider.id,clinic_id:a.id,animal_name:'Synthetic post-leave patient',
    reason:'Booking during approved leave must fail',slot_id:raceSlot.id,requested_at:raceSlot.starts_at
   },outsider.token);
