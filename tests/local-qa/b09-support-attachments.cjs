@@ -25,10 +25,10 @@ async function attachment({ticket,token,key=randomUUID(),bytes=Buffer.from("%PDF
 }
 async function oversizedChunkedAttachment(ticket,token){
  const boundary="----vfh-b40-"+randomUUID(),totalBytes=8*1024*1024;
- const prefix=Buffer.from("--"+boundary+"\\r\\nContent-Disposition: form-data; name=\\"ticket\\"\\r\\n\\r\\n"+ticket+
-  "\\r\\n--"+boundary+"\\r\\nContent-Disposition: form-data; name=\\"request_key\\"\\r\\n\\r\\n"+randomUUID()+
-  "\\r\\n--"+boundary+"\\r\\nContent-Disposition: form-data; name=\\"file\\"; filename=\\"proof.pdf\\"\\r\\nContent-Type: application/pdf\\r\\n\\r\\n");
- const suffix=Buffer.from("\\r\\n--"+boundary+"--\\r\\n");let sent=0,stage=0;
+ const prefix=Buffer.from("--"+boundary+"\r\nContent-Disposition: form-data; name=\"ticket\"\r\n\r\n"+ticket+
+  "\r\n--"+boundary+"\r\nContent-Disposition: form-data; name=\"request_key\"\r\n\r\n"+randomUUID()+
+  "\r\n--"+boundary+"\r\nContent-Disposition: form-data; name=\"file\"; filename=\"proof.pdf\"\r\nContent-Type: application/pdf\r\n\r\n");
+ const suffix=Buffer.from("\r\n--"+boundary+"--\r\n");let sent=0,stage=0;
  const body=new ReadableStream({async pull(controller){
   if(stage===0){stage=1;controller.enqueue(prefix);return;}
   if(sent<totalBytes){const size=Math.min(16*1024,totalBytes-sent);controller.enqueue(Buffer.alloc(size,65));sent+=size;await new Promise(resolve=>setTimeout(resolve,1));return;}
@@ -37,6 +37,7 @@ async function oversizedChunkedAttachment(ticket,token){
  const res=await fetch(url,{method:"POST",headers:{apikey:anon,Authorization:"Bearer "+token,"Content-Type":"multipart/form-data; boundary="+boundary},body,duplex:"half"});
  let data;try{data=await res.json()}catch{}return{ok:res.ok,status:res.status,data,bytesSent:sent,totalBytes};
 }
+
 async function list(ticket,token){
  const res=await fetch(url+"?"+new URLSearchParams({ticket,action:"list"}),{
   headers:{apikey:anon,Authorization:"Bearer "+token}});
