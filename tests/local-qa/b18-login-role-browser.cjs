@@ -1,6 +1,7 @@
 /* B-18: real local Auth + server-assigned roles + responsive two-option login and Pro routing. */
 const assert=require('node:assert/strict'),{randomUUID}=require('node:crypto');
 const {chromium,webkit}=require('playwright');
+const grantLoopbackAccess=require('./grant-loopback-access.cjs');
 const base='http://127.0.0.1:54321',site='http://127.0.0.1:4173',host='https://fkktmbffvwyhgcbppwtv.supabase.co';
 const anon=process.env.QA_ANON_KEY,service=process.env.QA_SERVICE_KEY;
 assert.ok(anon&&service,'Disposable local Supabase keys required');
@@ -36,19 +37,22 @@ async function contextFor(browser,person){
  });
  const page=await ctx.newPage();
  await page.goto(site+'/emergency.html',{waitUntil:'domcontentloaded'});
- await page.evaluate(async({base,anon,session})=>{
-  const {createClient}=await import('https://esm.sh/@supabase/supabase-js@2.49.4');
-  // Isolate the disposable fixture client from the application's Auth storage.
-  const db=createClient(base,anon,{auth:{persistSession:true,autoRefreshToken:false,storageKey:'qa-b18-fixture-session'}});
-  const result=await db.auth.setSession({access_token:session.access_token,refresh_token:session.refresh_token});
-  if(result.error||!result.data.session)throw Error('Could not establish genuine local Supabase session');
-  // Preserve the app's real GoTrue session across subsequent page navigation.
-  // This key corresponds to supabase-js default for the local Auth project.
-  const appKey='sb-'+new URL(base).hostname.split('.')[0]+'-auth-token';
-  localStorage.setItem(appKey,JSON.stringify(result.data.session));
-  const stored=JSON.parse(localStorage.getItem(appKey)||'null');
-  if(stored?.access_token!==result.data.session.access_token)throw Error('Could not persist genuine local Auth session for app navigation');
- },{base,anon,session:person.session});
+ await grantLoopbackAccess(ctx,site);
+ await page.evaluate(async({base,anon,email,password})=>{
+  const {createClient}=await import('https://esm.sh/@supabase/supabase-js@2.121.0');
+  // Authenticate in the actual browser and persist using the application's
+  // default per-project storage key. No injected JWTs or synthetic sessions.
+  const db=createClient(base,anon,{auth:{flowType:'pkce',persistSession:true,autoRefreshToken:false}});
+  const {data,error}=await db.auth.signInWithPassword({email,password});
+  if(error||!data?.session?.access_token)throw Error('Browser GoTrue password authentication failed');
+  const identity=await db.auth.getUser();
+  if(identity.error||identity.data?.user?.email!==email)throw Error('Browser GoTrue identity verification failed');
+  const restored=createClient(base,anon,{auth:{flowType:'pkce',persistSession:true,autoRefreshToken:false}});
+  const persisted=await restored.auth.getSession();
+  if(persisted.error||persisted.data?.session?.user?.email!==email)
+   throw Error('Genuine browser Auth session was not persisted');
+ },{base,anon,email:person.email,password:person.password});
+
  return{ctx,page};
 }
 async function openPro(browser,person){
