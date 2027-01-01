@@ -34,8 +34,10 @@ async function visit(browser,person,emergency){
    .replace(/sb_publishable_[A-Za-z0-9_-]+/g,anon);
   return route.fulfill({response:res,body,contentType:url.pathname.endsWith('.html')?'text/html':'application/javascript'});
  });
- const page=await ctx.newPage(),errors=[];
+ const page=await ctx.newPage(),errors=[],requestFailures=[];
  page.on('pageerror',e=>errors.push(e.message));
+ page.on('requestfailed',r=>requestFailures.push({url:r.url(),error:r.failure()?.errorText||'request failed'}));
+ page.on('console',m=>{if(m.type()==='error')errors.push('console: '+m.text().slice(0,200))});
  page.on('crash',()=>errors.push('PAGE_CRASH'));
  page.on('close',()=>errors.push('PAGE_CLOSED'));
  browser.on('disconnected',()=>errors.push('BROWSER_DISCONNECTED'));
@@ -90,7 +92,20 @@ async function visit(browser,person,emergency){
     throw error;
    } finally { fs.rmSync(proofPath,{force:true}); }
    await page.locator('#submit').click();
-   await page.getByText('Evidence privately received into quarantine.',{exact:false}).waitFor({timeout:30000});
+   try {
+    await page.getByText('Evidence privately received into quarantine.',{exact:false}).waitFor({timeout:30000});
+   } catch(error) {
+    const diagnostic={
+     status:await page.locator('#status').innerText().catch(e=>e.message.slice(0,160)),
+     selectedFile:await page.locator('#file').evaluate(el=>({count:el.files?.length||0,
+      name:el.files?.[0]?.name||null,size:el.files?.[0]?.size||0,type:el.files?.[0]?.type||null})).catch(e=>({error:e.message.slice(0,160)})),
+     submitDisabled:await page.locator('#submit').isDisabled().catch(()=>null),
+     pageClosed:page.isClosed(),browserConnected:browser.isConnected(),
+     errors:signed.errors,requestFailures
+    };
+    console.log('B10 EVIDENCE SUBMIT FAILURE DIAGNOSTIC '+JSON.stringify(diagnostic));
+    throw error;
+   }
    pass('owner submits actual file and sees quarantined metadata',
     await page.locator('#items .entry').count()===1&&
     (await page.locator('#items').innerText()).includes('quarantined'));
