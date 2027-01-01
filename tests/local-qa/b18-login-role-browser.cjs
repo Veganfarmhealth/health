@@ -35,9 +35,9 @@ async function contextFor(browser,person){
   if(u.origin===host)return route.continue({url:route.request().url().replace(host,base)});
   return route.continue();
  });
+ await grantLoopbackAccess(ctx,site);
  const page=await ctx.newPage();
  await page.goto(site+'/emergency.html',{waitUntil:'domcontentloaded'});
- await grantLoopbackAccess(ctx,site);
  await page.evaluate(async({base,anon,email,password})=>{
   const {createClient}=await import('https://esm.sh/@supabase/supabase-js@2.121.0');
   // Authenticate in the actual browser and persist using the application's
