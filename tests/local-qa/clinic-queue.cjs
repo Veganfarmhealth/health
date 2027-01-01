@@ -127,6 +127,10 @@ const rpc=(name,args,token)=>req('/rest/v1/rpc/'+name,'POST',args,token);
  const donePosition=await rpc('my_clinic_queue_positions',{},customer.token);
  pass('completed consultation never advertises a waiting position',donePosition.ok&&donePosition.data.length===1&&donePosition.data[0].waiting_position===null);
  pass('outsider cannot mark emergency',!(await rpc('set_clinic_queue_priority',{p_queue_id:w.data.queue_id,p_emergency:false,p_version:1},guest.token)).ok);
+ pass('customer cannot promote another patient to emergency priority',
+  !(await rpc('set_clinic_queue_priority',{p_queue_id:w.data.queue_id,p_emergency:true,p_version:0},customer.token)).ok);
+ pass('foreign clinic receptionist cannot promote another clinic queue to emergency priority',
+  !(await rpc('set_clinic_queue_priority',{p_queue_id:w.data.queue_id,p_emergency:true,p_version:0},foreign.token)).ok);
  const audit=await req('/rest/v1/clinic_queue_audit?select=action,actor_id&queue_id=eq.'+qid,'GET',undefined,staff.token);
  pass('clinic has auditable state transitions',audit.ok&&audit.data.length>=4);
  const auditForeign=await req('/rest/v1/clinic_queue_audit?select=id','GET',undefined,foreign.token);
