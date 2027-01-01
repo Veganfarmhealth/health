@@ -42,7 +42,7 @@ async function api(path,method,body){
  try{
   for(const viewport of [{width:390,height:844},{width:1440,height:900}]){
    const context=await browser.newContext({viewport,reducedMotion:'reduce'});
- await grantLoopbackAccess(const context=await browser.newContext({viewport,reducedMotion:'reduce'});,'http://127.0.0.1:4173');
+ await grantLoopbackAccess(context,'http://127.0.0.1:4173');
    await context.addInitScript(()=>{window.__geoCount=0;
     Object.defineProperty(navigator,'geolocation',{configurable:true,value:{getCurrentPosition(success,error){window.__geoCount++;error({code:1,message:'Permission denied by synthetic browser'});}}});
     window.open=(...args)=>{window.__manualShare=args;return null;};

@@ -48,7 +48,7 @@ async function person(label){
 async function visit(browser,person,emergency){
  const viewportHeight=process.env.QA_BROWSER==='webkit'?1800:850;
  const ctx=await browser.newContext({viewport:{width:390,height:viewportHeight},reducedMotion:'reduce'});
- await grantLoopbackAccess(const ctx=await browser.newContext({viewport:{width:390,height:viewportHeight},reducedMotion:'reduce'});,'http://127.0.0.1:4173');
+ await grantLoopbackAccess(ctx,'http://127.0.0.1:4173');
  await ctx.route('https://fkktmbffvwyhgcbppwtv.supabase.co/**',route=>route.abort());
  await ctx.route('**/*',async route=>{
   const url=new URL(route.request().url());

@@ -34,7 +34,7 @@ async function visit(browser,who,path,width=390){
  const isolatedBrowser=engine==='webkit'?await webkit.launch():null;
  const activeBrowser=isolatedBrowser||browser;
  const ctx=await activeBrowser.newContext({viewport:{width,height:850},reducedMotion:'reduce'});
- await grantLoopbackAccess(const ctx=await activeBrowser.newContext({viewport:{width,height:850},reducedMotion:'reduce'});,'http://127.0.0.1:4173');
+ await grantLoopbackAccess(ctx,'http://127.0.0.1:4173');
  const crashes=[];
  ctx.on('page',p=>p.on('crash',()=>crashes.push('page crash: '+path)));
  activeBrowser.on('disconnected',()=>crashes.push('browser disconnected: '+path));

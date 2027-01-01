@@ -20,7 +20,7 @@ async function user(label){
 }
 async function open(browser,person){
  const ctx=await browser.newContext({viewport:{width:390,height:844},timezoneId:'UTC',reducedMotion:'reduce'});
- await grantLoopbackAccess(const ctx=await browser.newContext({viewport:{width:390,height:844},timezoneId:'UTC',reducedMotion:'reduce'});,'http://127.0.0.1:4173');
+ await grantLoopbackAccess(ctx,'http://127.0.0.1:4173');
  await ctx.route('https://fkktmbffvwyhgcbppwtv.supabase.co/**',route=>route.abort());
  await ctx.route('**/*',async route=>{
   const u=new URL(route.request().url());if(u.origin!==site||!(u.pathname.endsWith('.html')||u.pathname.endsWith('.js')))return route.continue();

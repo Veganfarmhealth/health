@@ -30,7 +30,7 @@ async function person(label){
 }
 async function sessionPage(browser,identity,path){
  const context=await browser.newContext({viewport:{width:390,height:844},reducedMotion:"reduce"});
- await grantLoopbackAccess(const context=await browser.newContext({viewport:{width:390,height:844},reducedMotion:"reduce"});,'http://127.0.0.1:4173');
+ await grantLoopbackAccess(context,'http://127.0.0.1:4173');
  await context.route("https://fkktmbffvwyhgcbppwtv.supabase.co/**",route=>{prodRequests++;return route.abort()});
  await context.route("**/*",async route=>{
   const u=new URL(route.request().url());
