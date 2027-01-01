@@ -80,7 +80,9 @@ async function newUser(label){
  assert.ok(reauthenticated.ok&&reauthenticated.data.access_token,'Fresh authentication after reinstatement');
  const activeToken=reauthenticated.data.access_token;
  pass('restored account receives a new authenticated session only after fresh login',
-  (await storage('object/authenticated/vfh-medical-private/'+medicalPath,'GET',activeToken)).ok);
+  (await get(activeToken)).ok);
+ pass('freshly authenticated restored owner still cannot bypass medical evidence quarantine',
+  !(await storage('object/authenticated/vfh-medical-private/'+medicalPath,'GET',activeToken)).ok);
  const before=await api('/rest/v1/customer_animals?select=id&user_id=eq.'+owner.id,'GET',undefined,activeToken);
  pass('fresh GoTrue session can read current owner database records',before.ok&&before.data.length===1);
  const result=await api('/auth/v1/logout?scope=global','POST',undefined,activeToken);
