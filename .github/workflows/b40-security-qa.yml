@@ -12,6 +12,18 @@ on:
       - 'tests/local-qa/b40-edge-body-limits.cjs'
       - 'tests/local-qa/b10-rescue-evidence.cjs'
       - 'tests/local-qa/b09-support-attachments.cjs'
+      - 'tests/local-qa/account-enforcement.cjs'
+      - 'tests/local-qa/account-storage-enforcement.cjs'
+      - 'tests/local-qa/medical-caregiver.cjs'
+      - 'tests/local-qa/medical-sharing.cjs'
+      - 'tests/local-qa/b10-rescue-coordination.cjs'
+      - 'tests/local-qa/b10-handover-grievance.cjs'
+      - 'tests/local-qa/pricing-reports.cjs'
+      - 'tests/local-qa/clinic-queue.cjs'
+      - 'tests/local-qa/reception-qr.cjs'
+      - 'tests/local-qa/b09-professional-verification.cjs'
+      - 'tests/local-qa/professional-staff-invitations.cjs'
+      - 'tests/local-qa/b13-trust-score-emergency-independence.cjs'
       - 'tests/local-qa/historical-foundation.sql'
       - 'docs/B40-SECURITY-AUDIT.md'
       - 'login.html'
@@ -136,6 +148,41 @@ jobs:
           timeout --kill-after=10s 300s node tests/local-qa/b10-rescue-evidence.cjs
           node --check tests/local-qa/b40-edge-body-limits.cjs
           timeout --kill-after=10s 180s node tests/local-qa/b40-edge-body-limits.cjs
+
+      - name: Run cross-feature security, privacy, emergency, finance, queue and role regressions
+        shell: bash
+        run: |
+          set -euo pipefail
+          set +x
+          eval "$(supabase status -o env)"
+          echo "::add-mask::$ANON_KEY"
+          echo "::add-mask::$SERVICE_ROLE_KEY"
+          export QA_ANON_KEY="$ANON_KEY" QA_SERVICE_KEY="$SERVICE_ROLE_KEY" QA_PROJECT_URL="http://127.0.0.1:54321"
+          node --check tests/local-qa/account-enforcement.cjs
+          timeout --kill-after=10s 180s node tests/local-qa/account-enforcement.cjs
+          node --check tests/local-qa/account-storage-enforcement.cjs
+          timeout --kill-after=10s 180s node tests/local-qa/account-storage-enforcement.cjs
+          node --check tests/local-qa/medical-caregiver.cjs
+          timeout --kill-after=10s 180s node tests/local-qa/medical-caregiver.cjs
+          node --check tests/local-qa/medical-sharing.cjs
+          timeout --kill-after=10s 180s node tests/local-qa/medical-sharing.cjs
+          node --check tests/local-qa/b10-rescue-coordination.cjs
+          timeout --kill-after=10s 180s node tests/local-qa/b10-rescue-coordination.cjs
+          node --check tests/local-qa/b10-handover-grievance.cjs
+          timeout --kill-after=10s 180s node tests/local-qa/b10-handover-grievance.cjs
+          node --check tests/local-qa/pricing-reports.cjs
+          timeout --kill-after=10s 180s node tests/local-qa/pricing-reports.cjs
+          node --check tests/local-qa/clinic-queue.cjs
+          timeout --kill-after=10s 180s node tests/local-qa/clinic-queue.cjs
+          node --check tests/local-qa/reception-qr.cjs
+          timeout --kill-after=10s 180s node tests/local-qa/reception-qr.cjs
+          node --check tests/local-qa/b09-professional-verification.cjs
+          timeout --kill-after=10s 180s node tests/local-qa/b09-professional-verification.cjs
+          node --check tests/local-qa/professional-staff-invitations.cjs
+          timeout --kill-after=10s 180s node tests/local-qa/professional-staff-invitations.cjs
+          node --check tests/local-qa/b13-trust-score-emergency-independence.cjs
+          timeout --kill-after=10s 180s node tests/local-qa/b13-trust-score-emergency-independence.cjs
+
 
       - name: Install real browser dependencies
         run: |
