@@ -1,3 +1,4 @@
+const grantLoopbackAccess=require('./local-qa/grant-loopback-access.cjs');
 /* Real isolated Auth browser purchase-free booking journey. Synthetic local Supabase only.
  * Checks published verified doctor, saved animal, VetNow slot, actual appointment insert,
  * appointment ticket, customer ownership and zero booking fee.
@@ -53,6 +54,7 @@ const dateIST=d=>new Date(new Date(d).getTime()+19800000).toISOString().slice(0,
   for(let i=0;i<3;i++){
    const width=[1440,768,390][i],height=[900,1024,844][i];
    const context=await browser.newContext({viewport:{width,height},reducedMotion:'reduce'});
+ await grantLoopbackAccess(const context=await browser.newContext({viewport:{width,height},reducedMotion:'reduce'});,'http://127.0.0.1:4173');
    await context.route('https://fkktmbffvwyhgcbppwtv.supabase.co/**',route=>{productionRequests++;return route.abort()});
    await context.route('**/*',async route=>{
     const url=new URL(route.request().url());

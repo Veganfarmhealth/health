@@ -1,3 +1,4 @@
+const grantLoopbackAccess=require('./local-qa/grant-loopback-access.cjs');
 /* Feature 19 full-script smoke with real, isolated Supabase Auth. Production calls are denied. */
 const assert=require('node:assert/strict');
 const {randomUUID}=require('node:crypto');
@@ -25,6 +26,7 @@ async function main(){
   const sizes=[{width:1440,height:900},{width:768,height:1024},{width:390,height:844}];
   for(const size of sizes){
    const context=await browser.newContext({viewport:size,reducedMotion:'reduce'});
+ await grantLoopbackAccess(const context=await browser.newContext({viewport:size,reducedMotion:'reduce'});,'http://127.0.0.1:4173');
    await context.route('https://fkktmbffvwyhgcbppwtv.supabase.co/**',route=>{productionRequests++;return route.abort()});
    await context.route('**/*',async route=>{
     const u=new URL(route.request().url());

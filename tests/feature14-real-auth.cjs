@@ -1,3 +1,4 @@
+const grantLoopbackAccess=require('./local-qa/grant-loopback-access.cjs');
 /* Feature 14 real browser guided health intake with genuine local Supabase Auth, no production calls. */
 const assert=require('node:assert/strict'),{randomUUID}=require('node:crypto'),{chromium}=require('playwright');
 const auth='http://127.0.0.1:54321',app='http://127.0.0.1:4173';
@@ -20,6 +21,7 @@ async function api(path,body,serviceRole=false){
  try{
   for(const viewport of [{width:1440,height:900},{width:768,height:1024},{width:390,height:844}]){
    const ctx=await browser.newContext({viewport});
+ await grantLoopbackAccess(const ctx=await browser.newContext({viewport});,'http://127.0.0.1:4173');
    await ctx.route('https://fkktmbffvwyhgcbppwtv.supabase.co/**',route=>{externalDb++;return route.abort()});
    await ctx.route('**/*',async route=>{
     const url=new URL(route.request().url());
