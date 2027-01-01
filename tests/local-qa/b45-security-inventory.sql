@@ -71,6 +71,11 @@ with function_rows as (
 select jsonb_pretty(jsonb_build_object(
  'generated_at',now(),
  'database',current_database(),
+ 'role_membership',jsonb_build_object(
+   'anon_member_of_authenticated',pg_has_role('anon','authenticated','MEMBER'),
+   'authenticated_member_of_anon',pg_has_role('authenticated','anon','MEMBER'),
+   'service_role_member_of_authenticated',pg_has_role('service_role','authenticated','MEMBER')
+ ),
  'functions',(select coalesce(jsonb_agg(to_jsonb(x) order by schema_name,proname,identity_arguments),'[]'::jsonb) from function_inventory x),
  'relations',(select coalesce(jsonb_agg(to_jsonb(x) order by schema_name,relation_name),'[]'::jsonb) from table_inventory x),
  'policies',(select coalesce(jsonb_agg(to_jsonb(x) order by schemaname,tablename,policyname),'[]'::jsonb) from policy_inventory x),
@@ -84,8 +89,16 @@ select jsonb_pretty(jsonb_build_object(
   'definer_default_search_path_count',(select count(*) from function_inventory where security_definer and search_path='(database default)'),
   'definer_no_authorization_marker_count',(select count(*) from function_inventory where security_definer and not authorization_marker),
   'definer_superuser_owner_count',(select count(*) from function_inventory where security_definer and owner_is_superuser),
+  'definer_owner_bypass_rls_count',(select count(*) from function_inventory where security_definer and owner_bypasses_rls),
+  'definer_unchecked_user_callable_count',(select count(*) from function_inventory where security_definer and (anon_can_execute or authenticated_can_execute) and not authorization_marker and proname not in ('public_available_slot_rows','public_capability_rows')),
   'relation_count',(select count(*) from table_inventory),
+  'table_count',(select count(*) from table_inventory where relkind in ('r','p')),
+  'rls_enabled_table_count',(select count(*) from table_inventory where relkind in ('r','p') and rls_enabled),
+  'view_count',(select count(*) from table_inventory where relkind='v'),
+  'security_invoker_view_count',(select count(*) from table_inventory where relkind='v' and relation_options ? 'security_invoker=true'),
   'rls_enabled_relation_count',(select count(*) from table_inventory where rls_enabled),
-  'policy_count',(select count(*) from policy_inventory)
+  'policy_count',(select count(*) from policy_inventory),
+  'permissive_policy_count',(select count(*) from policy_inventory where permissive='PERMISSIVE'),
+  'restrictive_policy_count',(select count(*) from policy_inventory where permissive='RESTRICTIVE')
  )
 ));
