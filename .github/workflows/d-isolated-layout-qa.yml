@@ -74,7 +74,7 @@ jobs:
                     const nodes=[document.documentElement,document.body,...document.querySelectorAll('body *')];
                     const elements=nodes.map(e=>{
                       const b=e.getBoundingClientRect(),css=getComputedStyle(e);
-                      return{tag:e.tagName,id:e.id,cls:String(e.className||'').slice(0,70),left:b.left,right:b.right,width:b.width,scrollWidth:e.scrollWidth,clientWidth:e.clientWidth,position:css.position,overflowX:css.overflowX,whiteSpace:css.whiteSpace};
+                      return{tag:e.tagName,id:e.id,name:e.getAttribute('name'),type:e.getAttribute('type'),outerHTML:e.outerHTML.slice(0,240),cls:String(e.className||'').slice(0,70),left:b.left,right:b.right,width:b.width,scrollWidth:e.scrollWidth,clientWidth:e.clientWidth,position:css.position,overflowX:css.overflowX,whiteSpace:css.whiteSpace};
                     });
                     const offenders=elements.filter(e=>e.right>innerWidth+1||e.left< -1||e.scrollWidth>e.clientWidth+1).sort((a,b)=>(b.scrollWidth-b.clientWidth)-(a.scrollWidth-a.clientWidth));
                     return{width:innerWidth,scroll:document.documentElement.scrollWidth,bodyScroll:document.body.scrollWidth,elements:offenders.slice(0,20)};
