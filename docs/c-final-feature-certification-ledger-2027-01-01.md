@@ -1,0 +1,39 @@
+# C-FINAL individual feature certification ledger — 2027-01-01
+
+**Reviewer:** C, independent GitHub/source/log inspection; **certificates issued: 0/19**. **Release: NO-GO**. C HEAD at review `5148d1c47a15fd98fedec4d9a73f6d97253ac171`. [Exact-SHA integrated QA #53154698558](https://github.com/Veganfarmhealth/health/actions/runs/53154698558) both jobs **SUCCESS**. The C-16/C-17 historical [matrix](c16-full-platform-acceptance-matrix.md) and previous [checkpoint](c-final-acceptance-checkpoint-2027-01-01.md) remain immutable records. This ledger separates component evidence from independently completed acceptance. Each feature needs exact SHA, positive/negative journeys, Auth/DB/RLS, Chromium/WebKit and mobile, cross-feature/migrations, operational/human signoff and reviewer record.
+
+| # | Feature | Component evidence at C exact SHA | Unresolved acceptance blocker | Independent certificate |
+|---:|---|---|---|---|
+| 01 | Customer authentication | Real local GoTrue password/refresh for seven synthetic identities; Mailpit genuine browser-owned PKCE verifier, callback and persisted Auth session; 38 local authorization assertions; customer logout hides data; role dashboard Chromium/WebKit evidence on earlier C SHA | No verified hosted Google OAuth/OTP; no full end-to-end manual hosted recovery/re-registration, redirect domains and failure/expiry matrix; dedicated recovery test exists but execution on current exact C SHA not established; independent manual acceptance absent | **BLOCKED** |
+| 02 | Doctor and clinic administration | 37 staff invitation assertions, 23 dashboard on earlier exact C evidence; local role tests and current integrated QA | Two-admin TOTP + backend-wide AAL2 authorization not integrated; real clinic staff signoff | **BLOCKED** |
+| 03 | Trust Passport | Verification and identity security Auth/RLS component suites | Genuine practitioner document and independent professional verification | **BLOCKED** |
+| 04 | GPS and search | Public emergency/location search synthetic QA | Real GPS permission/denial, radius ranking and pan-India coverage | **BLOCKED** |
+| 05 | VetNow | Booking and clinical journey suites | Explicit cross-session capacity-one races and real clinic calendar acceptance | **BLOCKED** |
+| 06 | Smart matching | Directory permission and role tests | Nationwide deterministic ranking, species/capability eligibility and expert review | **BLOCKED** |
+| 07 | Rescue mode | Ownerless rescue identity and handover tests | Real rescuer, receiving provider and negative operational acceptance | **BLOCKED** |
+| 08 | Treatment pricing | Pricing admin/discrepancy API and browser component QA | Actual clinic fees, >500-row coverage and end-to-end staff review | **BLOCKED** |
+| 09 | Appointments | Genuine local booking, cancellation and clinical integration tests | Full slow-network/race, leave WebKit and clinic operational acceptance | **BLOCKED** |
+| 10 | Health Pro | Local verification, invitation, doctor scheduling and medical browser QA | Clinical WebKit + genuine veterinarian credentials and staff acceptance | **BLOCKED** |
+| 11 | Digital reception and QR | Local QR role, replay, reception and browser tests | Physical Android/iOS QR camera and operational reception | **BLOCKED** |
+| 12 | Animal Health ID | Local UUID, caregiver, corrected identity, ownerless RLS/browser evidence | Physical QR, real transfer/revocation and animal owner consent | **BLOCKED** |
+| 13 | Medical records | Local private Storage/Auth/RLS, clearance-gate, signed URL denial, caregiver/recovery and prescription tests | External clearance provider, hosted Storage parity, previously issued link expiration and veterinary clinical review | **BLOCKED** |
+| 14 | AI health and voice | Deterministic intake, voice UI contract and rate limit; real model disabled | Clinical safety, genuine inference if approved, physical microphones and Hindi/Hinglish verification | **BLOCKED** |
+| 15 | Emergency SOS | Local verified-public-provider matching, synthetic evidence/coordination, denial | Genuine provider/transport acceptance; no real dispatch authorized | **BLOCKED** |
+| 16 | Live queue | 82 concurrent API and 35 browser role/clinic separation assertions on prior green exact C evidence | Hosted Realtime, reliable estimates and real clinic operator QA | **BLOCKED** |
+| 17 | Healthcare network | Local provider privacy, referral, destination inbox and review QA | Real affiliations, national provider coverage and operational referral acceptance | **BLOCKED** |
+| 18 | Security and launch | Disposable historical replay, 38 authorization suite, role and protected Storage security tests | Backend-wide AAL2, hosted parity, recovery/restore drill, independent security reviewer and release approval | **BLOCKED** |
+| 19 | Premium UX | Current premium/multilingual job passed; local 918 smoke assertions/68 performance and D isolated responsive regression | Physical devices, dynamic screen-reader accessibility, production RUM, rights and visual signoff | **BLOCKED** |
+
+## Feature 01 — independent review record (first in strict sequence)
+
+- **Exact integrated candidate:** `5148d1c47a15fd98fedec4d9a73f6d97253ac171`; [workflow 53154698558](https://github.com/Veganfarmhealth/health/actions/runs/53154698558), jobs `164601572984` (DB/RLS and browser) and `164601573278` (premium), both success.
+- **Source:** `account.html`, `auth-callback.html`, `login.html`, `assets/auth-guard.js`; current migrations include `20261226234000_account_enforcement_gate.sql` and `20261227029000_clinical_a_session_storage_gate.sql` (names from historical mapping; dependencies subject to final migration replay). **Positive:** integrated job log shows seven real local GoTrue password/refreshed identities, genuine Mailpit OTP PKCE callback, verifier and session persistence. **Negative:** 38 authorization assertions, customer signout hides private data, cross-role/clinic denial and revoked JWT denial in integrated tests. Historic #53131350799 verifies 37 Chromium + 37 WebKit role login on older C exact SHA (cannot count as current exact-C WebKit completion).
+- **Recovery evidence distinction:** `tests/local-qa/auth-recovery.cjs` contains genuine local Mailpit password reset/new password, old password rejection, one-time link and 390px checks, but this is *source inspection only*; `.github/workflows/local-auth-qa.yml` excludes C branch push and its execution at the **current C SHA** was not shown by #53154698558. Do not mark recovery as passed at current SHA on test presence alone.
+- **Outstanding critical positive/negative acceptance:** hosted Google OAuth and OTP redirect, expiry/replay and invalid callback, hosted recovery and old-session revocation, manual production-like mobile session/cookie/storage persistence, negative admin/role escalation, full Chromebook/WebKit/Android/iOS, signed-off operational roles and publication/rollback. No real hosted auth operations authorized. **Decision: BLOCKED, certificate NOT issued**. Independent reviewer: C remote code/log reviewer; no human acceptance sign-off.
+- **Future records:** Review #02 next without waiting for #01's unavailable hosted/manual gates; do not issue certificates until gates close. No autonomous background job promised.
+
+## Mandatory launch enhancements
+
+Trust Score/appeals, independent attendance disputes, follow-up, two-admin MFA with server-side AAL2, support/private attachments/privacy export-delete, blood donor verification, role dashboards, English/Hindi/Hinglish, clinic-direct payment ₹0 platform fee and release safety retain **separate BLOCKED** final decisions. Tests and implementation evidence may be partial; none are implied complete by feature CI.
+
+**Restrictions:** No production main write; no hosted DB changes, real payments, emergency dispatch, paid AI, credential exposure or weakening of policies.
