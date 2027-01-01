@@ -13,6 +13,7 @@ on:
       - 'assets/auth-guard.js'
       - 'supabase/migrations/**'
       - 'tests/local-qa/b18-login-role-browser.cjs'
+      - 'tests/local-qa/clinical-a-live-session-boundaries.cjs'
       - 'tests/local-qa/historical-foundation.sql'
       - 'tests/local-qa/auth-smoke.cjs'
       - 'tests/local-qa/authorization.cjs'
