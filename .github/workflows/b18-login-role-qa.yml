@@ -14,6 +14,7 @@ on:
       - 'supabase/migrations/**'
       - 'tests/local-qa/b18-login-role-browser.cjs'
       - 'tests/local-qa/clinical-a-live-session-boundaries.cjs'
+      - 'tests/local-qa/clinic-queue.cjs'
       - 'tests/local-qa/historical-foundation.sql'
       - 'tests/local-qa/auth-smoke.cjs'
       - 'tests/local-qa/authorization.cjs'
@@ -113,6 +114,8 @@ jobs:
           timeout --kill-after=10s 240s node tests/local-qa/authorization.cjs
           node --check tests/local-qa/clinical-a-live-session-boundaries.cjs
           timeout --kill-after=10s 240s node tests/local-qa/clinical-a-live-session-boundaries.cjs
+          node --check tests/local-qa/clinic-queue.cjs
+          timeout --kill-after=10s 240s node tests/local-qa/clinic-queue.cjs
 
       - name: Serve disposable website for genuine B-18 browser journeys
         timeout-minutes: 2
