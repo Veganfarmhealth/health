@@ -40,6 +40,7 @@ async function api(path, body, token=key, method='POST', apikey=key) {
     if(target.origin==='http://127.0.0.1:4173' && target.pathname.endsWith('.html')){
      const response=await route.fetch();
      const html=(await response.text()).replaceAll('https://fkktmbffvwyhgcbppwtv.supabase.co',base).replace(/sb_publishable_[A-Za-z0-9_-]+/g,key);
+     if(target.pathname==='/auth-callback.html')console.log('AUTH CALLBACK TEST ROUTE REWRITE '+JSON.stringify({localEndpointPresent:html.includes(base),productionEndpointPresent:html.includes('https://fkktmbffvwyhgcbppwtv.supabase.co'),localPublishableKeyPresent:html.includes(key)}));
      await route.fulfill({response,body:html});return;
     }
     // Let the browser follow genuine GoTrue redirects and handle CORS itself.
@@ -93,7 +94,7 @@ async function api(path, body, token=key, method='POST', apikey=key) {
   try {
    await page.waitForURL(url=>url.pathname.endsWith('/pro.html'),{timeout:20000});
   } catch(error) {
-   const state=await page.evaluate(()=>({path:location.pathname,callbackCodePresent:document.documentElement.dataset.authCallbackCodePresent==='true',callbackFlowId:document.documentElement.dataset.authCallbackFlowId||null,flowIdSource:document.documentElement.dataset.authFlowIdSource||null,storedFlowIds:(document.documentElement.dataset.authStoredFlowIds||'').split(',').filter(Boolean),hasError:new URLSearchParams(location.search).has('error'),stage:document.documentElement.dataset.authStage||null,failure:document.documentElement.dataset.authFailureCode||null,verifierPresent:Object.keys(localStorage).some(name=>name.endsWith('-auth-token-code-verifier')),storageKeys:Object.keys(localStorage).filter(name=>name.startsWith('sb-'))})).catch(()=>({pageUnavailable:true}));
+   const state=await page.evaluate(()=>({path:location.pathname,callbackCodePresent:document.documentElement.dataset.authCallbackCodePresent==='true',callbackFlowId:document.documentElement.dataset.authCallbackFlowId||null,flowIdSource:document.documentElement.dataset.authFlowIdSource||null,storedFlowIds:(document.documentElement.dataset.authStoredFlowIds||'').split(',').filter(Boolean),callbackEndpointHost:document.documentElement.dataset.authCallbackEndpointHost||null,callbackStorageKey:document.documentElement.dataset.authCallbackStorageKey||null,verifierSlotPresent:document.documentElement.dataset.authVerifierSlotPresent||null,verifierSlotType:document.documentElement.dataset.authVerifierSlotType||null,verifierSlotLength:document.documentElement.dataset.authVerifierSlotLength||null,flowIndexContains:document.documentElement.dataset.authVerifierFlowIndexContains||null,hasError:new URLSearchParams(location.search).has('error'),stage:document.documentElement.dataset.authStage||null,failure:document.documentElement.dataset.authFailureCode||null,verifierPresent:Object.keys(localStorage).some(name=>name.endsWith('-auth-token-code-verifier')),storageKeys:Object.keys(localStorage).filter(name=>name.startsWith('sb-'))})).catch(()=>({pageUnavailable:true}));
    console.error('AUTH CALLBACK SAFE DIAGNOSTIC '+JSON.stringify(state));
    throw error;
   }

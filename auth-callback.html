@@ -26,6 +26,8 @@ const access_token=hash.get('access_token');
 const refresh_token=hash.get('refresh_token');
 const code=query.get('code');
 const requestedFlowId=query.get('sb_flow_id');
+const callbackEndpointHost=new URL(endpoint).hostname;
+const callbackStorageKey=`sb-${callbackEndpointHost.split('.')[0]}-auth-token`;
 const pendingFlowIds=[...new Set(Object.keys(localStorage).map(name=>name.match(/-flow-([A-Za-z0-9_-]{8,64})-code-verifier$/)?.[1]).filter(Boolean))];
 const flowId=requestedFlowId||(pendingFlowIds.length===1?pendingFlowIds[0]:null);
 const ambiguousPkceFlow=!!code&&!requestedFlowId&&pendingFlowIds.length>1;
@@ -42,6 +44,17 @@ if(error||ambiguousPkceFlow||(!code&&(!access_token||!refresh_token))){
  const client=createClient(endpoint,publishableKey,{
   auth:{flowType:'pkce',detectSessionInUrl:false,persistSession:true,autoRefreshToken:true,experimental:{appendPkceFlowIdToRedirects:true}}
  });
+ const clientStorageKey=client.auth.storageKey||callbackStorageKey;
+ const verifierSlotKey=flowId?`${clientStorageKey}-flow-${flowId}-code-verifier`:`${clientStorageKey}-code-verifier`;
+ const verifierSlotRaw=localStorage.getItem(verifierSlotKey);
+ let verifierSlotValue=null;try{verifierSlotValue=verifierSlotRaw===null?null:JSON.parse(verifierSlotRaw);}catch{}
+ let verifierFlowIndex=[];try{verifierFlowIndex=JSON.parse(localStorage.getItem(`${clientStorageKey}-flows-code-verifier`)||'[]');}catch{}
+ document.documentElement.dataset.authCallbackEndpointHost=callbackEndpointHost;
+ document.documentElement.dataset.authCallbackStorageKey=clientStorageKey;
+ document.documentElement.dataset.authVerifierSlotPresent=String(verifierSlotRaw!==null);
+ document.documentElement.dataset.authVerifierSlotType=verifierSlotValue===null?'null':Array.isArray(verifierSlotValue)?'array':typeof verifierSlotValue;
+ document.documentElement.dataset.authVerifierSlotLength=String(typeof verifierSlotValue==='string'?verifierSlotValue.length:0);
+ document.documentElement.dataset.authVerifierFlowIndexContains=String(Array.isArray(verifierFlowIndex)&&verifierFlowIndex.includes(flowId));
  try{
   document.documentElement.dataset.authStage='set-session';
   const result=code
