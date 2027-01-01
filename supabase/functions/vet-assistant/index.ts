@@ -1,28 +1,8 @@
 import {validate,respond} from "./adapter.ts";
+import { boundedText } from "../_shared/bounded-body.mjs";
 // Disabled-by-default authenticated inference boundary; not deployed to production.
 // Do not log patient descriptions, JWTs or user identifiers.
 const baseHeaders={"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"};
-// Cap actual request-stream bytes before buffering or decoding JSON. A declared
-// Content-Length is optional and cannot be trusted as the sole resource limit.
-async function boundedText(request:Request,limit:number):Promise<
- {kind:"ok";text:string}|{kind:"too_large"}|{kind:"invalid"}
->{
- if(!request.body)return {kind:"invalid"};
- const reader=request.body.getReader(),chunks:Uint8Array[]=[];let total=0;
- try{
-  while(true){
-   const part=await reader.read();if(part.done)break;
-   total+=part.value.byteLength;
-   if(total>limit){void reader.cancel().catch(()=>{});return {kind:"too_large"};}
-   chunks.push(part.value);
-  }
- }catch{return {kind:"invalid"};}
- const bytes=new Uint8Array(total);let offset=0;
- for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength;}
- try{return {kind:"ok",text:new TextDecoder("utf-8",{fatal:true}).decode(bytes)};}
- catch{return {kind:"invalid"};}
-}
-
 function json(status:number,payload:unknown,cors:Record<string,string>={}){
  return new Response(JSON.stringify(payload),{status,headers:{...baseHeaders,...cors}});
 }
