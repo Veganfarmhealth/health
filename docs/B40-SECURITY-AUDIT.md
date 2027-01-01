@@ -1,0 +1,101 @@
+# B-40 security audit — live checkpoint
+
+**Repository:** `Veganfarmhealth/health`  
+**Branch:** `veganfarm-b40-security-hardening`  
+**Baseline:** `816a7a690a4b3234d9e0293235a5aeada25d8b08`  
+**Scope:** isolated source and migration review; no hosted writes, production deploys, live emergency dispatch, or payments.
+
+## Current decision
+
+**NOT SECURITY CERTIFIED.** This is an engineering checkpoint, not a penetration-test certificate. A source review does not prove deployed configuration, provider identity, real-device behavior, or production controls.
+
+## Ten highest-risk review areas
+
+| Priority | Area | Why it matters | Evidence reviewed | Status |
+|---:|---|---|---|---|
+| 1 | Authentication, session revocation and account enforcement | Old JWTs, suspended professionals, stale sessions and callback misuse can cross role boundaries | `health_account_usable()`, session storage gate, auth regression suite | Partially reviewed; more callback/refresh tests required |
+| 2 | Medical records and private Storage | Cross-customer medical disclosure has high impact | Private buckets, owner mapping, clinic/caregiver grants, quarantine, signed-URL denial tests | Partially reviewed; no production Storage certification |
+| 3 | Rescue-evidence Edge intake | Unbounded multipart buffering could exhaust Edge memory before file-size validation | `rescue-evidence/index.ts`, quarantine RPCs and B-10 tests | Confirmed bounded-stream defect corrected in B-40; CI pending |
+| 4 | Support-attachment Edge intake | Same unbounded multipart parsing risk on support upload path | `support-attachments/index.ts`, private attachment RPCs and B-09 tests | Confirmed bounded-stream defect corrected in B-40; CI pending |
+| 5 | SECURITY DEFINER RPC and RLS | Function ownership, search path, EXECUTE grants or missing actor checks can bypass table policies | Emergency, handover, pricing, QR and enforcement migrations sampled | Partial review; exhaustive function inventory pending |
+| 6 | Emergency coordination and rescue evidence | Unauthorized assignment, status changes or cross-case evidence access could misdirect responders | B-10 emergency, handover, grievance and evidence migrations | Partial review; adversarial matrix pending |
+| 7 | Pricing and financial records | Unauthorized approval or post-approval mutation could misrepresent clinic charges | Admin review RPC, column grants, report audit trigger | Partial review; settlement/payment scope not fully reviewed |
+| 8 | Appointment, QR and digital queue | Replay, duplicate bookings, cross-clinic operations and races affect care access | Appointment transitions, clinical QR, atomic queue RPCs | Partial review; race and replay suite expansion pending |
+| 9 | Professional onboarding and administrative separation | Self-assigned roles, stale clinic memberships or weak suspension boundaries | Activation gates, identity review, staff invitation and enforcement migrations | Partial review; all-role negative tests pending |
+| 10 | Browser/API perimeter, dependencies and operational recovery | XSS, unsafe redirects, CORS, leaked secrets, vulnerable packages and unrecoverable data | Three Edge functions, Supabase local config, existing release-readiness notes | Not yet fully reviewed |
+
+## Confirmed finding — multipart upload body is not bounded before parsing
+
+**Severity:** Medium (resource-exhaustion / availability risk).  
+**Affected components:** `supabase/functions/rescue-evidence/index.ts` and `supabase/functions/support-attachments/index.ts`.
+
+**Threat:** A caller can omit or understate `Content-Length` and stream a multipart body larger than the intended 5 MiB file cap. The previous code checked the optional declared length, then called `request.formData()` before checking the actual uploaded file size. Thus the 5 MiB file check did not bound the full request body that the Edge runtime buffered and parsed.
+
+**Expected decision:** Reject a multipart request whose actual streamed body exceeds 5 MiB plus a bounded 64 KiB multipart allowance, before parsing fields or creating a reservation.
+
+**Correction committed on B-40:** Added `boundedFormData()` to both Edge functions. It counts actual bytes while reading the request stream, cancels once the hard request limit is crossed, reconstructs a bounded request only after the stream is fully within limit, and returns HTTP 413 on oversize input. Malformed multipart data returns HTTP 400.
+
+**Regression committed on B-40:** Added chunked multipart tests that omit `Content-Length`, stream 6 MiB, require HTTP 413, and verify no attachment/evidence reservation is created. Existing valid upload, authorization, quarantine and cross-account tests remain in place.
+
+**Status:** Code and test changes committed; exact-SHA GitHub Actions result still required. Do not call this fixed until the workflow demonstrates the negative test and the valid-upload tests both pass.
+
+## Feature-by-feature security matrix
+
+The roadmap names below match `docs/feature-roadmap.md`. “Existing evidence” means a relevant test or source area exists; it does not mean B-40 independently passed it.
+
+| Feature | Main security threats | Existing evidence inspected | B-40 audit state |
+|---|---|---|---|
+| 01 Customer authentication | OTP/PKCE, refresh, logout, redirect, role escalation, suspended JWT | Auth smoke/recovery, authorization and session-boundary tests | Partial; callback and refresh adversarial tests open |
+| 02 Doctor and clinic administration | Admin impersonation, clinic CRUD, staff privilege escalation, cross-clinic access | Admin/RLS and professional staff migrations | Partial; full role matrix open |
+| 03 Veganfarm Trust Passport | Identity evidence exposure, forged verification, appeal abuse | Identity review and account enforcement migrations | Partial; evidence lifecycle open |
+| 04 Advanced GPS and nearby search | Location overexposure, IDOR, query abuse, unsafe redirects | Public directory and location-related source | Not fully reviewed |
+| 05 VetNow live availability | Slot manipulation, unauthorized schedule writes, race conditions | Doctor schedule/leave and appointment tests | Partial; concurrent and cross-clinic coverage open |
+| 06 Smart Hospital Matching | Unverified provider manipulation, hidden/private fields, stale availability | Provider verification and directory source | Partial; public projection and role coverage open |
+| 07 Advanced Street Animal Rescue Mode | Rescue identity reassignment, evidence leakage, unauthorized case actions | Rescue ownership and B-10 coordination tests | Partial; full adversarial case matrix open |
+| 08 Transparent Treatment Pricing | Draft publication, unauthorized approval, post-approval changes, audit tampering | Pricing review RPC and report audit migration | Partial; settlement arithmetic and tamper tests open |
+| 09 Smart Appointment Booking | IDOR, duplicate/replay, reschedule races, unauthorized status changes | Appointment transition and authorization tests | Partial; concurrency and role acceptance open |
+| 10 Health Pro doctor portal | Self-verification, stale staff access, clinic reassignment, suspension bypass | Professional activation, verification, invitations and schedule tests | Partial; complete role-specific session tests open |
+| 11 Doctor QR and Digital Reception | QR replay/expiry, token disclosure, duplicate check-in, receptionist overreach | Reception QR and browser tests | Partial; exhaustive replay/expired/cross-clinic tests open |
+| 12 Universal Animal Health ID | IDOR, identity tampering, caregiver privilege, photo leakage | Animal identity, caregiver grants and photo tests | Partial; ownerless/caregiver matrix open |
+| 13 Medical Records and Recovery Tracker | Cross-owner disclosure, unsafe files, signed URL leakage, revoked grants | Private Storage, medical sharing, quarantine and recovery tests | Partial; Edge stream hardening added; CI pending |
+| 14 AI Health and Voice Assistant | Patient-data logging, prompt injection, unsafe diagnosis, inference abuse | Disabled-by-default assistant Edge boundary and adapter tests | Partial; inference remains disabled; clinical safety review open |
+| 15 Veganfarm SOS | Unauthorized SOS, provider spoofing, location exposure, escalation abuse | Emergency coordination and SOS tests | Partial; no live dispatch; adversarial tests open |
+| 16 Live Digital Queue | Cross-clinic reads, call-next races, priority abuse, QR replay | Atomic call-next RPC and queue tests | Partial; concurrency and realtime subscriber isolation open |
+| 17 Advanced Healthcare Network | Fake provider, referral leakage, affiliation abuse, review manipulation | Provider verification, referral and privacy migrations | Partial; complete provider lifecycle review open |
+| 18 Security and Launch | RLS/function bypass, dependency and secret exposure, insecure headers, backup failure | Security release-readiness checklist and this B-40 audit | Active; not certified |
+| 19 Premium 3D Graphics and Visual Experience | DOM XSS, unsafe external media, third-party scripts, CSP and performance | Browser regression and accessibility suites | Partial; CSP/header and external asset inventory open |
+
+## Cross-cutting review register
+
+| Control | Current evidence | Remaining work |
+|---|---|---|
+| RLS and column grants | Sensitive tables commonly use explicit revoke/grant and RLS; selected policies inspected | Exhaustively enumerate all sensitive tables, views, policies and column grants |
+| SECURITY DEFINER | Sampled functions use empty search path and explicit schemas | Enumerate every function, owner, EXECUTE grant, dynamic SQL and actor check |
+| Edge authentication | Rescue/support functions verify caller and call permission RPC using caller JWT | Test revoked sessions, suspended accounts, replay and rate limits against each function |
+| File validation | Actual PDF/PNG/JPEG signature checks and quarantine states exist | Confirm bounded request streams in CI; independent malware scanner not yet certified |
+| CORS and security headers | Explicit origin allowlists and no-store/nosniff headers in Edge functions | Inspect all HTML response headers, CSP, HSTS, referrer policy and frame policy |
+| Dependencies | Supabase JS pinned in Edge imports; Playwright pinned in workflows | Run package advisory review and verify lockfile reproducibility |
+| Secrets | No secret values intentionally added by B-40 | Run authorized repository secret scanning; inspect CI logs/artifacts and rotate if needed |
+| Audit integrity | Private audit tables and trigger/RPC-based records exist | Verify no user mutation path and test tamper resistance |
+| Backup/recovery | Release-readiness checklist specifies restore rehearsal | No backup or restore rehearsal verified by B-40 |
+| Download revocation | Authenticated Storage and signed URL restrictions are present | Previously downloaded bytes and still-valid bearer URLs cannot be remotely recalled; document expiry and residual risk |
+
+## Exact-SHA verification rule
+
+The B-40 Edge upload regression must run on the exact commit containing both Edge fixes, both chunked-upload tests and `.github/workflows/b40-security-qa.yml`. A workflow on an earlier SHA does not certify later changes. Failed steps must be inspected and the root cause fixed without weakening assertions.
+
+## Release gates
+
+- [ ] No unresolved critical vulnerabilities.
+- [ ] No unresolved high vulnerabilities.
+- [ ] B-40 Edge upload regression passes on exact SHA.
+- [ ] Exhaustive RLS and SECURITY DEFINER inventory completed.
+- [ ] Authentication callback, refresh, logout and suspension regression passes.
+- [ ] Medical, rescue and support Storage isolation passes.
+- [ ] Emergency, pricing, queue/QR and professional-role negative tests pass.
+- [ ] Dependency and secret exposure reviews completed.
+- [ ] Browser security headers and CSP reviewed.
+- [ ] Backup/restore and rollback rehearsal independently evidenced.
+- [ ] Developer C independently accepts all security evidence.
+
+**Current release decision: NO-GO / NOT CERTIFIED.** No claim of absolute security is made.
