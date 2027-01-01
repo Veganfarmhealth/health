@@ -32,7 +32,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  b18-acceptance:
+  b40-security-acceptance:
     name: B-40 historical schema, real Auth, private Edge upload and RLS security acceptance
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -130,12 +130,6 @@ jobs:
           timeout --kill-after=10s 300s node tests/local-qa/b09-support-attachments.cjs
           node --check tests/local-qa/b10-rescue-evidence.cjs
           timeout --kill-after=10s 300s node tests/local-qa/b10-rescue-evidence.cjs
-
-      - name: Stop disposable services
-        if: always()
-        run: |
-          if [ -f /tmp/b40-edge-functions.pid ]; then kill "$(cat /tmp/b40-edge-functions.pid)" 2>/dev/null || true; fi
-          supabase stop --no-backup >/tmp/b40-supabase-stop.log 2>&1 || true
 
       - name: Install real browser dependencies
         run: |
