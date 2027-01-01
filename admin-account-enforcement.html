@@ -62,6 +62,8 @@ async function authorize(g,owner){
  if(u.error||u.data.user?.id!==owner){clear();throw Error('Administrator session changed. Sign in again.');}
  const a=await db.rpc('check_health_admin');if(g!==epoch)return false;
  if(a.error||a.data!==true){clear();throw Error('Administrator authorization required.');}
+ const assurance=await db.auth.mfa.getAuthenticatorAssuranceLevel();if(g!==epoch)return false;
+ if(assurance.error||assurance.data?.currentLevel!=='aal2'){clear();throw Error('Administrator authenticator verification required. Return to Admin Access for MFA.');}
  return true;
 }
 async function load(){
