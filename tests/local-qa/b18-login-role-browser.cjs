@@ -1,6 +1,7 @@
 /* B-18: real local Auth + server-assigned roles + responsive two-option login and Pro routing. */
 const assert=require('node:assert/strict'),{randomUUID}=require('node:crypto');
 const {chromium,webkit}=require('playwright');
+const grantLoopbackAccess=require('./grant-loopback-access.cjs');
 const base='http://127.0.0.1:54321',site='http://127.0.0.1:4173',host='https://fkktmbffvwyhgcbppwtv.supabase.co';
 const anon=process.env.QA_ANON_KEY,service=process.env.QA_SERVICE_KEY;
 assert.ok(anon&&service,'Disposable local Supabase keys required');
@@ -21,6 +22,7 @@ async function user(label){
 }
 async function contextFor(browser,person){
  const ctx=await browser.newContext({viewport:{width:390,height:844},reducedMotion:'reduce'});
+ await grantLoopbackAccess(ctx,'http://127.0.0.1:4173');
  await ctx.route('**/*',async route=>{
   const u=new URL(route.request().url());
   if(u.origin===site&&u.pathname.endsWith('.html')){
