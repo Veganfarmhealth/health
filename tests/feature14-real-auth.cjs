@@ -21,7 +21,7 @@ async function api(path,body,serviceRole=false){
  try{
   for(const viewport of [{width:1440,height:900},{width:768,height:1024},{width:390,height:844}]){
    const ctx=await browser.newContext({viewport});
- await grantLoopbackAccess(const ctx=await browser.newContext({viewport});,'http://127.0.0.1:4173');
+ await grantLoopbackAccess(ctx,'http://127.0.0.1:4173');
    await ctx.route('https://fkktmbffvwyhgcbppwtv.supabase.co/**',route=>{externalDb++;return route.abort()});
    await ctx.route('**/*',async route=>{
     const url=new URL(route.request().url());

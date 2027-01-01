@@ -51,7 +51,7 @@ jobs:
           done
       - name: Install isolated Playwright Chromium
         run: |
-          npm install --no-save --package-lock=false playwright@1.51.1
+          npm install --no-save --package-lock=false playwright@1.66.1
           npx playwright install --with-deps chromium
       - name: Run genuine local staff, clinic isolation and browser checks
         run: |

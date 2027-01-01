@@ -24,7 +24,7 @@ jobs:
           node-version: '22'
       - name: Install Chromium
         run: |
-          npm install --no-save --package-lock=false playwright@1.51.1
+          npm install --no-save --package-lock=false playwright@1.66.1
           npx playwright install --with-deps chromium
       - name: Browser translations and mobile layouts
         run: |

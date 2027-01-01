@@ -41,7 +41,7 @@ jobs:
           done
       - name: Install local Chromium
         run: |
-          npm install --no-save --package-lock=false playwright@1.51.1 @axe-core/playwright@4.10.2
+          npm install --no-save --package-lock=false playwright@1.66.1 @axe-core/playwright@4.10.2
           npx playwright install --with-deps chromium
       - name: Targeted caregiver browser privacy regression
         timeout-minutes: 5
@@ -134,7 +134,7 @@ jobs:
           node-version: '22'
       - name: Install Chromium
         run: |
-          npm install --no-save --package-lock=false playwright@1.51.1 @axe-core/playwright@4.10.2
+          npm install --no-save --package-lock=false playwright@1.66.1 @axe-core/playwright@4.10.2
           npx playwright install --with-deps chromium
       - name: Validate branded authentication email templates
         run: node tests/local-qa/auth-email-branding.cjs
