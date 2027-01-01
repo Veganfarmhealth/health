@@ -18,5 +18,15 @@
 .pricing-admin-form{display:grid;gap:14px}.pricing-admin-form label{display:grid;gap:7px}
 .pricing-admin-form input,.pricing-admin-form select,.pricing-admin-form textarea{font:inherit;padding:11px;border:1px solid #bfd0c3;border-radius:10px;width:100%}
 .pricing-admin-form textarea{min-height:70px}.pricing-admin-form fieldset{border:1px solid #d8e6da;border-radius:12px}
+
+/* At 320px the content column is narrower than the default form-control min-content.
+   Allow grid tracks and nested inputs to shrink instead of expanding the viewport. */
+.pricing-section,.pricing-controls,.pricing-grid,.pricing-compare,.pricing-card,
+.pricing-controls label,.pricing-compare article{min-width:0}
+.pricing-controls{grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr))}
+.pricing-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr))}
+.pricing-controls input,.pricing-controls select,.pricing-controls textarea,
+.pricing-admin-form input,.pricing-admin-form select,.pricing-admin-form textarea{min-width:0}
+.pricing-section h2,.pricing-card h3,.pricing-card p,.pricing-note{overflow-wrap:anywhere}
 @media(max-width:520px){.pricing-section{padding:14px}.pricing-grid{grid-template-columns:1fr}.pricing-card{padding:16px}.pricing-action{width:100%}}
 @media(prefers-reduced-motion:reduce){.pricing-card{transition:none}.pricing-card:hover{transform:none}}
