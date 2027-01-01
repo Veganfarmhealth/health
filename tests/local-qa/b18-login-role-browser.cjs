@@ -24,9 +24,12 @@ async function contextFor(browser,person){
  await ctx.route('**/*',async route=>{
   const u=new URL(route.request().url());
   if(u.origin===site&&u.pathname.endsWith('.html')){
-   const response=await route.fetch();let body=await response.text();
+   // Use Node's independent localhost fetch rather than a Playwright APIResponse.
+   // A page navigation can dispose route.fetch() responses while their body is read.
+   const response=await fetch(u.href);
+   let body=await response.text();
    body=body.replaceAll(host,base).replace(/sb_publishable_[A-Za-z0-9_-]+/g,anon);
-   return route.fulfill({response,body,contentType:'text/html'});
+   return route.fulfill({status:response.status,body,headers:{'content-type':response.headers.get('content-type')||'text/html'}});
   }
   if(u.origin===host)return route.continue({url:route.request().url().replace(host,base)});
   return route.continue();
