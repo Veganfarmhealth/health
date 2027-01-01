@@ -33,11 +33,11 @@ async function upload({emergency,token,key=randomUUID(),bytes=validPdf,mime='app
 }
 async function oversizedChunkedUpload(emergency,token){
  const boundary='----vfh-b40-'+randomUUID(),totalBytes=8*1024*1024;
- const prefix=Buffer.from('--'+boundary+'\\r\\nContent-Disposition: form-data; name="emergency"\\r\\n\\r\\n'+emergency+
-  '\\r\\n--'+boundary+'\\r\\nContent-Disposition: form-data; name="request_key"\\r\\n\\r\\n'+randomUUID()+
-  '\\r\\n--'+boundary+'\\r\\nContent-Disposition: form-data; name="description"\\r\\n\\r\\nOversized synthetic streaming upload test'+
-  '\\r\\n--'+boundary+'\\r\\nContent-Disposition: form-data; name="file"; filename="proof.pdf"\\r\\nContent-Type: application/pdf\\r\\n\\r\\n');
- const suffix=Buffer.from('\\r\\n--'+boundary+'--\\r\\n');let sent=0,stage=0;
+ const prefix=Buffer.from('--'+boundary+'\r\nContent-Disposition: form-data; name="emergency"\r\n\r\n'+emergency+
+  '\r\n--'+boundary+'\r\nContent-Disposition: form-data; name="request_key"\r\n\r\n'+randomUUID()+
+  '\r\n--'+boundary+'\r\nContent-Disposition: form-data; name="description"\r\n\r\nOversized synthetic streaming upload test'+
+  '\r\n--'+boundary+'\r\nContent-Disposition: form-data; name="file"; filename="proof.pdf"\r\nContent-Type: application/pdf\r\n\r\n');
+ const suffix=Buffer.from('\r\n--'+boundary+'--\r\n');let sent=0,stage=0;
  const body=new ReadableStream({async pull(controller){
   if(stage===0){stage=1;controller.enqueue(prefix);return;}
   if(sent<totalBytes){const size=Math.min(16*1024,totalBytes-sent);controller.enqueue(Buffer.alloc(size,65));sent+=size;await new Promise(resolve=>setTimeout(resolve,1));return;}
@@ -46,6 +46,7 @@ async function oversizedChunkedUpload(emergency,token){
  const r=await fetch(endpoint,{method:'POST',headers:{apikey:anon,Authorization:'Bearer '+token,'Content-Type':'multipart/form-data; boundary='+boundary},body,duplex:'half'});
  let data;try{data=await r.json()}catch{}return{ok:r.ok,status:r.status,data,bytesSent:sent,totalBytes};
 }
+
 async function list(emergency,token,action='list'){
  const r=await fetch(endpoint+'?'+new URLSearchParams({emergency,action}),{
   headers:{apikey:anon,Authorization:'Bearer '+token}});
