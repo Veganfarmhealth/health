@@ -19,16 +19,22 @@ async function api(path,method='GET',body,token=anon){
  const login=await api('/auth/v1/token?grant_type=password','POST',{email,password});
  assert.ok(login.ok&&login.data?.access_token);
  const token=login.data.access_token;
- const totalBytes=8*1024*1024;let sent=0,cancelled=false;
+ let sent=0,cancelled=false;
  const body=new ReadableStream({async pull(controller){
-  if(sent<totalBytes){const size=Math.min(16*1024,totalBytes-sent);controller.enqueue(Buffer.alloc(size,65));sent+=size;
-   await new Promise(resolve=>setTimeout(resolve,1));return;}
-  controller.close();
+  if(sent===0){const first=Buffer.from('{"species":"Dog","language":"en","message":"oversized stream","consent":true}');controller.enqueue(first);sent+=first.length;}
+  else{const chunk=Buffer.alloc(16*1024,32);controller.enqueue(chunk);sent+=chunk.length;}
+  await new Promise(resolve=>setTimeout(resolve,2));
  },cancel(){cancelled=true;}});
- const oversized=await fetch(endpoint,{method:'POST',headers:{apikey:anon,Authorization:'Bearer '+token,'Content-Type':'application/json'},body,duplex:'half'});
- const result=await oversized.json();
- pass('chunked JSON without Content-Length returns HTTP 413',oversized.status===413&&result.error==='Payload too large');
- pass('server cancels the oversized stream before all 8 MiB are sent',sent>0&&sent<totalBytes);
+ const abort=new AbortController();let timer;
+ const pending=fetch(endpoint,{method:'POST',headers:{apikey:anon,Authorization:'Bearer '+token,'Content-Type':'application/json'},body,duplex:'half',signal:abort.signal})
+  .then(async r=>{let result;try{result=await r.json()}catch{}return{status:r.status,result};})
+  .catch(error=>({error:String(error)}));
+ const timeout=new Promise(resolve=>{timer=setTimeout(()=>{abort.abort();resolve({timeout:true});},10000);});
+ const oversized=await Promise.race([pending,timeout]);clearTimeout(timer);
+ pass('never-ending chunked JSON without Content-Length returns HTTP 413 before timeout',
+  oversized.status===413&&!oversized.timeout&&oversized.result?.error==='Payload too large');
+ pass('server stops the oversized JSON stream before 32 MiB are sent',
+  sent>0&&sent<32*1024*1024);
  const normal=await fetch(endpoint,{method:'POST',headers:{apikey:anon,Authorization:'Bearer '+token,'Content-Type':'application/json'},
   body:JSON.stringify({species:'Dog',language:'en',message:'My dog is eating less today',consent:true})});
  const response=await normal.json();
