@@ -41,15 +41,18 @@ async function api(path, body, token=key, method='POST', apikey=key) {
    });
    await page.goto('http://127.0.0.1:4173/tests/local-qa/auth-smoke-browser.html',{waitUntil:'domcontentloaded'});
    const otp=await page.evaluate(async({root,anon,email})=>{
-    const{createClient}=await import('https://esm.sh/@supabase/supabase-js@2.49.4');
+    const{createClient}=await import('https://esm.sh/@supabase/supabase-js@2.121.0');
     const client=createClient(root,anon,{auth:{flowType:'pkce'}});
     const{data,error}=await client.auth.signInWithOtp({
      email,options:{emailRedirectTo:'http://127.0.0.1:4173/auth-callback.html'}
     });
     if(error)throw Error('Browser OTP request failed: '+error.message);
-    return !!data;
+    const verifierKey=Object.keys(localStorage).find(name=>name.endsWith('-auth-token-code-verifier'));
+    return {requested:!!data,verifierPresent:!!verifierKey,verifierKey:verifierKey||null};
    },{root:base,anon:key,email});
-   assert.ok(otp,'Browser did not request a magic link');
+   assert.ok(otp.requested,'Browser did not request a magic link');
+   assert.ok(otp.verifierPresent,'PKCE verifier was not persisted before opening the one-time magic link');
+   console.log('PASS browser PKCE verifier persisted before Mailpit navigation: '+otp.verifierKey);
    let link;
    for(let i=0;i<30&&!link;i++){
     const r=await fetch('http://127.0.0.1:54324/api/v1/messages');
@@ -71,12 +74,12 @@ async function api(path, body, token=key, method='POST', apikey=key) {
   try {
    await page.waitForURL(url=>url.pathname.endsWith('/pro.html'),{timeout:20000});
   } catch(error) {
-   const state=await page.evaluate(()=>({path:location.pathname,hasCode:new URLSearchParams(location.search).has('code'),hasError:new URLSearchParams(location.search).has('error'),stage:document.documentElement.dataset.authStage||null,failure:document.documentElement.dataset.authFailureCode||null})).catch(()=>({pageUnavailable:true}));
+   const state=await page.evaluate(()=>({path:location.pathname,hasCode:new URLSearchParams(location.search).has('code'),hasError:new URLSearchParams(location.search).has('error'),stage:document.documentElement.dataset.authStage||null,failure:document.documentElement.dataset.authFailureCode||null,verifierPresent:Object.keys(localStorage).some(name=>name.endsWith('-auth-token-code-verifier')),storageKeys:Object.keys(localStorage).filter(name=>name.startsWith('sb-'))})).catch(()=>({pageUnavailable:true}));
    console.error('AUTH CALLBACK SAFE DIAGNOSTIC '+JSON.stringify(state));
    throw error;
   }
   const browserSession=await page.evaluate(async({root,anon})=>{
-   const{createClient}=await import('https://esm.sh/@supabase/supabase-js@2.49.4');
+   const{createClient}=await import('https://esm.sh/@supabase/supabase-js@2.121.0');
    const client=createClient(root,anon);
    const{data,error}=await client.auth.getSession();
    if(error||!data.session?.access_token)throw Error('Callback did not persist an authenticated browser session');
