@@ -35,6 +35,9 @@ async function visit(browser,person,emergency){
  });
  const page=await ctx.newPage(),errors=[];
  page.on('pageerror',e=>errors.push(e.message));
+ page.on('crash',()=>errors.push('PAGE_CRASH'));
+ page.on('close',()=>errors.push('PAGE_CLOSED'));
+ browser.on('disconnected',()=>errors.push('BROWSER_DISCONNECTED'));
  await page.goto(site+'/emergency.html',{waitUntil:'domcontentloaded'});
  if(person){
   await page.evaluate(async({root,anon,session})=>{
@@ -69,7 +72,20 @@ async function visit(browser,person,emergency){
     await page.getByText('No quarantined evidence recorded',{exact:false}).isVisible());
    const bytes=Buffer.from('%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF\n');
    await page.locator('#description').fill('Synthetic private evidence checked through a real Chromium upload');
-   await page.locator('#file').setInputFiles({name:'synthetic-rescue-proof.pdf',mimeType:'application/pdf',buffer:bytes});
+   try {
+    await page.locator('#file').setInputFiles({name:'synthetic-rescue-proof.pdf',mimeType:'application/pdf',buffer:bytes});
+   } catch(error) {
+    console.log('B10 EVIDENCE FILE INPUT DIAGNOSTIC '+JSON.stringify({
+     pageClosed:page.isClosed(),browserConnected:browser.isConnected(),
+     events:signed.errors,url:page.isClosed()?null:page.url(),
+     fileInput:page.isClosed()?null:await page.locator('#file').evaluate(el=>({
+      connected:el.isConnected,disabled:el.disabled,accept:el.accept,type:el.type,
+      visible:!!el.getClientRects().length
+     })).catch(e=>({error:e.message.slice(0,160)})),
+     error:String(error.message).slice(0,240)
+    }));
+    throw error;
+   }
    await page.locator('#submit').click();
    await page.getByText('Evidence privately received into quarantine.',{exact:false}).waitFor({timeout:30000});
    pass('owner submits actual file and sees quarantined metadata',
