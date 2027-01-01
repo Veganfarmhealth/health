@@ -30,7 +30,7 @@ jobs:
               await page.route('**/*',r=>new URL(r.request().url()).origin==='http://127.0.0.1:8765'?r.continue():r.abort());
               for(const width of [320,360,390,430,768,1440]){
                 await page.setViewportSize({width,height:900});
-                for(const file of ['pricing.html','login.html','healthcare-network.html']){
+                for(const file of ['pricing.html','login.html','healthcare-network.html','care-dashboard.html','account.html','pro.html','admin.html']){
                   await page.goto('http://127.0.0.1:8765/'+file);
                   if(file==='pricing.html'){
                     // Synthetic DOM stress fixture only; not a database or authentication test.
@@ -44,6 +44,30 @@ jobs:
                       const form=document.createElement('form');const textarea=document.createElement('textarea');form.append(textarea);details.append(summary,form);
                       card.append(h,p,strong,details);document.querySelector('#results').append(card);
                       const label=document.createElement('label');label.className='pricing-card';label.textContent='SyntheticLongEstimatorService'.repeat(12);document.querySelector('#estimateServices').append(label);
+                    });
+                  }
+                  // Dashboard content visibility below is synthetic layout inspection ONLY.
+                  // This does not grant an authenticated session or certify any backend response.
+                  if(file==='care-dashboard.html'){
+                    await page.evaluate(()=>{
+                      document.querySelector('#workspace').hidden=false;
+                      const card=document.createElement('div');card.className='metric';
+                      card.textContent='VeryLongSyntheticAnimalCareDescription'.repeat(9);
+                      document.querySelector('#metrics').append(card);
+                    });
+                  }
+                  if(file==='pro.html'){
+                    await page.evaluate(()=>{
+                      document.querySelector('#portal').hidden=false;
+                      const li=document.createElement('li');li.textContent='SyntheticLongAppointmentEvent'.repeat(8);
+                      document.querySelector('#activity').append(li);
+                    });
+                  }
+                  if(file==='admin.html'){
+                    await page.evaluate(()=>{
+                      document.querySelector('#panel').hidden=false;
+                      const row=document.createElement('p');row.textContent='LongSyntheticClinicListing'.repeat(8);
+                      document.querySelector('#list').append(row);
                     });
                   }
                   const overflow=await page.evaluate(()=>{
@@ -67,6 +91,20 @@ jobs:
                     await page.locator('#city').fill('Mumbai');await page.locator('#resetFilters').click();
                     count++;assert.equal(await page.locator('#city').inputValue(),'');
                     count++;assert.equal(await page.locator('#results').getAttribute('aria-busy'),'false');
+                  }
+                  if(file==='care-dashboard.html'){
+                    count++;assert.equal(await page.locator('.service[href="healthcare-network.html"]').count(),1);
+                    count++;assert.equal(await page.locator('.service[href="emergency.html"]').count(),1);
+                    count++;assert.equal(await page.locator('#metrics .metric').count(),1);
+                  }
+                  if(file==='account.html'){
+                    count++;assert.equal(await page.locator('a[href="care-dashboard.html"]').count(),1);
+                  }
+                  if(file==='pro.html'){
+                    count++;assert.equal(await page.locator('#activitySearch').getAttribute('aria-controls'),'activity');
+                  }
+                  if(file==='admin.html'){
+                    count++;assert.equal(await page.locator('#exportListings').getAttribute('type'),'button');
                   }
                 }
               }
