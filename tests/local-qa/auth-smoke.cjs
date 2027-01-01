@@ -37,28 +37,13 @@ async function api(path, body, token=key, method='POST', apikey=key) {
    page.on('console',message=>{const s=message.text();if(/CORS|Failed to fetch|Access to fetch|ERR_FAILED/i.test(s))otpNetwork.console.push(s.slice(0,400));});
    page.on('request',request=>{const u=new URL(request.url());if(u.pathname.endsWith('/auth-callback.html'))console.log('PKCE callback navigation target '+JSON.stringify({origin:u.origin,path:u.pathname}));});
    try{const r=await fetch(base+'/auth/v1/otp',{method:'OPTIONS',headers:{Origin:'http://127.0.0.1:4173','Access-Control-Request-Method':'POST','Access-Control-Request-Headers':'apikey,authorization,content-type,x-client-info'}});otpNetwork.preflight={status:r.status,allowOrigin:r.headers.get('access-control-allow-origin'),allowMethods:r.headers.get('access-control-allow-methods'),allowHeaders:r.headers.get('access-control-allow-headers')};}catch(error){otpNetwork.preflight={error:String(error?.message||error).slice(0,200)};}
-   await context.route('**/*',async route=>{
-    const routeUrl=new URL(route.request().url());
-    if(routeUrl.pathname==='/auth-callback.html')console.log('AUTH CALLBACK TEST ROUTE HIT '+JSON.stringify({origin:routeUrl.origin,path:routeUrl.pathname}));
-    const target=new URL(route.request().url());
-    if(target.origin==='http://127.0.0.1:4173' && target.pathname.endsWith('.html')){
-     const response=await route.fetch();
-     const html=(await response.text()).replaceAll('https://fkktmbffvwyhgcbppwtv.supabase.co',base).replace(/sb_publishable_[A-Za-z0-9_-]+/g,key);
-     if(target.pathname==='/auth-callback.html')console.log('AUTH CALLBACK TEST ROUTE REWRITE '+JSON.stringify({localEndpointPresent:html.includes(base),productionEndpointPresent:html.includes('https://fkktmbffvwyhgcbppwtv.supabase.co'),localPublishableKeyPresent:html.includes(key)}));
-     await route.fulfill({response,body:html});return;
-    }
-    // Let the browser follow genuine GoTrue redirects and handle CORS itself.
-    // Never replay a one-time verification URL through a manual proxy.
-    if(target.hostname==='fkktmbffvwyhgcbppwtv.supabase.co')return route.abort();
-    return route.continue();
-   });
    await page.goto('http://127.0.0.1:4173/tests/local-qa/auth-smoke-browser.html',{waitUntil:'domcontentloaded'});
    const otp=await page.evaluate(async({root,anon,email})=>{
     try {
      const{createClient}=await import('https://esm.sh/@supabase/supabase-js@2.121.0');
      const client=createClient(root,anon,{auth:{flowType:'pkce',experimental:{appendPkceFlowIdToRedirects:true}}});
      const{data,error}=await client.auth.signInWithOtp({
-      email,options:{emailRedirectTo:'http://127.0.0.1:4173/auth-callback.html'}
+      email,options:{emailRedirectTo:'http://127.0.0.1:4173/auth-callback.html?qa_anon='+encodeURIComponent(anon)}
      });
      if(error)return {failure:'GoTrue returned '+String(error.status||'no-status')+' '+error.name+': '+error.message};
      const verifierKeys=Object.keys(localStorage).filter(name=>name.endsWith('-code-verifier'));
@@ -86,6 +71,7 @@ async function api(path, body, token=key, method='POST', apikey=key) {
    assert.equal(new URL(link).origin,base);
    const redirectTo=new URL(link).searchParams.get('redirect_to');
    assert.ok(redirectTo,'Mailpit link must preserve the configured callback URL');
+   assert.equal(callbackTarget.searchParams.get('qa_anon'),key,'Local callback must use the same disposable Supabase anon key as the OTP request');
    const callbackTarget=new URL(redirectTo);
    console.log('PKCE Mailpit callback destination '+JSON.stringify({origin:callbackTarget.origin,path:callbackTarget.pathname}));
    const redirectFlowId=new URL(redirectTo).searchParams.get('sb_flow_id');
