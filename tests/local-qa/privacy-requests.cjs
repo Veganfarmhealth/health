@@ -6,7 +6,7 @@ assert.ok(anon&&service);if(process.env.QA_PROJECT_URL&&process.env.QA_PROJECT_U
 let count=0;function pass(n,ok){assert.ok(ok,n);count++;console.log('PASS B07 privacy '+n)}
 async function api(path,method='GET',body,token=anon){const res=await fetch(root+path,{method,headers:{apikey:anon,Authorization:'Bearer '+token,Prefer:'return=representation',...(body===undefined?{}:{'Content-Type':'application/json'})},...(body===undefined?{}:{body:JSON.stringify(body)})});let data;try{data=await res.json()}catch{}return{ok:res.ok,data,status:res.status}}
 const rpc=(n,args,token)=>api('/rest/v1/rpc/'+n,'POST',args,token);
-async function user(prefix){const email='b07-privacy-'+prefix+'-'+randomUUID()+'@example.invalid',password=randomUUID()+randomUUID();const a=await api('/auth/v1/admin/users','POST',{email,password,email_confirm:true},service);assert.ok(a.ok&&a.data?.id);const b=await api('/auth/v1/token?grant_type=password','POST',{email,password});assert.ok(b.ok);return{id:a.data.id,token:b.data.access_token}}
+async function user(prefix){const email='b07-privacy-'+prefix+'-'+randomUUID()+'@example.invalid',password=randomUUID()+randomUUID();const a=await api('/auth/v1/admin/users','POST',{email,password,email_confirm:true},service);assert.ok(a.ok&&a.data?.id);const b=await api('/auth/v1/token?grant_type=password','POST',{email,password});assert.ok(b.ok);return{id:a.data.id,token:b.data.access_token,email,password}}
 (async()=>{
  const [admin,owner,outsider]=await Promise.all(['admin','owner','other'].map(user));
  assert.ok((await api('/rest/v1/admin_users','POST',{user_id:admin.id},service)).ok);
