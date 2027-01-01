@@ -70,7 +70,13 @@ const futureIst=h=>new Date(Date.now()+h*3600000+330*60000).toISOString().slice(
  const slot=await api('/rest/v1/vetnow_slots?select=id,starts_at,is_open','POST',{
  clinic_id:clinicId,starts_at:future(3),ends_at:future(3.5),capacity:3,is_open:true},service);
  assert.ok(slot.ok&&slot.data.length===1);
- const browser=await browserEngine.launch();browser.on('disconnected',()=>console.log('DOCTOR SCHEDULE BROWSER DISCONNECTED '+browserEngine.name()));try{
+ // Chromium and WebKit receive separate browser instances. A WebKit renderer crash
+ // must fail the test; diagnostics identify whether the browser process exited.
+ const browser=await browserEngine.launch({
+  ...(process.env.QA_BROWSER==='webkit'?{logger:{isEnabled:()=>true,log:(name,severity,message)=>{if(severity==='error')console.log('DOCTOR WEBKIT LAUNCH '+JSON.stringify({name,severity,message:String(message).slice(0,300)}));}}}:{})
+ });
+ browser.on('disconnected',()=>console.log('DOCTOR SCHEDULE BROWSER DISCONNECTED '+browserEngine.name()));
+ try{
   const no=await open(browser,outsider);try{
    await no.page.getByText('No assigned clinic access.',{exact:false}).waitFor({timeout:30000});
    pass('unassigned signed-in account never sees scheduling interface',await no.page.locator('#workspace').isHidden());
@@ -114,6 +120,9 @@ const futureIst=h=>new Date(Date.now()+h*3600000+330*60000).toISOString().slice(
    await page.evaluate(()=>{document.documentElement.style.scrollBehavior='auto';document.querySelector('#leaveSave').scrollIntoView({block:'center',behavior:'auto'});});
    await geometry('after-scroll');
    await page.waitForTimeout(150);
+   // No extra browser round-trip before hit testing: the previous snapshot
+   // already established that the actual button is visible and in viewport.
+   // Playwright's boundingBox remains a mandatory assertion.
    await geometry('before-first-bounding-box');
    const leaveBoxBefore=await leaveButton.boundingBox();
    await page.waitForTimeout(80);
