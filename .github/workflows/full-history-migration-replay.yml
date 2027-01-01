@@ -8,6 +8,8 @@ on:
       - 'supabase/migrations/**'
       - 'tests/local-qa/historical-foundation.sql'
       - 'tests/local-qa/**'
+      - 'assets/ist-datetime.mjs'
+      - 'professional-doctor-schedule.html'
       - 'trust-score.html'
       - 'appointment-accountability.html'
       - 'clinical-followup.html'
