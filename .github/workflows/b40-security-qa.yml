@@ -27,6 +27,7 @@ on:
       - 'tests/local-qa/professional-staff-invitations.cjs'
       - 'tests/local-qa/b13-trust-score-emergency-independence.cjs'
       - 'tests/local-qa/historical-foundation.sql'
+      - 'tests/local-qa/b45-security-inventory.sql'
       - 'docs/B40-SECURITY-AUDIT.md'
       - 'login.html'
       - 'index.html'
@@ -112,6 +113,14 @@ jobs:
           test "$applied" -eq "$count"
           echo "FULL_REPLAY_COUNT=$applied" >> "$GITHUB_STEP_SUMMARY"
           echo "All $applied migrations replayed successfully on the disposable database." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Generate B-45 live PostgreSQL function, grant, RLS and policy inventory
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PGPASSWORD=postgres
+          psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 54322 -U postgres -d postgres -f tests/local-qa/b45-security-inventory.sql > /tmp/b45-security-inventory.json
+          node -e 'const fs=require("node:fs"); const x=JSON.parse(fs.readFileSync("/tmp/b45-security-inventory.json","utf8")); const s=x.summary; if(!s.function_count||!s.relation_count||!s.policy_count) process.exit(1); console.log(JSON.stringify(s)); fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, "\n### B-45 live database inventory\n\n"+JSON.stringify(s,null,2)+"\n");'
 
       - uses: actions/setup-node@v4
         with:
@@ -250,6 +259,15 @@ jobs:
           echo "::add-mask::$SERVICE_ROLE_KEY"
           export QA_ANON_KEY="$ANON_KEY" QA_SERVICE_KEY="$SERVICE_ROLE_KEY" QA_PROJECT_URL="http://127.0.0.1:54321" QA_BROWSER=webkit
           timeout --kill-after=10s 240s node tests/local-qa/b18-login-role-browser.cjs
+
+      - name: Upload B-45 security inventory
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: b45-security-inventory-${{ github.sha }}
+          path: /tmp/b45-security-inventory.json
+          if-no-files-found: warn
+          retention-days: 14
 
       - name: Stop disposable services
         if: always()
