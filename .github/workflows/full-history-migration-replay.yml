@@ -167,6 +167,9 @@ jobs:
           npm install --no-save --package-lock=false playwright@1.51.1 @axe-core/playwright@4.10.2
           npx playwright install --with-deps chromium webkit
 
+      - name: Isolated WebKit file-input capability smoke
+        run: node tests/local-qa/webkit-file-input-smoke.cjs
+
       - name: Serve quarantined rescue evidence Edge service on disposable Supabase
         timeout-minutes: 3
         shell: bash
