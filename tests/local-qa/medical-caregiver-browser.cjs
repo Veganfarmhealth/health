@@ -1,3 +1,4 @@
+const grantLoopbackAccess=require('./grant-loopback-access.cjs');
 /* Phase 12 Feature 13: genuine owner/caregiver browser with disposable Supabase Auth and Storage.
  * Uses synthetic PDF bytes only. Checks mobile, desktop and WCAG axe.
  */
@@ -58,6 +59,7 @@ async function user(label){
 }
 async function pageFor(browser,who,viewport){
  const context=await browser.newContext({viewport,reducedMotion:'reduce',acceptDownloads:true});
+ await grantLoopbackAccess(const context=await browser.newContext({viewport,reducedMotion:'reduce',acceptDownloads:true});,'http://127.0.0.1:4173');
  await context.route('https://fkktmbffvwyhgcbppwtv.supabase.co/**',route=>route.abort());
  await context.route('**/*',async route=>{
   const u=new URL(route.request().url());

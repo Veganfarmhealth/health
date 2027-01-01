@@ -1,3 +1,4 @@
+const grantLoopbackAccess=require('./grant-loopback-access.cjs');
 /* Feature 19: axe against genuine authenticated, dynamically rendered UI.
  * 5 synthetic GoTrue users; real RLS / professional roles from disposable DB.
  * No fake API responses or production network requests. Not assistive-technology certification.
@@ -23,6 +24,7 @@ async function createUser(label){
 }
 async function browserContext(browser,who,viewport){
  const context=await browser.newContext({viewport,reducedMotion:'reduce'});
+ await grantLoopbackAccess(const context=await browser.newContext({viewport,reducedMotion:'reduce'});,'http://127.0.0.1:4173');
  await context.route('https://fkktmbffvwyhgcbppwtv.supabase.co/**',route=>{productionCalls++;return route.abort()});
  await context.route('**/*',async route=>{
   const u=new URL(route.request().url());

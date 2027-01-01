@@ -1,3 +1,4 @@
+const grantLoopbackAccess=require('./grant-loopback-access.cjs');
 /* A-06: anonymous-name ambiguity eliminated by owner-backed immutable UUID booking. */
 const assert=require('node:assert/strict'),{randomUUID}=require('node:crypto'),{chromium}=require('playwright');
 const base='http://127.0.0.1:54321',site='http://127.0.0.1:4173',anon=process.env.QA_ANON_KEY,service=process.env.QA_SERVICE_KEY;
@@ -18,6 +19,7 @@ async function user(label){
 }
 async function sessionPage(browser,owner,path){
  const context=await browser.newContext({viewport:{width:390,height:844}});
+ await grantLoopbackAccess(const context=await browser.newContext({viewport:{width:390,height:844}});,'http://127.0.0.1:4173');
  await context.route('https://fkktmbffvwyhgcbppwtv.supabase.co/**',route=>route.abort());
  await context.route('**/*',async route=>{
   const u=new URL(route.request().url());

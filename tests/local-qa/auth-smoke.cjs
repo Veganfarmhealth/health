@@ -1,3 +1,4 @@
+const grantLoopbackAccess=require('./grant-loopback-access.cjs');
 // C-20: real browser-owned PKCE verifier; local Supabase API traffic is proxied only inside disposable QA.
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
@@ -27,6 +28,7 @@ async function api(path, body, token=key, method='POST', apikey=key) {
   const browser=await chromium.launch();
   try{
    const page=await browser.newPage();
+ await grantLoopbackAccess(const page=await browser.newPage();.context(),'http://127.0.0.1:4173');
    const otpNetwork={failed:[],requests:[],responses:[],console:[],preflight:null};
    page.on('request',request=>{const u=new URL(request.url());if(u.origin===base&&u.pathname.startsWith('/auth/v1/')){const h=request.headers();otpNetwork.requests.push({method:request.method(),path:u.pathname,origin:h.origin||null,contentType:h['content-type']||null,requestedHeaders:h['access-control-request-headers']||null});}});
    page.on('requestfailed',request=>{const u=new URL(request.url());if(u.origin===base)otpNetwork.failed.push({method:request.method(),path:u.pathname,error:request.failure()?.errorText||'unknown'});});

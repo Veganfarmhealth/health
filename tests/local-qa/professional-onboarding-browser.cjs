@@ -1,3 +1,4 @@
+const grantLoopbackAccess=require('./grant-loopback-access.cjs');
 /* Feature 10: genuine local GoTrue + RLS and authenticated browser onboarding.
  * Synthetic registrations and accounts only, never real veterinary verification.
  */
@@ -25,6 +26,7 @@ async function user(label){
 }
 async function pageFor(browser,who,path,width=390){
  const ctx=await browser.newContext({viewport:{width,height:844},acceptDownloads:true,reducedMotion:'reduce'});
+ await grantLoopbackAccess(const ctx=await browser.newContext({viewport:{width,height:844},acceptDownloads:true,reducedMotion:'reduce'});,'http://127.0.0.1:4173');
  await ctx.route('https://fkktmbffvwyhgcbppwtv.supabase.co/**',r=>r.abort());
  await ctx.route('**/*',async route=>{
   const u=new URL(route.request().url());

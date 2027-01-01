@@ -1,3 +1,4 @@
+const grantLoopbackAccess=require('./grant-loopback-access.cjs');
 /* A-06: genuine disposable Supabase Auth + Chromium customer account regression.
  * No hosted database, no stubbed Auth/RLS; synthetic accounts and clinic only.
  */
@@ -22,6 +23,7 @@ async function user(label){
 }
 async function sessionPage(browser,person,width=390,route='account.html'){
  const context=await browser.newContext({viewport:{width,height:900},reducedMotion:'reduce'});
+ await grantLoopbackAccess(const context=await browser.newContext({viewport:{width,height:900},reducedMotion:'reduce'});,'http://127.0.0.1:4173');
  await context.route('https://fkktmbffvwyhgcbppwtv.supabase.co/**',route=>route.abort());
  await context.route('**/*',async route=>{
   const u=new URL(route.request().url());
