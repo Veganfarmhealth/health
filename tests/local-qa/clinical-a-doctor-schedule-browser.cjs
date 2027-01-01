@@ -28,6 +28,18 @@ async function open(browser,person){
   return route.fulfill({response,body,contentType:u.pathname.endsWith('.html')?'text/html':'application/javascript'});
  });
  const page=await ctx.newPage();
+ const diag=(event,details={})=>console.log('DOCTOR SCHEDULE LIFECYCLE '+JSON.stringify({engine:browserEngine.name(),event,...details}));
+ const safePath=url=>{try{return new URL(url).pathname}catch{return 'unknown'}};
+ ctx.on('close',()=>diag('context-close'));
+ page.on('close',()=>diag('page-close'));
+ page.on('crash',()=>diag('page-crash'));
+ page.on('framenavigated',frame=>{if(frame===page.mainFrame())diag('navigation',{path:safePath(frame.url())})});
+ page.on('requestfailed',req=>diag('request-failed',{path:safePath(req.url()),reason:req.failure()?.errorText}));
+ page.on('pageerror',err=>diag('page-error',{type:err.name}));
+ await page.addInitScript(()=>{
+  for(const event of ['visibilitychange','pagehide','pageshow'])window.addEventListener(event,()=>console.log('QA lifecycle '+event+' '+document.visibilityState));
+ });
+ page.on('console',msg=>{if(msg.text().startsWith('QA lifecycle '))diag('document',{state:msg.text()})});
  await page.goto(site+'/emergency.html',{waitUntil:'domcontentloaded'});
  await page.evaluate(async({base,anon,session})=>{
   const sdk=await import('https://esm.sh/@supabase/supabase-js@2.49.4');
@@ -58,7 +70,7 @@ const futureIst=h=>new Date(Date.now()+h*3600000+330*60000).toISOString().slice(
  const slot=await api('/rest/v1/vetnow_slots?select=id,starts_at,is_open','POST',{
  clinic_id:clinicId,starts_at:future(3),ends_at:future(3.5),capacity:3,is_open:true},service);
  assert.ok(slot.ok&&slot.data.length===1);
- const browser=await browserEngine.launch();try{
+ const browser=await browserEngine.launch();browser.on('disconnected',()=>console.log('DOCTOR SCHEDULE BROWSER DISCONNECTED '+browserEngine.name()));try{
   const no=await open(browser,outsider);try{
    await no.page.getByText('No assigned clinic access.',{exact:false}).waitFor({timeout:30000});
    pass('unassigned signed-in account never sees scheduling interface',await no.page.locator('#workspace').isHidden());
@@ -81,10 +93,14 @@ const futureIst=h=>new Date(Date.now()+h*3600000+330*60000).toISOString().slice(
   const doctor=await open(browser,vet);try{
    const page=doctor.page;await page.locator('#workspace').waitFor({state:'visible',timeout:30000});
    await page.waitForFunction(()=>document.querySelectorAll('#leaveDoctor option').length>0,{timeout:30000});
+   pass('authenticated veterinarian roster contains the actual signed-in doctor',await page.locator('#leaveDoctor').inputValue()===vet.id);
+   pass('doctor leave form is visible and enabled',await page.locator('#leaveForm').isVisible()&&await page.locator('#leaveSave').isEnabled());
    await page.locator('#leaveStart').fill(futureIst(2.5));
    await page.locator('#leaveEnd').fill(futureIst(4));
    await page.locator('#leaveNote').fill('Synthetic doctor absence; no actual patient affected');
    const leaveButton=page.locator('#leaveSave');
+   console.log('DOCTOR LEAVE PRE-SCROLL '+JSON.stringify(await page.evaluate(()=>({visibility:document.visibilityState,workspaceHidden:document.querySelector('#workspace').hidden,doctorOptions:document.querySelector('#leaveDoctor').options.length,disabled:document.querySelector('#leaveSave').disabled,valid:document.querySelector('#leaveForm').checkValidity()}))));
+   pass('leave form remains authorized and valid after date entry',await page.locator('#leaveDoctor').inputValue()===vet.id&&await leaveButton.isEnabled()&&await page.locator('#leaveForm').evaluate(form=>form.checkValidity()));
    await page.evaluate(()=>{document.documentElement.style.scrollBehavior='auto';document.querySelector('#leaveSave').scrollIntoView({block:'center',behavior:'auto'});});
    await page.waitForTimeout(150);
    const leaveBoxBefore=await leaveButton.boundingBox();
@@ -112,5 +128,5 @@ const futureIst=h=>new Date(Date.now()+h*3600000+330*60000).toISOString().slice(
    pass('doctor loses active mobile scheduling workspace immediately after role revocation',await page.locator('#workspace').isHidden());
   }finally{await doctor.ctx.close();}
  }finally{await browser.close();}
- console.log('FEATURE10 DOCTOR SCHEDULE AUTHENTICATED MOBILE CHROMIUM '+count+' PASSED');
+ console.log('FEATURE10 DOCTOR SCHEDULE AUTHENTICATED MOBILE '+browserEngine.name().toUpperCase()+' '+count+' PASSED');
 })().catch(err=>{console.error('FAIL doctor schedule browser '+String(err.stack||err).replace(/[A-Za-z0-9_-]{48,}/g,'[REDACTED]'));process.exitCode=1});
