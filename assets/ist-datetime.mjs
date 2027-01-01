@@ -1,6 +1,6 @@
 // datetime-local inputs on this page are explicitly clinic-local IST, independent of browser timezone.
 export function istLocalInputToIso(value) {
-  const match = /^(\\d{4})-(\\d{2})-(\\d{2})T(\\d{2}):(\\d{2})$/.exec(String(value));
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(String(value));
   if (!match) throw new Error('Enter a valid date and time in IST.');
   const [, ys, mos, ds, hs, mins] = match;
   const [year, month, day, hour, minute] = [ys, mos, ds, hs, mins].map(Number);
