@@ -42,7 +42,7 @@ async function api(path, body, token=key, method='POST', apikey=key) {
    await page.goto('http://127.0.0.1:4173/tests/local-qa/auth-smoke-browser.html',{waitUntil:'domcontentloaded'});
    const otp=await page.evaluate(async({root,anon,email})=>{
     const{createClient}=await import('https://esm.sh/@supabase/supabase-js@2.121.0');
-    const client=createClient(root,anon,{auth:{flowType:'pkce'}});
+    const client=createClient(root,anon,{auth:{flowType:'pkce',experimental:{appendPkceFlowIdToRedirects:true}}});
     const{data,error}=await client.auth.signInWithOtp({
      email,options:{emailRedirectTo:'http://127.0.0.1:4173/auth-callback.html'}
     });
@@ -66,6 +66,10 @@ async function api(path, body, token=key, method='POST', apikey=key) {
    }
    assert.ok(link,'Mailpit magic link missing');
    assert.equal(new URL(link).origin,base);
+   const redirectTo=new URL(link).searchParams.get('redirect_to');
+   assert.ok(redirectTo,'Mailpit link must preserve the configured callback URL');
+   assert.ok(new URL(redirectTo).searchParams.has('sb_flow_id'),'PKCE callback URL must carry the originating flow id');
+   console.log('PASS Mailpit redirect carries the originating PKCE flow id');
 
   await page.goto(link,{waitUntil:'domcontentloaded'});
   // The real callback exchanges the one-time PKCE code and redirects into
@@ -74,7 +78,7 @@ async function api(path, body, token=key, method='POST', apikey=key) {
   try {
    await page.waitForURL(url=>url.pathname.endsWith('/pro.html'),{timeout:20000});
   } catch(error) {
-   const state=await page.evaluate(()=>({path:location.pathname,hasCode:new URLSearchParams(location.search).has('code'),hasError:new URLSearchParams(location.search).has('error'),stage:document.documentElement.dataset.authStage||null,failure:document.documentElement.dataset.authFailureCode||null,verifierPresent:Object.keys(localStorage).some(name=>name.endsWith('-auth-token-code-verifier')),storageKeys:Object.keys(localStorage).filter(name=>name.startsWith('sb-'))})).catch(()=>({pageUnavailable:true}));
+   const state=await page.evaluate(()=>({path:location.pathname,hasCode:new URLSearchParams(location.search).has('code'),hasFlowId:new URLSearchParams(location.search).has('sb_flow_id'),hasError:new URLSearchParams(location.search).has('error'),stage:document.documentElement.dataset.authStage||null,failure:document.documentElement.dataset.authFailureCode||null,verifierPresent:Object.keys(localStorage).some(name=>name.endsWith('-auth-token-code-verifier')),storageKeys:Object.keys(localStorage).filter(name=>name.startsWith('sb-'))})).catch(()=>({pageUnavailable:true}));
    console.error('AUTH CALLBACK SAFE DIAGNOSTIC '+JSON.stringify(state));
    throw error;
   }
