@@ -51,19 +51,23 @@ async function newUser(label){
  pass('private medical evidence cannot mint bearer signed URL capability',!signedMedical.ok);
  // Account suspension must also gate already-issued authenticated Storage sessions.
  // Use only this disposable local fixture; never write to a hosted project.
- const suspended=await api('/rest/v1/health_account_enforcements?on_conflict=user_id','POST',{
-  user_id:owner.id,enforcement_status:'suspended',decided_by:other.id,
-  reason:'Synthetic local QA suspension fixture',updated_at:new Date().toISOString()
- },service);
- pass('service-role local fixture applies suspension to existing owner account',suspended.ok);
+ const adminRole=await api('/rest/v1/admin_users','POST',{user_id:other.id},service);
+ assert.ok(adminRole.ok,'Synthetic local platform administrator fixture');
+ const suspended=await api('/rest/v1/rpc/decide_health_account_enforcement','POST',{
+  p_target_user:owner.id,p_new_status:'suspended',
+  p_reason:'Synthetic local QA suspension revokes every existing session'
+ },other.token);
+ pass('authorized administrator suspension decision succeeds',suspended.ok&&suspended.data===true);
  pass('suspended but cryptographically valid JWT cannot retrieve private medical bytes',
   !(await storage('object/authenticated/vfh-medical-private/'+medicalPath,'GET',owner.token)).ok);
  pass('suspended but cryptographically valid JWT cannot retrieve private recovery bytes',!(await get(owner.token)).ok);
  const staleRefresh=await api('/auth/v1/token?grant_type=refresh_token','POST',{refresh_token:owner.refresh});
  pass('suspension revokes the previously issued refresh token',!staleRefresh.ok);
- const restoredAccount=await api('/rest/v1/health_account_enforcements?user_id=eq.'+owner.id,'PATCH',
-  {enforcement_status:'active',updated_at:new Date().toISOString()},service);
- pass('local fixture restores account status without recreating sessions',restoredAccount.ok);
+ const restoredAccount=await api('/rest/v1/rpc/decide_health_account_enforcement','POST',{
+  p_target_user:owner.id,p_new_status:'active',
+  p_reason:'Synthetic QA reinstatement requires fresh authentication'
+ },other.token);
+ pass('authorized administrator restores account status without recreating sessions',restoredAccount.ok&&restoredAccount.data===true);
  pass('restored account old pre-suspension JWT remains revoked',!(await storage('object/authenticated/vfh-medical-private/'+medicalPath,'GET',owner.token)).ok);
  const reauthenticated=await api('/auth/v1/token?grant_type=password','POST',{email:owner.email,password:owner.password});
  assert.ok(reauthenticated.ok&&reauthenticated.data.access_token,'Fresh authentication after reinstatement');
