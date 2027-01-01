@@ -9,7 +9,9 @@ on:
       - 'supabase/functions/rescue-evidence/**'
       - 'supabase/functions/support-attachments/**'
       - 'supabase/functions/vet-assistant/**'
+      - 'supabase/functions/_shared/**'
       - 'tests/local-qa/b40-edge-body-limits.cjs'
+      - 'tests/local-qa/b40-bounded-body-unit.cjs'
       - 'tests/local-qa/b10-rescue-evidence.cjs'
       - 'tests/local-qa/b09-support-attachments.cjs'
       - 'tests/local-qa/account-enforcement.cjs'
@@ -142,6 +144,8 @@ jobs:
           echo "::add-mask::$ANON_KEY"
           echo "::add-mask::$SERVICE_ROLE_KEY"
           export QA_ANON_KEY="$ANON_KEY" QA_SERVICE_KEY="$SERVICE_ROLE_KEY" QA_PROJECT_URL="http://127.0.0.1:54321"
+          node --check tests/local-qa/b40-bounded-body-unit.cjs
+          timeout --kill-after=5s 20s node tests/local-qa/b40-bounded-body-unit.cjs
           node --check tests/local-qa/b09-support-attachments.cjs
           timeout --kill-after=10s 300s node tests/local-qa/b09-support-attachments.cjs
           node --check tests/local-qa/b10-rescue-evidence.cjs
