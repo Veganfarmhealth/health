@@ -2,7 +2,7 @@ name: Full historical migration replay (disposable)
 
 on:
   push:
-    branches: [veganfarm-integration-qa, veganfarm-a10-unified-integration-qa, veganfarm-a10-b09-unified-integration-qa, veganfarm-b10-emergency-services]
+    branches: [veganfarm-integration-qa, veganfarm-a10-unified-integration-qa, veganfarm-a10-b09-unified-integration-qa, veganfarm-b10-emergency-services, veganfarm-a40-b10-test-gate-isolation]
     paths:
       - '.github/workflows/full-history-migration-replay.yml'
       - 'supabase/migrations/**'
@@ -215,9 +215,6 @@ jobs:
             cat /tmp/veganfarm-b10-evidence-web.log
             exit 1
           }
-          node --check tests/local-qa/b18-login-role-browser.cjs
-          timeout --kill-after=10s 240s node tests/local-qa/b18-login-role-browser.cjs
-          timeout --kill-after=10s 240s env QA_BROWSER=webkit node tests/local-qa/b18-login-role-browser.cjs
           node --check tests/local-qa/verified-reviews.cjs
           timeout --kill-after=10s 240s node tests/local-qa/verified-reviews.cjs
           node --check tests/local-qa/b10-rescue-evidence.cjs
@@ -231,6 +228,13 @@ jobs:
           node --check tests/local-qa/queue-session-browser.cjs
           timeout --kill-after=10s 240s node tests/local-qa/queue-session-browser.cjs
           timeout --kill-after=10s 240s env QA_BROWSER=webkit node tests/local-qa/queue-session-browser.cjs
+
+          # Keep the mandatory B-18 role/auth gate fatal, but run independent B-10 evidence,
+          # SOS and queue browser suites first so the known PKCE/session fixture failure
+          # cannot hide their functional regression results.
+          node --check tests/local-qa/b18-login-role-browser.cjs
+          timeout --kill-after=10s 240s node tests/local-qa/b18-login-role-browser.cjs
+          timeout --kill-after=10s 240s env QA_BROWSER=webkit node tests/local-qa/b18-login-role-browser.cjs
 
       - name: Stop and discard disposable Supabase
         if: always()
