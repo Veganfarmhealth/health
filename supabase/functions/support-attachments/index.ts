@@ -18,7 +18,7 @@ async function boundedFormData(request:Request,limit:number):Promise<
    if(part.done)break;
    total+=part.value.byteLength;
    if(total>limit){
-    await reader.cancel();
+    void reader.cancel().catch(()=>{});
     return {kind:"too_large"};
    }
    chunks.push(part.value);
