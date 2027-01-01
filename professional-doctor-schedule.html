@@ -25,10 +25,10 @@ import{createClient}from'https://esm.sh/@supabase/supabase-js@2.49.4';
 import{istLocalInputToIso}from'./assets/ist-datetime.mjs';
 const db=createClient('https://fkktmbffvwyhgcbppwtv.supabase.co','sb_publishable_26iFCMK3wBuxR1kguUBNdw_lrIx9Ed4');
 const e=id=>document.getElementById(id),node=(tag,s)=>{const n=document.createElement(tag);n.textContent=s;return n};
-let uid=null,epoch=0,clinicRoles=new Map(),admin=false,doctors=new Map();
+let uid=null,epoch=0,clinicRoles=new Map(),clinicNames=new Map(),admin=false,doctors=new Map();
 const format=d=>new Date(d).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',dateStyle:'medium',timeStyle:'short'});
 const formatSlot=d=>{const start=new Date(d.starts_at),end=new Date(d.ends_at);const date=start.toLocaleDateString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short'});const time=v=>v.toLocaleTimeString('en-IN',{timeZone:'Asia/Kolkata',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});return date+' · '+time(start)+'–'+time(end)+' IST'};
-function reset(){++epoch;uid=null;admin=false;clinicRoles.clear();doctors.clear();e('workspace').hidden=true;for(const k of ['clinic','assignDoctor','leaveDoctor','slot','assignments','leaveList'])e(k).replaceChildren()}
+function reset(){++epoch;uid=null;admin=false;clinicRoles.clear();clinicNames.clear();doctors.clear();e('workspace').hidden=true;for(const k of ['clinic','assignDoctor','leaveDoctor','slot','assignments','leaveList'])e(k).replaceChildren()}
 async function current(expected,token,clinic){
  const u=await db.auth.getUser();if(token!==epoch)return false;
  if(!uid||u.error||u.data.user?.id!==expected){reset();throw Error('Professional session ended or changed. Sign in again.')}
@@ -70,7 +70,7 @@ async function refresh(){
   if(!leaves.data.length)e('leaveList').append(node('p','No doctor leave recorded.'));
   for(const leave of leaves.data){const row=node('div','');row.className='entry';row.append(node('strong',doctors.get(leave.doctor_user_id)||'Assigned clinician'),node('p',format(leave.starts_at)+' – '+format(leave.ends_at)+' · '+(leave.cancelled_at?'Cancelled':'Active')));
    if(!leave.cancelled_at){const btn=node('button','Cancel leave');btn.type='button';btn.onclick=async()=>{btn.disabled=true;try{if(!await current(who,g,id))return;const r=await db.rpc('cancel_clinical_doctor_leave',{p_id:leave.id});if(r.error||r.data!==true)throw Error('Current clinic permission does not allow cancellation.');e('leaveStatus').textContent='Leave cancelled; closed appointment slots remain closed.';await refresh();}catch(err){e('leaveStatus').textContent=err.message;btn.disabled=false}};row.append(btn)}e('leaveList').append(row)}
-  e('clinicStatus').textContent=vets.data.length+' assigned veterinarian(s) · '+slots.data.length+' upcoming slots, '+leaves.data.filter(l=>!l.cancelled_at).length+' active leave records.';
+  e('clinicStatus').textContent=(clinicNames.get(id)||'Verified clinic')+' · '+vets.data.length+' assigned veterinarian(s) · '+slots.data.length+' upcoming slots, '+leaves.data.filter(l=>!l.cancelled_at).length+' active leave records.';
   e('assignSave').disabled=!vets.data.length||!slots.data.some(s=>s.is_open);
   e('leaveSave').disabled=!vets.data.length;
  }catch(err){if(g===epoch){e('clinicStatus').textContent=err.message;e('assignments').replaceChildren();e('leaveList').replaceChildren()}}
@@ -86,7 +86,8 @@ async function init(){
   let q=db.from('clinics').select('id,name,city').eq('active',true).eq('published',true).eq('verification_status','approved').order('name');
   if(!admin)q=q.in('id',[...clinicRoles.keys()]);
   const clinics=await q;if(g!==epoch)return;if(clinics.error||!clinics.data.length)throw Error('No active verified assigned clinic.');
-  options(e('clinic'),clinics.data,d=>d.id,d=>d.name+' · '+d.city);
+  clinicNames=new Map(clinics.data.map(d=>[d.id,d.name+' · '+d.city]));
+  options(e('clinic'),clinics.data,d=>d.id,d=>{const label=d.name+' · '+d.city;return label.length>30?d.name.slice(0,20)+'… · '+d.id.slice(0,6):label;});
   const hinted=new URLSearchParams(location.search).get('clinic');if(hinted&&clinics.data.some(x=>x.id===hinted))e('clinic').value=hinted;
   e('workspace').hidden=false;e('status').textContent='Authenticated clinic scheduling ready.';await refresh();
  }catch(err){if(g===epoch)e('status').textContent=err.message}

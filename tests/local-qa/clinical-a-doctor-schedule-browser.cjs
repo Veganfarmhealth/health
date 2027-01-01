@@ -70,6 +70,7 @@ const futureIst=h=>new Date(Date.now()+h*3600000+330*60000).toISOString().slice(
     (await page.locator('#assignDoctor option').count())===1&&!(await page.locator('body').innerText()).includes('registration_number'));
    const layout=await page.evaluate(()=>({innerWidth,documentWidth:document.documentElement.scrollWidth,bodyWidth:document.body.scrollWidth,offenders:[...document.querySelectorAll('*')].map(el=>{const r=el.getBoundingClientRect();const s=getComputedStyle(el);return{tag:el.tagName,id:el.id,cls:String(el.className||'').slice(0,60),left:r.left,right:r.right,width:r.width,scrollWidth:el.scrollWidth,clientWidth:el.clientWidth,overflowX:s.overflowX,whiteSpace:s.whiteSpace,minWidth:s.minWidth}}).filter(x=>x.right>innerWidth+1||x.left< -1||x.scrollWidth>x.clientWidth+1).slice(0,24)}));
    console.log('DOCTOR SCHEDULE MOBILE LAYOUT DIAGNOSTIC '+JSON.stringify(layout));
+   pass('clinic selector remains compact while full clinic name is visible',await page.locator('#clinic option').first().innerText().then(label=>label.length<=30)&& (await page.locator('#clinicStatus').innerText()).includes('QA Clinical Browser Doctor Scheduler'));
    pass('mobile clinic scheduling fits 390px',layout.documentWidth<=layout.innerWidth+2);
    await page.locator('#slot').selectOption(slot.data[0].id);
    await page.locator('#assignSave').click();
