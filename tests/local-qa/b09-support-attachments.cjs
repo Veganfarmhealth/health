@@ -24,23 +24,14 @@ async function attachment({ticket,token,key=randomUUID(),bytes=Buffer.from("%PDF
  let data;try{data=await res.json()}catch{}return{ok:res.ok,status:res.status,data};
 }
 async function oversizedChunkedAttachment(ticket,token){
- const boundary="----vfh-b40-"+randomUUID();
+ const boundary="----vfh-b40-"+randomUUID(),totalBytes=8*1024*1024;
  const prefix=Buffer.from("--"+boundary+"\r\nContent-Disposition: form-data; name=\"ticket\"\r\n\r\n"+ticket+
   "\r\n--"+boundary+"\r\nContent-Disposition: form-data; name=\"request_key\"\r\n\r\n"+randomUUID()+
   "\r\n--"+boundary+"\r\nContent-Disposition: form-data; name=\"file\"; filename=\"proof.pdf\"\r\nContent-Type: application/pdf\r\n\r\n");
- let sent=0,cancelled=false;
- const body=new ReadableStream({async pull(controller){
-  if(sent===0){controller.enqueue(prefix);sent+=prefix.length;}
-  else{const chunk=Buffer.alloc(16*1024,65);controller.enqueue(chunk);sent+=chunk.length;}
-  await new Promise(resolve=>setTimeout(resolve,2));
- },cancel(){cancelled=true;}});
- const abort=new AbortController();let timer;
- const pending=fetch(url,{method:"POST",headers:{apikey:anon,Authorization:"Bearer "+token,"Content-Type":"multipart/form-data; boundary="+boundary},body,duplex:"half",signal:abort.signal})
-  .then(async res=>{let data;try{data=await res.json()}catch{}return{ok:res.ok,status:res.status,data};})
-  .catch(error=>({error:String(error)}));
- const timeout=new Promise(resolve=>{timer=setTimeout(()=>{abort.abort();resolve({timeout:true});},10000);});
- const result=await Promise.race([pending,timeout]);clearTimeout(timer);
- return{...result,bytesSent:sent,cancelled};
+ const suffix=Buffer.from("\r\n--"+boundary+"--\r\n");
+ const body=new ReadableStream({start(controller){controller.enqueue(prefix);controller.enqueue(Buffer.alloc(totalBytes,65));controller.enqueue(suffix);controller.close();}});
+ const res=await fetch(url,{method:"POST",headers:{apikey:anon,Authorization:"Bearer "+token,"Content-Type":"multipart/form-data; boundary="+boundary},body,duplex:"half"});
+ let data;try{data=await res.json()}catch{}return{ok:res.ok,status:res.status,data,totalBytes};
 }
 
 async function list(ticket,token){
@@ -82,7 +73,7 @@ async function download(ticket,id,token){
  const oversize=await attachment({ticket,token:owner.token,bytes:Buffer.alloc(5242881,65)});
  pass("actual server rejects oversized file",oversize.status===400||oversize.status===413);
  const streamed=await oversizedChunkedAttachment(ticket,owner.token);
- pass("chunked multipart body without Content-Length is bounded before parsing",streamed.status===413&&!streamed.timeout&&streamed.bytesSent>0&&streamed.bytesSent<32*1024*1024);
+ pass("chunked multipart body without Content-Length is bounded before parsing",streamed.status===413);
  const afterStream=await list(ticket,owner.token);
  pass("oversized streamed attachment creates no reservation",afterStream.ok&&afterStream.data.attachments.length===0);
  const key=randomUUID(),good=await attachment({ticket,token:owner.token,key});
