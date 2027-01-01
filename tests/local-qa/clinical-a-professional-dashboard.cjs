@@ -14,7 +14,7 @@ async function user(label){
  const email='qa-dashboard-'+label+'-'+randomUUID()+'@example.invalid',password=randomUUID()+randomUUID();
  const a=await api('/auth/v1/admin/users','POST',{email,password,email_confirm:true},service);assert.ok(a.ok);
  const b=await api('/auth/v1/token?grant_type=password','POST',{email,password});assert.ok(b.ok&&b.data.access_token);
- return{id:a.data.id,token:b.data.access_token};
+ return{id:a.data.id,token:b.data.access_token,email,password};
 }
 (async()=>{
  const [owner,vet,reception,foreign,outsider]=await Promise.all(['customer','doctor','reception','foreign','outsider'].map(user));
@@ -72,7 +72,12 @@ async function user(label){
  assert.ok(restore.ok&&restore.data===true);
  const restored=await rpc('professional_clinic_dashboard_summary',{p_clinic:a.id},reception.token);
  pass('restored account does not implicitly restore active clinic membership',restored.ok&&restored.data.active_veterinarians===0);
- pass('restored but unassigned veterinarian denied dashboard',!(await rpc('professional_clinic_dashboard_summary',{p_clinic:a.id},vet.token)).ok);
+ const revokedVetToken=vet.token;
+ pass('restored account does not revive the previously suspended veterinarian JWT',!(await rpc('professional_clinic_dashboard_summary',{p_clinic:a.id},revokedVetToken)).ok);
+ const restoredLogin=await api('/auth/v1/token?grant_type=password','POST',{email:vet.email,password:vet.password});
+ assert.ok(restoredLogin.ok&&restoredLogin.data?.access_token,'Restored veterinarian must authenticate again');
+ vet.token=restoredLogin.data.access_token;
+ pass('freshly authenticated but unassigned veterinarian remains denied dashboard',!(await rpc('professional_clinic_dashboard_summary',{p_clinic:a.id},vet.token)).ok);
  const reassigned=await api('/rest/v1/vetnow_staff','POST',{clinic_id:a.id,user_id:vet.id,professional_role:'veterinarian'},service);
  assert.ok(reassigned.ok);
  const assignedAgain=await rpc('professional_clinic_dashboard_summary',{p_clinic:a.id},vet.token);

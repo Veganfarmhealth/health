@@ -1,5 +1,5 @@
 /* Account enforcement acceptance with genuine disposable local Auth/RLS sessions.
- * This cannot assert GoTrue session revocation or external signed-URL invalidation.
+ * GoTrue session invalidation is exercised alongside database and Storage gates.
  */
 const assert=require('node:assert/strict');
 const {randomUUID}=require('node:crypto');
@@ -19,7 +19,7 @@ async function makeUser(label){
  assert.ok(created.ok&&created.data?.id,'QA GoTrue registration '+label);
  const signed=await api('/auth/v1/token?grant_type=password','POST',{email,password});
  assert.ok(signed.ok&&signed.data?.access_token,'Genuine local session '+label);
- return{id:created.data.id,token:signed.data.access_token};
+ return{id:created.data.id,token:signed.data.access_token,email,password};
 }
 const readAnimals=who=>api('/rest/v1/customer_animals?select=id,name', 'GET',undefined,who.token);
 const action=(actor,target,status,reason)=>rpc('decide_health_account_enforcement',{p_target_user:target.id,p_new_status:status,p_reason:reason},actor.token);
@@ -104,9 +104,15 @@ const action=(actor,target,status,reason)=>rpc('decide_health_account_enforcemen
  const immutableAudit=await api('/rest/v1/health_account_enforcement_audit?user_id=eq.'+target.id,'DELETE',undefined,admin.token);
  pass('ordinary admin cannot erase enforcement audit via table API',!immutableAudit.ok);
  pass('non-senior admin cannot reverse permanent ban',!(await action(admin,target,'active','Unapproved restoration attempt is forbidden')).ok);
+ const oldTargetToken=target.token;
  const restore=await action(senior,target,'active','Senior review authorizes restoration of the account only');
  pass('senior administrator may restore an account after independent review',restore.ok&&restore.data===true);
- pass('restored account regains its own records',(await readAnimals(target)).data?.length===1);
+ const staleTargetRead=await readAnimals({token:oldTargetToken});
+ pass('restoration does not revive the previously issued target JWT',!staleTargetRead.ok||staleTargetRead.data?.length===0);
+ const targetFresh=await api('/auth/v1/token?grant_type=password','POST',{email:target.email,password:target.password});
+ assert.ok(targetFresh.ok&&targetFresh.data?.access_token,'Restored account requires a fresh genuine GoTrue login');
+ target.token=targetFresh.data.access_token;
+ pass('freshly authenticated restored account regains its own records',(await readAnimals(target)).data?.length===1);
  pass('restoration does not re-grant medical staff privileges',
   (await api('/rest/v1/vetnow_staff?select=user_id&user_id=eq.'+target.id,'GET',undefined,service)).data?.length===0);
  const adminSuspension=await action(senior,admin,'suspended','Senior reviewer temporarily restricts another platform administrator');
@@ -115,8 +121,16 @@ const action=(actor,target,status,reason)=>rpc('decide_health_account_enforcemen
  pass('preexisting administrator JWT loses platform-admin privilege',revokedAdmin.ok&&revokedAdmin.data===false);
  pass('suspended administrator cannot perform privileged decisions',
   !(await action(admin,other,'suspended','A restricted administrator cannot restrict others')).ok);
+ const oldAdminToken=admin.token;
  const restoreAdmin=await action(senior,admin,'active','Senior reviewer restores administrator after internal review');
  pass('senior reviewer can restore a previously suspended administrator',restoreAdmin.ok&&restoreAdmin.data===true);
+ const oldAdminCapability=await rpc('check_health_admin',{},oldAdminToken);
+ pass('administrator restoration does not revive the old GoTrue JWT',oldAdminCapability.ok&&oldAdminCapability.data===false);
+ const adminFresh=await api('/auth/v1/token?grant_type=password','POST',{email:admin.email,password:admin.password});
+ assert.ok(adminFresh.ok&&adminFresh.data?.access_token,'Restored administrator must authenticate again');
+ admin.token=adminFresh.data.access_token;
+ const adminRestored=await rpc('check_health_admin',{},admin.token);
+ pass('fresh administrator session restores the existing administrator role',adminRestored.ok&&adminRestored.data===true);
 
  const audit=await api('/rest/v1/health_account_enforcement_audit?select=previous_status,next_status&user_id=eq.'+target.id,'GET',undefined,senior.token);
  pass('all three enforcement decisions remain auditable',audit.ok&&audit.data.length===3);

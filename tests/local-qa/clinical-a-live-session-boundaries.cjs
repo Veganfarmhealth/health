@@ -26,6 +26,8 @@ async function newUser(label){
 }
 (async()=>{
  const [owner,other]=await Promise.all(['owner','unrelated'].map(newUser));
+ const ownerClaims=JSON.parse(Buffer.from(owner.token.split('.')[1],'base64url').toString('utf8'));
+ pass('genuine GoTrue access token carries a session identifier',typeof ownerClaims.session_id==='string'&&ownerClaims.session_id.length>20);
  const own=await api('/rest/v1/customer_animals?select=id','POST',{name:'Synthetic session revocation patient',species:'Dog'},owner.token);
  assert.ok(own.ok&&own.data.length===1);const animal=own.data[0].id;
  const unrelated=await api('/rest/v1/customer_animals?select=id','POST',{name:'Unaffected owner animal',species:'Cat'},other.token);
@@ -72,8 +74,8 @@ async function newUser(label){
   p_reason:'Synthetic QA reinstatement requires fresh authentication'
  },other.token);
  pass('authorized administrator restores account status without recreating sessions',restoredAccount.ok&&restoredAccount.data===true);
- pass('restored account old pre-suspension JWT remains revoked',!(await storage('object/authenticated/vfh-medical-private/'+medicalPath,'GET',owner.token)).ok);
- pass('session created during suspension is revoked on reinstatement',!(await storage('object/authenticated/vfh-medical-private/'+medicalPath,'GET',loginWhileSuspended.data.access_token)).ok);
+ pass('restored account does not revive old pre-suspension JWT for recovery-photo bytes',!(await get(owner.token)).ok);
+ pass('session created during suspension remains revoked for recovery-photo bytes after reinstatement',!(await get(loginWhileSuspended.data.access_token)).ok);
  const duringRefresh=await api('/auth/v1/token?grant_type=refresh_token','POST',{refresh_token:loginWhileSuspended.data.refresh_token});
  pass('refresh token created during suspension is revoked on reinstatement',!duringRefresh.ok);
  const reauthenticated=await api('/auth/v1/token?grant_type=password','POST',{email:owner.email,password:owner.password});

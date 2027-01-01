@@ -67,13 +67,21 @@ async function pageFor(browser,who,viewport){
   return route.fulfill({response,body,contentType:u.pathname.endsWith('.html')?'text/html':'application/javascript'});
  });
  const page=await context.newPage();
+ const authNetwork={failed:[],requests:[],responses:[],console:[]};
+ page.on('request',request=>{const u=new URL(request.url());if(u.origin===base&&u.pathname.startsWith('/auth/v1/')){const h=request.headers();authNetwork.requests.push({method:request.method(),path:u.pathname,origin:h.origin||null,requestedHeaders:h['access-control-request-headers']||null});}});
+ page.on('requestfailed',request=>{const u=new URL(request.url());if(u.origin===base)authNetwork.failed.push({method:request.method(),path:u.pathname,error:request.failure()?.errorText||'unknown'});});
+ page.on('response',response=>{const u=new URL(response.url());if(u.origin===base&&u.pathname.startsWith('/auth/v1/')){const h=response.headers();authNetwork.responses.push({status:response.status(),path:u.pathname,allowOrigin:h['access-control-allow-origin']||null,allowHeaders:h['access-control-allow-headers']||null});}});
+ page.on('console',message=>{const s=message.text();if(/CORS|Failed to fetch|Access to fetch|ERR_FAILED/i.test(s))authNetwork.console.push(s.slice(0,400));});
  await page.goto(app+'/emergency.html',{waitUntil:'domcontentloaded'});
- await page.evaluate(async({base,anon,session})=>{
-  const {createClient}=await import('https://esm.sh/@supabase/supabase-js@2.49.4');
-  const c=createClient(base,anon);
-  const result=await c.auth.setSession({access_token:session.access_token,refresh_token:session.refresh_token});
-  if(result.error||!result.data.session)throw Error('Genuine local session setup failed');
+ const auth=await page.evaluate(async({base,anon,session})=>{
+  try{
+   const {createClient}=await import('https://esm.sh/@supabase/supabase-js@2.49.4');
+   const c=createClient(base,anon);
+   const result=await c.auth.setSession({access_token:session.access_token,refresh_token:session.refresh_token});
+   return{ok:!result.error&&!!result.data.session,error:result.error?{name:result.error.name,message:result.error.message,status:result.error.status||null}:null};
+  }catch(error){return{ok:false,error:{name:error?.name||'Error',message:String(error?.message||error).slice(0,240)}};}
  },{base,anon,session:who.session});
+ if(!auth.ok){console.error('CAREGIVER AUTH SESSION DIAGNOSTIC '+JSON.stringify({auth,network:authNetwork}));throw Error('Genuine local session setup failed');}
  await page.goto(app+'/caregiver-medical.html',{waitUntil:'domcontentloaded'});
  return {context,page};
 }

@@ -27,9 +27,12 @@ async function api(path, body, token=key, method='POST', apikey=key) {
   const browser=await chromium.launch();
   try{
    const page=await browser.newPage();
-   const otpNetwork={failed:[],responses:[]};
+   const otpNetwork={failed:[],requests:[],responses:[],console:[],preflight:null};
+   page.on('request',request=>{const u=new URL(request.url());if(u.origin===base&&u.pathname.startsWith('/auth/v1/')){const h=request.headers();otpNetwork.requests.push({method:request.method(),path:u.pathname,origin:h.origin||null,contentType:h['content-type']||null,requestedHeaders:h['access-control-request-headers']||null});}});
    page.on('requestfailed',request=>{const u=new URL(request.url());if(u.origin===base)otpNetwork.failed.push({method:request.method(),path:u.pathname,error:request.failure()?.errorText||'unknown'});});
-   page.on('response',response=>{const u=new URL(response.url());if(u.origin===base&&u.pathname.startsWith('/auth/v1/'))otpNetwork.responses.push({status:response.status(),path:u.pathname,allowOrigin:response.headers()['access-control-allow-origin']||null,allowHeaders:response.headers()['access-control-allow-headers']||null});});
+   page.on('response',response=>{const u=new URL(response.url());if(u.origin===base&&u.pathname.startsWith('/auth/v1/')){const h=response.headers();otpNetwork.responses.push({status:response.status(),path:u.pathname,allowOrigin:h['access-control-allow-origin']||null,allowMethods:h['access-control-allow-methods']||null,allowHeaders:h['access-control-allow-headers']||null});}});
+   page.on('console',message=>{const s=message.text();if(/CORS|Failed to fetch|Access to fetch|ERR_FAILED/i.test(s))otpNetwork.console.push(s.slice(0,400));});
+   try{const r=await fetch(base+'/auth/v1/otp',{method:'OPTIONS',headers:{Origin:'http://127.0.0.1:4173','Access-Control-Request-Method':'POST','Access-Control-Request-Headers':'apikey,authorization,content-type,x-client-info'}});otpNetwork.preflight={status:r.status,allowOrigin:r.headers.get('access-control-allow-origin'),allowMethods:r.headers.get('access-control-allow-methods'),allowHeaders:r.headers.get('access-control-allow-headers')};}catch(error){otpNetwork.preflight={error:String(error?.message||error).slice(0,200)};}
    await page.route('**/*',async route=>{
     const target=new URL(route.request().url());
     if(target.origin==='http://127.0.0.1:4173' && target.pathname.endsWith('.html')){

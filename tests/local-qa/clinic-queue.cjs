@@ -14,7 +14,7 @@ async function user(label){
  const u=await req('/auth/v1/admin/users','POST',{email,password,email_confirm:true},service);
  assert.ok(u.ok);
  const t=await req('/auth/v1/token?grant_type=password','POST',{email,password});assert.ok(t.ok);
- return {id:u.data.id,token:t.data.access_token};
+ return {id:u.data.id,token:t.data.access_token,email,password};
 }
 const rpc=(name,args,token)=>req('/rest/v1/rpc/'+name,'POST',args,token);
 (async()=>{
@@ -124,9 +124,34 @@ const rpc=(name,args,token)=>req('/rest/v1/rpc/'+name,'POST',args,token);
  pass('terminal queue entries cannot be recalled',!(await rpc('transition_clinic_queue',{p_queue_id:qid,p_next_status:'called',p_version:3},staff.token)).ok);
  const elevate=await rpc('set_clinic_queue_priority',{p_queue_id:w.data.queue_id,p_emergency:true,p_version:0},staff.token);
  pass('authorized emergency reprioritization',elevate.ok&&elevate.data===1);
+ // Synthetic local fixture exercises an existing receptionist JWT through SECURITY DEFINER RPCs.
+ const suspendedStaffToken=staff.token;
+ const suspended=await req('/rest/v1/health_account_enforcements?on_conflict=user_id','POST',{
+  user_id:staff.id,enforcement_status:'suspended',decided_by:foreign.id,
+  reason:'Synthetic local queue suspension fixture',updated_at:new Date().toISOString()
+ },service);
+ pass('local synthetic fixture suspends current receptionist account',suspended.ok);
+ pass('suspended receptionist cannot change emergency priority through SECURITY DEFINER RPC',
+  !(await rpc('set_clinic_queue_priority',{p_queue_id:w.data.queue_id,p_emergency:false,p_version:1},suspendedStaffToken)).ok);
+ pass('suspended receptionist cannot call next queue through SECURITY DEFINER RPC',
+  !(await rpc('call_next_clinic_queue',{p_clinic_id:a.id},suspendedStaffToken)).ok);
+ const restored=await req('/rest/v1/health_account_enforcements?user_id=eq.'+staff.id,'PATCH',
+  {enforcement_status:'active',updated_at:new Date().toISOString()},service);
+ pass('local synthetic fixture restores receptionist account status',restored.ok);
+ pass('restoration does not revive the suspended receptionist JWT',
+  !(await rpc('set_clinic_queue_priority',{p_queue_id:w.data.queue_id,p_emergency:false,p_version:1},suspendedStaffToken)).ok);
+ const freshStaff=await req('/auth/v1/token?grant_type=password','POST',{email:staff.email,password:staff.password});
+ assert.ok(freshStaff.ok&&freshStaff.data?.access_token,'Restored receptionist must complete a fresh GoTrue login');
+ staff.token=freshStaff.data.access_token;
+ pass('restored receptionist can resume only with a new genuine session',
+  (await rpc('set_clinic_queue_priority',{p_queue_id:w.data.queue_id,p_emergency:false,p_version:1},staff.token)).ok);
  const donePosition=await rpc('my_clinic_queue_positions',{},customer.token);
  pass('completed consultation never advertises a waiting position',donePosition.ok&&donePosition.data.length===1&&donePosition.data[0].waiting_position===null);
  pass('outsider cannot mark emergency',!(await rpc('set_clinic_queue_priority',{p_queue_id:w.data.queue_id,p_emergency:false,p_version:1},guest.token)).ok);
+ pass('customer cannot promote another patient to emergency priority',
+  !(await rpc('set_clinic_queue_priority',{p_queue_id:w.data.queue_id,p_emergency:true,p_version:0},customer.token)).ok);
+ pass('foreign clinic receptionist cannot promote another clinic queue to emergency priority',
+  !(await rpc('set_clinic_queue_priority',{p_queue_id:w.data.queue_id,p_emergency:true,p_version:0},foreign.token)).ok);
  const audit=await req('/rest/v1/clinic_queue_audit?select=action,actor_id&queue_id=eq.'+qid,'GET',undefined,staff.token);
  pass('clinic has auditable state transitions',audit.ok&&audit.data.length>=4);
  const auditForeign=await req('/rest/v1/clinic_queue_audit?select=id','GET',undefined,foreign.token);
