@@ -3,6 +3,41 @@
 import { createClient } from "npm:@supabase/supabase-js@2.49.4";
 
 const bucket="vfh-rescue-evidence-private",maxBytes=5*1024*1024;
+// Bound the actual streamed multipart body, not only the optional client-supplied
+// Content-Length header. This prevents chunked/under-declared uploads from being
+// fully buffered by formData() before the per-file size check.
+async function boundedFormData(request:Request,limit:number):Promise<
+ {kind:"ok";form:FormData}|{kind:"too_large"}|{kind:"invalid"}
+>{
+ if(!request.body)return {kind:"invalid"};
+ const reader=request.body.getReader(),chunks:Uint8Array[]=[];
+ let total=0;
+ try{
+  while(true){
+   const part=await reader.read();
+   if(part.done)break;
+   total+=part.value.byteLength;
+   if(total>limit){
+    await reader.cancel();
+    return {kind:"too_large"};
+   }
+   chunks.push(part.value);
+  }
+ }catch{
+  return {kind:"invalid"};
+ }
+ const bytes=new Uint8Array(total);let offset=0;
+ for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength;}
+ const headers=new Headers(request.headers);
+ headers.delete("content-length");
+ try{
+  const bounded=new Request(request.url,{method:"POST",headers,body:bytes});
+  return {kind:"ok",form:await bounded.formData()};
+ }catch{
+  return {kind:"invalid"};
+ }
+}
+
 const allowedOrigins=new Set([
  "https://veganfarmhealth.github.io",
  "http://127.0.0.1:4173",
@@ -69,7 +104,10 @@ Deno.serve(async request=>{
   if(request.method==="POST"){
    const declared=Number(request.headers.get("content-length")||"0");
    if(declared>maxBytes+65536)return reply({error:"Evidence exceeds 5 MiB"},413,headers);
-   const form=await request.formData();
+   const parsed=await boundedFormData(request,maxBytes+65536);
+   if(parsed.kind==="too_large")return reply({error:"Evidence request exceeds bounded multipart limit"},413,headers);
+   if(parsed.kind!=="ok")return reply({error:"Malformed evidence upload"},400,headers);
+   const form=parsed.form;
    emergency=String(form.get("emergency")||"");
    description=String(form.get("description")||"").trim();
    key=String(form.get("request_key")||"");
