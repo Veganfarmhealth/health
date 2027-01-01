@@ -2,6 +2,27 @@ import {validate,respond} from "./adapter.ts";
 // Disabled-by-default authenticated inference boundary; not deployed to production.
 // Do not log patient descriptions, JWTs or user identifiers.
 const baseHeaders={"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"};
+// Cap actual request-stream bytes before buffering or decoding JSON. A declared
+// Content-Length is optional and cannot be trusted as the sole resource limit.
+async function boundedText(request:Request,limit:number):Promise<
+ {kind:"ok";text:string}|{kind:"too_large"}|{kind:"invalid"}
+>{
+ if(!request.body)return {kind:"invalid"};
+ const reader=request.body.getReader(),chunks:Uint8Array[]=[];let total=0;
+ try{
+  while(true){
+   const part=await reader.read();if(part.done)break;
+   total+=part.value.byteLength;
+   if(total>limit){await reader.cancel();return {kind:"too_large"};}
+   chunks.push(part.value);
+  }
+ }catch{return {kind:"invalid"};}
+ const bytes=new Uint8Array(total);let offset=0;
+ for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength;}
+ try{return {kind:"ok",text:new TextDecoder("utf-8",{fatal:true}).decode(bytes)};}
+ catch{return {kind:"invalid"};}
+}
+
 function json(status:number,payload:unknown,cors:Record<string,string>={}){
  return new Response(JSON.stringify(payload),{status,headers:{...baseHeaders,...cors}});
 }
@@ -21,10 +42,12 @@ Deno.serve(async request=>{
  if(request.method!=="POST")return json(405,{error:"Method not allowed"},cors);
  const authorization=request.headers.get("authorization")||"";
  if(!/^Bearer\s+[^\s]+$/i.test(authorization))return json(401,{error:"Authentication required"},cors);
- // Enforce actual body size, not a client-controlled Content-Length value.
- let raw="";
- try {raw=await request.text();}catch{return json(400,{error:"Unreadable request"},cors);}
- if(raw.length>12000)return json(413,{error:"Payload too large"},cors);
+ // Enforce the actual byte limit while streaming; never call request.text() on an
+ // unbounded body and only then inspect its size.
+ const bounded=await boundedText(request,12000);
+ if(bounded.kind==="too_large")return json(413,{error:"Payload too large"},cors);
+ if(bounded.kind!=="ok")return json(400,{error:"Unreadable or invalid UTF-8 request"},cors);
+ const raw=bounded.text;
  const url=Deno.env.get("SUPABASE_URL"),key=Deno.env.get("SUPABASE_ANON_KEY");
  if(!url||!key)return json(503,{error:"Service unavailable"},cors);
  let authenticated=false;
