@@ -96,6 +96,28 @@ const future=h=>new Date(Date.now()+h*3600000).toISOString();
   (!raceOwner.data.length||raceSlot.data[0].is_open===false));
  pass('allocation and leave are serialized without a security error',
   raceAssign.ok&&raceAssign.data===true||!raceAssign.ok);
+ // Real simultaneous requests against a capacity-one slot, followed by competing cancellation.
+ const raceBookingSlot=await api('/rest/v1/vetnow_slots?select=id,starts_at','POST',{
+  clinic_id:a.id,starts_at:future(18),ends_at:future(18.5),capacity:1,is_open:true
+ },service);
+ assert.ok(raceBookingSlot.ok&&raceBookingSlot.data.length===1);
+ const rs=raceBookingSlot.data[0];
+ assert.ok((await assign(rs.id,doctorA.id,reception.token)).ok);
+ const book=who=>api('/rest/v1/appointment_requests?select=id','POST',{
+  user_id:who.id,clinic_id:a.id,animal_name:'Synthetic race patient',reason:'Synthetic concurrent booking',
+  slot_id:rs.id,requested_at:rs.starts_at
+ },who.token);
+ const competing=await Promise.all([book(customer),book(outsider)]);
+ pass('capacity-one slot admits exactly one concurrent authenticated booking',competing.filter(x=>x.ok&&x.data.length===1).length===1);
+ const winner=competing[0].ok?customer:outsider,loser=competing[0].ok?outsider:customer;
+ const booked=competing.find(x=>x.ok).data[0].id;
+ const deny=await rpc('cancel_own_appointment',{p_id:booked},loser.token);
+ pass('losing customer cannot cancel winning reservation',!deny.ok||deny.data===false);
+ pass('foreign clinic doctor cannot cancel winning reservation',!(await rpc('clinic_appointment_action',{p_id:booked,p_status:'cancelled',p_note:''},foreign.token)).ok);
+ const cancels=await Promise.all([rpc('cancel_own_appointment',{p_id:booked},winner.token),rpc('cancel_own_appointment',{p_id:booked},winner.token)]);
+ pass('concurrent repeated cancellation succeeds exactly once',cancels.filter(x=>x.ok&&x.data===true).length===1);
+ const replacement=await book(loser);
+ pass('cancelled reservation releases capacity for another authenticated customer',replacement.ok&&replacement.data.length===1);
  const privateAudit=await api('/rest/v1/clinical_scheduling_audit?select=action','GET',undefined,reception.token);
  pass('clinic audit captures actual doctor and leave actions',privateAudit.ok&&['slot_assigned','leave_created','leave_cancelled'].every(kind=>privateAudit.data.some(x=>x.action===kind)));
  console.log('FEATURE10 CLINICAL DOCTOR SCHEDULE '+passed+' PASSED');

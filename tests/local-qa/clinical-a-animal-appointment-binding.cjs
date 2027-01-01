@@ -100,7 +100,24 @@ async function sessionPage(browser,owner,path){
    await page.locator('#when').selectOption(when.id);
    await page.locator('#reason').fill('Synthetic second pet follow up');
    await page.locator('#confirmReview').check();
+   let releaseBooking,seenBooking,posts=0;
+   const held=new Promise(resolve=>{releaseBooking=resolve});
+   const reached=new Promise(resolve=>{seenBooking=resolve});
+   const endpoint='**/rest/v1/appointment_requests?*';
+   await page.route(endpoint,async route=>{
+    if(route.request().method()!=='POST')return route.continue();
+    posts++;const response=await route.fetch();seenBooking();await held;await route.fulfill({response});
+   });
    await page.locator('#submitBooking').click();
+   await reached;
+   await page.locator('#refreshSlots').click();
+   await page.waitForFunction(()=>!document.querySelector('#slotStatus').textContent.includes('Loading'));
+   pass('refresh cannot reenable booking while submission is pending',await page.locator('#submitBooking').isDisabled());
+   await page.evaluate(()=>document.querySelector('#form').dispatchEvent(new Event('submit',{cancelable:true,bubbles:true})));
+   releaseBooking();
+   await page.locator('#ticket').waitFor({state:'visible',timeout:30000});
+   pass('repeated submit event sends exactly one authenticated booking request',posts===1);
+   await page.unroute(endpoint);
    await page.locator('#ticket').waitFor({state:'visible',timeout:30000});
    const persisted=await api('/rest/v1/appointment_requests?select=animal_id&slot_id=eq.'+when.id,'GET',undefined,owner.token);
    pass('browser booking persists the selected pet UUID instead of ambiguous name',
