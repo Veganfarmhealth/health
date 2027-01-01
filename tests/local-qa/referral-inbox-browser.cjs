@@ -1,3 +1,4 @@
+const grantLoopbackAccess=require('./grant-loopback-access.cjs');
 /* Phase 11: actual authenticated Playwright destination veterinarian referral inbox. */
 const assert=require('node:assert/strict'),{randomUUID}=require('node:crypto'),{chromium}=require('playwright'),AxeBuilder=require('@axe-core/playwright').default;
 const base='http://127.0.0.1:54321',app='http://127.0.0.1:4173',anon=process.env.QA_ANON_KEY,service=process.env.QA_SERVICE_KEY;assert.ok(anon&&service);
@@ -8,6 +9,7 @@ async function user(label){const email='qa-inbox-ui-'+label+'-'+randomUUID()+'@e
 const clinic=(name)=>({name,doctor_details:'Synthetic',address:'Test lane',city:'Mumbai',state:'Maharashtra',pin_code:'400001',phone:'0000000000',latitude:19.076,longitude:72.878,consultation_fee_paise:0,services:['consultation'],species:['Dog'],doctor_name:'QA',registration_number:'QA-NONREAL',registration_authority:'QA',identity_checked_at:new Date().toISOString(),registration_checked_at:new Date().toISOString(),qualifications_checked_at:new Date().toISOString(),clinic_checked_at:new Date().toISOString(),verification_status:'approved',active:true,published:true});
 async function sessionPage(browser,who,viewport){
  const context=await browser.newContext({viewport,reducedMotion:'reduce'});
+ await grantLoopbackAccess(const context=await browser.newContext({viewport,reducedMotion:'reduce'});,'http://127.0.0.1:4173');
  await context.route('https://fkktmbffvwyhgcbppwtv.supabase.co/**',route=>route.abort());
  await context.route('**/*',async route=>{
   const u=new URL(route.request().url());if(u.origin!=='http://127.0.0.1:4173'||!(u.pathname.endsWith('.html')||u.pathname.endsWith('.js')))return route.continue();

@@ -1,3 +1,4 @@
+const grantLoopbackAccess=require('./grant-loopback-access.cjs');
 /* Features 12+13: true local Auth + mobile Chromium owner caregiver acceptance, submission and revocation. */
 const assert=require('node:assert/strict'),{randomUUID}=require('node:crypto'),{chromium}=require('playwright');
 const base='http://127.0.0.1:54321',site='http://127.0.0.1:4173',anon=process.env.QA_ANON_KEY,service=process.env.QA_SERVICE_KEY;
@@ -19,6 +20,7 @@ async function user(label){
 }
 async function open(browser,person){
  const context=await browser.newContext({viewport:{width:390,height:844},reducedMotion:'reduce'});
+ await grantLoopbackAccess(const context=await browser.newContext({viewport:{width:390,height:844},reducedMotion:'reduce'});,'http://127.0.0.1:4173');
  await context.route('https://fkktmbffvwyhgcbppwtv.supabase.co/**',route=>route.abort());
  await context.route('**/*',async route=>{
   const url=new URL(route.request().url());

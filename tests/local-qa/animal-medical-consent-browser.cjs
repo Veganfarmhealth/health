@@ -1,3 +1,4 @@
+const grantLoopbackAccess=require('./grant-loopback-access.cjs');
 /* Feature 12: genuine local Supabase + Chromium cross-feature clinical consent link.
  * Only disposable users/records. No production or hosted APIs, no medical advice.
  */
@@ -23,6 +24,7 @@ async function createUser(tag){
 }
 async function pageFor(browser,user,path){
  const context=await browser.newContext({viewport:{width:390,height:844}});
+ await grantLoopbackAccess(const context=await browser.newContext({viewport:{width:390,height:844}});,'http://127.0.0.1:4173');
  await context.route('https://fkktmbffvwyhgcbppwtv.supabase.co/**',route=>route.abort());
  await context.route('**/*',async route=>{
   const url=new URL(route.request().url());

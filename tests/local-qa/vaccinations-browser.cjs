@@ -1,3 +1,4 @@
+const grantLoopbackAccess=require('./grant-loopback-access.cjs');
 /* Owner-only vaccination browser acceptance: local GoTrue + PostgREST + Chromium only.
  * Synthetic records; no real patients, no clinical recommendations and no production calls.
  */
@@ -25,6 +26,7 @@ async function person(label){
 }
 async function signedInPage(browser,who){
  const context=await browser.newContext({viewport:{width:390,height:844}});
+ await grantLoopbackAccess(const context=await browser.newContext({viewport:{width:390,height:844}});,'http://127.0.0.1:4173');
  await context.route('https://fkktmbffvwyhgcbppwtv.supabase.co/**',route=>route.abort());
  await context.route('**/*',async route=>{
   const u=new URL(route.request().url());

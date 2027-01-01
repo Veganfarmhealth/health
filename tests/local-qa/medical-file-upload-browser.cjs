@@ -1,3 +1,4 @@
+const grantLoopbackAccess=require('./grant-loopback-access.cjs');
 /* Feature 13: authenticated owner medical upload with actual local Supabase Auth and Storage.
  * Reject malformed files BEFORE Storage; synthetic data and genuine Chromium only.
  */
@@ -20,6 +21,7 @@ async function user(label){
 }
 async function pageFor(browser,who){
  const ctx=await browser.newContext({viewport:{width:390,height:844},acceptDownloads:true});
+ await grantLoopbackAccess(const ctx=await browser.newContext({viewport:{width:390,height:844},acceptDownloads:true});,'http://127.0.0.1:4173');
  await ctx.route('https://fkktmbffvwyhgcbppwtv.supabase.co/**',route=>route.abort());
  await ctx.route('**/*',async route=>{
   const u=new URL(route.request().url());
