@@ -2,6 +2,7 @@
  * Private local Supabase Edge and Storage; not an operational medical release.
  */
 const assert=require('node:assert/strict'),{randomUUID}=require('node:crypto');
+const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {chromium,webkit}=require('playwright');
 const root='http://127.0.0.1:54321',site='http://127.0.0.1:4173';
 const anon=process.env.QA_ANON_KEY,service=process.env.QA_SERVICE_KEY;
@@ -71,9 +72,11 @@ async function visit(browser,person,emergency){
    pass('signed-in current rescuer can open quarantine workspace',
     await page.getByText('No quarantined evidence recorded',{exact:false}).isVisible());
    const bytes=Buffer.from('%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF\n');
+   const proofPath=path.join(os.tmpdir(),'synthetic-rescue-proof-'+randomUUID()+'.pdf');
+   fs.writeFileSync(proofPath,bytes,{mode:0o600});
    await page.locator('#description').fill('Synthetic private evidence checked through a real Chromium upload');
    try {
-    await page.locator('#file').setInputFiles({name:'synthetic-rescue-proof.pdf',mimeType:'application/pdf',buffer:bytes});
+    await page.locator('#file').setInputFiles(proofPath);
    } catch(error) {
     console.log('B10 EVIDENCE FILE INPUT DIAGNOSTIC '+JSON.stringify({
      pageClosed:page.isClosed(),browserConnected:browser.isConnected(),
@@ -85,7 +88,7 @@ async function visit(browser,person,emergency){
      error:String(error.message).slice(0,240)
     }));
     throw error;
-   }
+   } finally { fs.rmSync(proofPath,{force:true}); }
    await page.locator('#submit').click();
    await page.getByText('Evidence privately received into quarantine.',{exact:false}).waitFor({timeout:30000});
    pass('owner submits actual file and sees quarantined metadata',
