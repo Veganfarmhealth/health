@@ -8,6 +8,8 @@ on:
       - 'supabase/migrations/**'
       - 'supabase/functions/rescue-evidence/**'
       - 'supabase/functions/support-attachments/**'
+      - 'supabase/functions/vet-assistant/**'
+      - 'tests/local-qa/b40-edge-body-limits.cjs'
       - 'tests/local-qa/b10-rescue-evidence.cjs'
       - 'tests/local-qa/b09-support-attachments.cjs'
       - 'tests/local-qa/historical-foundation.sql'
@@ -108,8 +110,9 @@ jobs:
           for attempt in $(seq 1 60); do
             rescue=$(curl --silent --output /dev/null --write-out '%{http_code}' http://127.0.0.1:54321/functions/v1/rescue-evidence || true)
             support=$(curl --silent --output /dev/null --write-out '%{http_code}' http://127.0.0.1:54321/functions/v1/support-attachments || true)
-            if [[ "$rescue" == "401" || "$rescue" == "405" ]] && [[ "$support" == "401" || "$support" == "405" ]]; then
-              echo "Both private Edge Functions are serving locally."
+            assistant=$(curl --silent --output /dev/null --write-out '%{http_code}' http://127.0.0.1:54321/functions/v1/vet-assistant || true)
+            if [[ "$rescue" == "401" || "$rescue" == "405" ]] && [[ "$support" == "401" || "$support" == "405" ]] && [[ "$assistant" == "401" || "$assistant" == "405" ]]; then
+              echo "All three Edge Functions are serving locally."
               exit 0
             fi
             sleep 1
@@ -131,6 +134,8 @@ jobs:
           timeout --kill-after=10s 300s node tests/local-qa/b09-support-attachments.cjs
           node --check tests/local-qa/b10-rescue-evidence.cjs
           timeout --kill-after=10s 300s node tests/local-qa/b10-rescue-evidence.cjs
+          node --check tests/local-qa/b40-edge-body-limits.cjs
+          timeout --kill-after=10s 180s node tests/local-qa/b40-edge-body-limits.cjs
 
       - name: Install real browser dependencies
         run: |
