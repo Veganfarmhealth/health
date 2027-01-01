@@ -105,6 +105,7 @@ jobs:
                   }
                   if(file==='admin.html'){
                     count++;assert.equal(await page.locator('#exportListings').getAttribute('type'),'button');
+                    count++;assert.ok((await page.content()).includes("if(identity.error||!identity.data?.user||!identity.data.user.email_confirmed_at)"));
                   }
                 }
               }
