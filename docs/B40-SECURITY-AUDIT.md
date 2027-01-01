@@ -2,7 +2,8 @@
 
 **Repository:** `Veganfarmhealth/health`  
 **Branch:** `veganfarm-b40-security-hardening`  
-**Baseline:** `816a7a690a4b3234d9e0293235a5aeada25d8b08`  
+**Initial baseline:** `816a7a690a4b3234d9e0293235a5aeada25d8b08`  
+**Latest exact-commit security regression:** `0ec09a9f4efa9a2c9c8cea288556bb5fec386d66`  
 **Scope:** isolated source and migration review; no hosted writes, production deploys, live emergency dispatch, or payments.
 
 ## Current decision
@@ -13,9 +14,9 @@
 
 | Priority | Area | Why it matters | Evidence reviewed | Status |
 |---:|---|---|---|---|
-| 1 | Authentication, session revocation and account enforcement | Old JWTs, suspended professionals, stale sessions and callback misuse can cross role boundaries | `health_account_usable()`, session storage gate, account-enforcement RPC and session tests | B-40 session-revocation trigger and fresh-login regression committed; CI pending; callback/refresh matrix remains open |
-| 2 | Medical records and private Storage | Cross-customer medical disclosure has high impact | Private buckets, owner mapping, clinic/caregiver grants, quarantine, signed-URL denial tests | Partially reviewed; no production Storage certification |
-| 3 | Edge request-body resource exhaustion (rescue, support and assistant) | Unbounded multipart/JSON buffering can exhaust Edge memory before file/payload validation | All three Edge Functions and existing upload/quota RPCs | Bounded-stream corrections and lazy cancellation regressions committed; CI pending |
+| 1 | Authentication, session revocation and account enforcement | Old JWTs, suspended professionals, stale sessions and callback misuse can cross role boundaries | `health_account_usable()`, session storage gate, account-enforcement RPC and session tests | B-40 session-revocation trigger and fresh-login regression passed exact-SHA local Auth + full B-40 QA; callback/redirect matrix remains open |
+| 2 | Medical records and private Storage | Cross-customer medical disclosure has high impact | Private buckets, owner mapping, clinic/caregiver grants, quarantine, signed-URL denial tests | Local synthetic Storage and session regressions passed; no production Storage certification |
+| 3 | Edge request-body resource exhaustion (rescue, support and assistant) | Unbounded multipart/JSON buffering can exhaust Edge memory before file/payload validation | All three Edge Functions and existing upload/quota RPCs | Bounded-stream corrections and lazy cancellation regressions passed exact-SHA Edge and cross-feature QA |
 | 4 | SECURITY DEFINER RPC and RLS | Function ownership, search path, EXECUTE grants or missing actor checks can bypass table policies | Emergency, handover, pricing, QR and enforcement migrations sampled | Partial review; exhaustive function inventory pending |
 | 5 | Emergency coordination and rescue evidence | Unauthorized assignment, status changes or cross-case evidence access could misdirect responders | B-10 emergency, handover, grievance and evidence migrations | Partial review; adversarial matrix pending |
 | 6 | Pricing and financial records | Unauthorized approval or post-approval mutation could misrepresent clinic charges | Admin review RPC, column grants, report audit trigger | Partial review; settlement/payment scope not fully reviewed |
@@ -37,7 +38,7 @@
 
 **Regression committed on B-40:** Added lazy chunked-stream tests without `Content-Length` for rescue evidence, support attachments and the veterinary assistant. The tests require HTTP 413 and verify that upload requests do not create reservations; they also check that the client stream is cancelled before the full 8 MiB is sent. Existing valid upload, authorization, quarantine and cross-account tests remain in place.
 
-**Status:** Code and test changes committed; exact-SHA GitHub Actions result still required. Do not call this fixed until the workflow demonstrates the negative test and the valid-upload tests both pass.
+**Status:** Exact-SHA B-40 workflow #53110119322 passed on `0ec09a9f4efa9a2c9c8cea288556bb5fec386d66`; bounded-reader unit, support upload and rescue evidence regressions passed. This validates the local disposable test scope, not a production Edge deployment or malware scanning service.
 
 ## Confirmed finding — reinstatement must not revive pre-suspension sessions
 
@@ -52,7 +53,7 @@
 
 **Regression committed on B-40:** Updated `clinical-a-live-session-boundaries.cjs` to exercise suspension and reinstatement through the real administrator RPC using synthetic local users. It checks old JWT denial, refresh-token denial, login during suspension being denied, sessions and refresh tokens created during suspension being revoked on reinstatement, fresh password authentication restoring authorized access, and another account remaining unaffected.
 
-**Status:** Migration and regression committed; exact-SHA full-history replay and authenticated Storage tests pending. Treat as unresolved until those checks pass.
+**Status:** Migration and regression passed exact-SHA full-history replay, real GoTrue Auth, private Storage, and fresh-login tests in B-40 workflow #53110119322. Hosted production enforcement remains unverified.
 
 ## Feature-by-feature security matrix
 
@@ -64,15 +65,15 @@ The roadmap names below match `docs/feature-roadmap.md`. “Existing evidence”
 | 02 Doctor and clinic administration | Admin impersonation, clinic CRUD, staff privilege escalation, cross-clinic access | Admin/RLS and professional staff migrations | Partial; full role matrix open |
 | 03 Veganfarm Trust Passport | Identity evidence exposure, forged verification, appeal abuse | Identity review and account enforcement migrations | Partial; evidence lifecycle open |
 | 04 Advanced GPS and nearby search | Location overexposure, IDOR, query abuse, unsafe redirects | Public directory and location-related source | Not fully reviewed |
-| 05 VetNow live availability | Slot manipulation, unauthorized schedule writes, race conditions | Doctor schedule/leave and appointment tests | Partial; concurrent and cross-clinic coverage open |
+| 05 VetNow live availability | Slot manipulation, unauthorized schedule writes, race conditions | Doctor schedule/leave and appointment tests | 80 local queue assertions passed, including concurrent call-next, cross-clinic priority denial and suspended-receptionist denial; hosted Realtime open |
 | 06 Smart Hospital Matching | Unverified provider manipulation, hidden/private fields, stale availability | Provider verification and directory source | Partial; public projection and role coverage open |
 | 07 Advanced Street Animal Rescue Mode | Rescue identity reassignment, evidence leakage, unauthorized case actions | Rescue ownership and B-10 coordination tests | Partial; full adversarial case matrix open |
 | 08 Transparent Treatment Pricing | Draft publication, unauthorized approval, post-approval changes, audit tampering | Pricing review RPC and report audit migration | Partial; settlement arithmetic and tamper tests open |
 | 09 Smart Appointment Booking | IDOR, duplicate/replay, reschedule races, unauthorized status changes | Appointment transition and authorization tests | Partial; concurrency and role acceptance open |
-| 10 Health Pro doctor portal | Self-verification, stale staff access, clinic reassignment, suspension bypass | Professional activation, verification, invitations and schedule tests | Partial; complete role-specific session tests open |
-| 11 Doctor QR and Digital Reception | QR replay/expiry, token disclosure, duplicate check-in, receptionist overreach | Reception QR and browser tests | Partial; exhaustive replay/expired/cross-clinic tests open |
+| 10 Health Pro doctor portal | Self-verification, stale staff access, clinic reassignment, suspension bypass | Professional activation, verification, invitations and schedule tests | B-18 Chromium/WebKit role tests and professional invitation/verification regressions passed locally; hosted onboarding remains open |
+| 11 Doctor QR and Digital Reception | QR replay/expiry, token disclosure, duplicate check-in, receptionist overreach | Reception QR and browser tests | 27 QR assertions passed; physical camera and exhaustive hosted replay tests remain open |
 | 12 Universal Animal Health ID | IDOR, identity tampering, caregiver privilege, photo leakage | Animal identity, caregiver grants and photo tests | Partial; ownerless/caregiver matrix open |
-| 13 Medical Records and Recovery Tracker | Cross-owner disclosure, unsafe files, signed URL leakage, revoked grants | Private Storage, medical sharing, quarantine and recovery tests | Partial; Edge stream hardening added; CI pending |
+| 13 Medical Records and Recovery Tracker | Cross-owner disclosure, unsafe files, signed URL leakage, revoked grants | Private Storage, medical sharing, quarantine and recovery tests | Private Storage, caregiver, clinic-sharing, quarantine and bounded upload tests passed locally; hosted/scanner gates remain open |
 | 14 AI Health and Voice Assistant | Patient-data logging, prompt injection, unsafe diagnosis, inference abuse | Disabled-by-default assistant Edge boundary and adapter tests | Partial; inference remains disabled; clinical safety review open |
 | 15 Veganfarm SOS | Unauthorized SOS, provider spoofing, location exposure, escalation abuse | Emergency coordination and SOS tests | Partial; no live dispatch; adversarial tests open |
 | 16 Live Digital Queue | Cross-clinic reads, call-next races, priority abuse, QR replay | Atomic call-next RPC and queue tests | Partial; concurrency and realtime subscriber isolation open |
@@ -103,14 +104,57 @@ The B-40 Edge regression must run on the exact commit containing all three Edge 
 
 - [ ] No unresolved critical vulnerabilities.
 - [ ] No unresolved high vulnerabilities.
-- [ ] B-40 Edge upload regression passes on exact SHA.
+- [x] B-40 Edge upload regression passes on exact SHA (local disposable environment).
 - [ ] Exhaustive RLS and SECURITY DEFINER inventory completed.
-- [ ] Authentication callback, refresh, logout and suspension regression passes.
-- [ ] Medical, rescue and support Storage isolation passes.
-- [ ] Emergency, pricing, queue/QR and professional-role negative tests pass.
+- [x] Authentication logout, suspension, reinstatement and fresh-login regression passes locally; callback/redirect matrix remains open.
+- [x] Medical, rescue and support Storage isolation regression passes locally; hosted Storage acceptance remains open.
+- [x] Emergency, pricing, queue/QR and professional-role negative tests pass locally; live service and hosted acceptance remain open.
 - [ ] Dependency and secret exposure reviews completed.
 - [ ] Browser security headers and CSP reviewed.
 - [ ] Backup/restore and rollback rehearsal independently evidenced.
 - [ ] Developer C independently accepts all security evidence.
 
 **Current release decision: NO-GO / NOT CERTIFIED.** No claim of absolute security is made.
+
+
+## B-40 exact-commit regression evidence — 1 January 2027
+
+**Tested branch:** `veganfarm-b40-security-hardening`  
+**Exact source SHA:** `0ec09a9f4efa9a2c9c8cea288556bb5fec386d66`  
+**Full security workflow:** [#53110119322 — SUCCESS](https://github.com/Veganfarmhealth/health/actions/runs/53110119322)  
+**Local Auth workflow:** [#53110119327 — SUCCESS](https://github.com/Veganfarmhealth/health/actions/runs/53110119327)
+
+Both workflows tested the exact same SHA. The full security workflow replayed the complete repository migration chain on disposable local Supabase, served only the repository's local Edge Functions, used synthetic identities/files, and completed Chromium and WebKit role acceptance.
+
+Verified suite summaries from the workflow logs:
+
+- Shared bounded request-reader unit regression: **6 assertions passed**.
+- Support private Storage: **29 assertions passed**, including chunked multipart rejection, no reservation on oversized body, quarantine, cross-ticket denial, signed-URL denial, suspended-session denial and authorized synthetic cleared-file download.
+- Rescue evidence: **39 assertions passed**, no download release or hosted operations.
+- Veterinary assistant stream boundary: **3 assertions passed**; inference remained disabled.
+- Account enforcement: **36 assertions passed**.
+- Medical caregiver attachment access: **43 assertions passed**.
+- Clinic medical sharing: **28 assertions passed**.
+- Rescue coordination: **32 assertions passed**; no actual dispatch.
+- Rescue handover stage: **26 assertions passed**.
+- Pricing discrepancy: **30 assertions passed**; disposable data only.
+- Digital queue: **80 assertions passed**, including customer and cross-clinic priority escalation denial, suspension of an assigned receptionist, denial of queue-priority mutation and call-next through SECURITY DEFINER RPCs using the old JWT, and concurrent atomic call-next.
+- QR reception: **27 assertions passed**.
+- Professional invitations: **37 assertions passed**.
+- Trust Score / emergency independence: **7 assertions passed**.
+- Cross-feature authenticated authorization: **38 assertions passed**.
+- Session revocation and signed-URL denial: **30 assertions passed**. Previously downloaded bytes and pre-existing bearer URL capabilities remain outside remote revocation guarantees.
+- B-18 login/role browser acceptance: **37 Chromium + 37 WebKit assertions passed**.
+- Professional verification: **24 assertions passed**.
+
+### Corrected test expectation
+
+The first B-40 run on `c6108af46bf8f40cac2ba847af9184635ea6a462` failed because the session test expected a newly authenticated restored owner to download an unscanned medical upload. The underlying quarantine rule correctly denied that download. The test was corrected to assert that fresh authentication restores access to the authorized recovery photo while the medical upload remains quarantined. No quarantine or access control was relaxed. The corrected test passed on the exact SHA above.
+
+### Queue authorization hardening coverage
+
+The queue suite now verifies that a customer and a receptionist from another clinic cannot promote the queue entry to emergency priority. It also verifies that a suspended receptionist's old JWT cannot change emergency priority or invoke call-next, then restores the synthetic account and authenticates a fresh session for subsequent authorized tests. These are local regression results; the clinical governance question of which own-clinic staff may flag an emergency remains a product/clinical policy decision and is not changed by this patch.
+
+### Exact-run limitation
+
+The successful CI runs prove the checked-in source against disposable local Supabase and local Edge Functions. They do not prove hosted production configuration, real malware scanning, physical camera behavior, external provider identity, actual emergency dispatch, payment processing, full dependency/secret scanning, deployed response headers, backup/restore or independent Developer C certification.
