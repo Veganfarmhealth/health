@@ -14,7 +14,7 @@ async function user(label){
  const u=await req('/auth/v1/admin/users','POST',{email,password,email_confirm:true},service);
  assert.ok(u.ok);
  const t=await req('/auth/v1/token?grant_type=password','POST',{email,password});assert.ok(t.ok);
- return {id:u.data.id,token:t.data.access_token};
+ return {id:u.data.id,token:t.data.access_token,email,password};
 }
 const rpc=(name,args,token)=>req('/rest/v1/rpc/'+name,'POST',args,token);
 (async()=>{
@@ -127,6 +127,27 @@ const rpc=(name,args,token)=>req('/rest/v1/rpc/'+name,'POST',args,token);
  const donePosition=await rpc('my_clinic_queue_positions',{},customer.token);
  pass('completed consultation never advertises a waiting position',donePosition.ok&&donePosition.data.length===1&&donePosition.data[0].waiting_position===null);
  pass('outsider cannot mark emergency',!(await rpc('set_clinic_queue_priority',{p_queue_id:w.data.queue_id,p_emergency:false,p_version:1},guest.token)).ok);
+ pass('customer cannot promote a queue entry to emergency priority',
+  !(await rpc('set_clinic_queue_priority',{p_queue_id:w.data.queue_id,p_emergency:true,p_version:0},customer.token)).ok);
+ pass('foreign clinic receptionist cannot promote another clinic queue to emergency priority',
+  !(await rpc('set_clinic_queue_priority',{p_queue_id:w.data.queue_id,p_emergency:true,p_version:0},foreign.token)).ok);
+ // Local service-role fixture only: simulate an administrator's suspension decision.
+ // The old signed JWT remains cryptographically valid but its auth.sessions row is deleted.
+ const suspended=await req('/rest/v1/health_account_enforcements?on_conflict=user_id','POST',{
+  user_id:staff.id,enforcement_status:'suspended',decided_by:foreign.id,
+  reason:'Synthetic local queue suspension fixture',updated_at:new Date().toISOString()
+ },service);
+ pass('synthetic local fixture suspends assigned receptionist account',suspended.ok);
+ pass('suspended receptionist old JWT cannot change emergency priority through SECURITY DEFINER RPC',
+  !(await rpc('set_clinic_queue_priority',{p_queue_id:w.data.queue_id,p_emergency:false,p_version:1},staff.token)).ok);
+ pass('suspended receptionist old JWT cannot call next through SECURITY DEFINER RPC',
+  !(await rpc('call_next_clinic_queue',{p_clinic_id:a.id},staff.token)).ok);
+ const restored=await req('/rest/v1/health_account_enforcements?user_id=eq.'+staff.id,'PATCH',
+  {enforcement_status:'active',updated_at:new Date().toISOString()},service);
+ pass('synthetic local fixture restores receptionist account without reviving old session',restored.ok);
+ const fresh=await req('/auth/v1/token?grant_type=password','POST',{email:staff.email,password:staff.password});
+ assert.ok(fresh.ok&&fresh.data.access_token,'Fresh receptionist login after reinstatement');
+ staff.token=fresh.data.access_token;
  const audit=await req('/rest/v1/clinic_queue_audit?select=action,actor_id&queue_id=eq.'+qid,'GET',undefined,staff.token);
  pass('clinic has auditable state transitions',audit.ok&&audit.data.length>=4);
  const auditForeign=await req('/rest/v1/clinic_queue_audit?select=id','GET',undefined,foreign.token);
