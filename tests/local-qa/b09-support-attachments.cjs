@@ -1,5 +1,6 @@
 /* B-09: actual local GoTrue, Edge byte inspection, private Storage and RLS. */
 const assert=require("node:assert/strict"),{randomUUID}=require("node:crypto"),{execFileSync}=require("node:child_process");
+const {upgradeToAal2}=require("./admin-aal2-fixture.cjs");
 const root="http://127.0.0.1:54321",url=root+"/functions/v1/support-attachments",
  anon=process.env.QA_ANON_KEY,service=process.env.QA_SERVICE_KEY;
 assert.ok(anon&&service);if(process.env.QA_PROJECT_URL&&process.env.QA_PROJECT_URL!==root)throw Error("Hosted database forbidden");
@@ -15,7 +16,7 @@ async function human(label){
  const made=await api("/auth/v1/admin/users","POST",{email,password,email_confirm:true},service);
  assert.ok(made.ok&&made.data?.id);const signed=await api("/auth/v1/token?grant_type=password","POST",{email,password});
  assert.ok(signed.ok&&signed.data?.access_token);
- return{id:made.data.id,token:signed.data.access_token};
+ return{id:made.data.id,token:signed.data.access_token,email,password};
 }
 const rpc=(name,args,token)=>api("/rest/v1/rpc/"+name,"POST",args,token);
 async function attachment({ticket,token,key=randomUUID(),bytes=Buffer.from("%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF\n"),mime="application/pdf",filename="proof.pdf"}){
@@ -110,6 +111,7 @@ async function download(ticket,id,token){
  const sql="select count(*)::integer from health_private.health_support_attachment_audit where attachment_id='"+good.data.id+"'";
  const logged=execFileSync("psql",["-X","-A","-t","-h","127.0.0.1","-p","54322","-U","postgres","-d","postgres","-c",sql],{env:{...process.env,PGPASSWORD:"postgres"},encoding:"utf8"});
  pass("private attachment audit captures reserved, quarantined and downloads",Number(logged.trim())>=4);
+ await upgradeToAal2(admin,anon);
  const banned=await rpc("decide_health_account_enforcement",{p_target_user:owner.id,p_new_status:"suspended",p_reason:"Synthetic QA existing JWT cannot read private support documents"},admin.token);assert.ok(banned.ok);
  pass("suspended existing JWT cannot list private evidence",!(await list(ticket,owner.token)).ok);
  pass("suspended existing JWT cannot download private evidence",!(await download(ticket,good.data.id,owner.token)).ok);
