@@ -18,5 +18,7 @@
 .pricing-admin-form{display:grid;gap:14px}.pricing-admin-form label{display:grid;gap:7px}
 .pricing-admin-form input,.pricing-admin-form select,.pricing-admin-form textarea{font:inherit;padding:11px;border:1px solid #bfd0c3;border-radius:10px;width:100%}
 .pricing-admin-form textarea{min-height:70px}.pricing-admin-form fieldset{border:1px solid #d8e6da;border-radius:12px}
+/* Prevent long estimator service labels from widening the whole page. */
+.pricing-compare>.pricing-card{min-width:0;max-width:100%;overflow-wrap:anywhere;word-break:normal;white-space:normal}
 @media(max-width:520px){.pricing-section{padding:14px}.pricing-grid{grid-template-columns:1fr}.pricing-card{padding:16px}.pricing-action{width:100%}}
 @media(prefers-reduced-motion:reduce){.pricing-card{transition:none}.pricing-card:hover{transform:none}}
