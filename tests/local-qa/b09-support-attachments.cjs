@@ -24,7 +24,7 @@ async function attachment({ticket,token,key=randomUUID(),bytes=Buffer.from("%PDF
  let data;try{data=await res.json()}catch{}return{ok:res.ok,status:res.status,data};
 }
 async function oversizedChunkedAttachment(ticket,token){
- const boundary="----vfh-b40-"+randomUUID(),totalBytes=8*1024*1024;
+ const boundary="----vfh-b40-"+randomUUID(),totalBytes=5*1024*1024+128*1024;
  const prefix=Buffer.from("--"+boundary+"\r\nContent-Disposition: form-data; name=\"ticket\"\r\n\r\n"+ticket+
   "\r\n--"+boundary+"\r\nContent-Disposition: form-data; name=\"request_key\"\r\n\r\n"+randomUUID()+
   "\r\n--"+boundary+"\r\nContent-Disposition: form-data; name=\"file\"; filename=\"proof.pdf\"\r\nContent-Type: application/pdf\r\n\r\n");
