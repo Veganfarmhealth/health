@@ -24,7 +24,7 @@ async function person(label){
  return{id:a.data.id,session:b.data,token:b.data.access_token};
 }
 async function visit(browser,person,emergency){
- const ctx=await browser.newContext({viewport:{width:390,height:850},reducedMotion:'reduce'});
+ const ctx=await browser.newContext({viewport:{width:390,height:process.env.QA_BROWSER==='webkit'?1800:850},reducedMotion:'reduce'});
  await ctx.route('https://fkktmbffvwyhgcbppwtv.supabase.co/**',route=>route.abort());
  await ctx.route('**/*',async route=>{
   const url=new URL(route.request().url());
@@ -92,7 +92,15 @@ async function visit(browser,person,emergency){
     }));
     throw error;
     }
-    await page.locator('#submit').click();
+    const submit=page.locator('#submit');
+   await submit.scrollIntoViewIfNeeded();
+   await page.waitForTimeout(150);
+   const submitBefore=await submit.boundingBox();
+   await page.waitForTimeout(80);
+   const submitAfter=await submit.boundingBox();
+   console.log('B10 EVIDENCE SUBMIT BUTTON STABILITY '+JSON.stringify({before:submitBefore,after:submitAfter}));
+   assert.ok(submitBefore&&submitAfter&&Math.abs(submitBefore.x-submitAfter.x)<0.5&&Math.abs(submitBefore.y-submitAfter.y)<0.5,'submit button must settle before genuine pointer click');
+   await submit.click();
    try {
     await page.getByText('Evidence privately received into quarantine.',{exact:false}).waitFor({timeout:30000});
    } catch(error) {
