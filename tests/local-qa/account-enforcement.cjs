@@ -1,5 +1,5 @@
 /* Account enforcement acceptance with genuine disposable local Auth/RLS sessions.
- * This cannot assert GoTrue session revocation or external signed-URL invalidation.
+ * B-40 asserts GoTrue session and refresh-token revocation; bearer URLs remain separate.
  */
 const assert=require('node:assert/strict');
 const {randomUUID}=require('node:crypto');
@@ -19,7 +19,7 @@ async function makeUser(label){
  assert.ok(created.ok&&created.data?.id,'QA GoTrue registration '+label);
  const signed=await api('/auth/v1/token?grant_type=password','POST',{email,password});
  assert.ok(signed.ok&&signed.data?.access_token,'Genuine local session '+label);
- return{id:created.data.id,token:signed.data.access_token};
+ return{id:created.data.id,token:signed.data.access_token,email,password};
 }
 const readAnimals=who=>api('/rest/v1/customer_animals?select=id,name', 'GET',undefined,who.token);
 const action=(actor,target,status,reason)=>rpc('decide_health_account_enforcement',{p_target_user:target.id,p_new_status:status,p_reason:reason},actor.token);
@@ -106,7 +106,12 @@ const action=(actor,target,status,reason)=>rpc('decide_health_account_enforcemen
  pass('non-senior admin cannot reverse permanent ban',!(await action(admin,target,'active','Unapproved restoration attempt is forbidden')).ok);
  const restore=await action(senior,target,'active','Senior review authorizes restoration of the account only');
  pass('senior administrator may restore an account after independent review',restore.ok&&restore.data===true);
- pass('restored account regains its own records',(await readAnimals(target)).data?.length===1);
+ const staleAfterRestore=await readAnimals(target);
+ pass('restoration does not revive the pre-suspension JWT',staleAfterRestore.ok&&staleAfterRestore.data?.length===0);
+ const freshTargetLogin=await api('/auth/v1/token?grant_type=password','POST',{email:target.email,password:target.password});
+ assert.ok(freshTargetLogin.ok&&freshTargetLogin.data?.access_token,'Fresh customer authentication after reinstatement');
+ const freshTarget={...target,token:freshTargetLogin.data.access_token};
+ pass('fresh login after reinstatement regains the account own records',(await readAnimals(freshTarget)).data?.length===1);
  pass('restoration does not re-grant medical staff privileges',
   (await api('/rest/v1/vetnow_staff?select=user_id&user_id=eq.'+target.id,'GET',undefined,service)).data?.length===0);
  const adminSuspension=await action(senior,admin,'suspended','Senior reviewer temporarily restricts another platform administrator');
@@ -120,7 +125,7 @@ const action=(actor,target,status,reason)=>rpc('decide_health_account_enforcemen
 
  const audit=await api('/rest/v1/health_account_enforcement_audit?select=previous_status,next_status&user_id=eq.'+target.id,'GET',undefined,senior.token);
  pass('all three enforcement decisions remain auditable',audit.ok&&audit.data.length===3);
- const selfRead=await rpc('my_health_account_status',{},target.token);
+ const selfRead=await rpc('my_health_account_status',{},freshTarget.token);
  pass('restored user status remains authenticated and active',selfRead.ok&&selfRead.data==='active');
  const anonAccess=await rpc('my_health_account_status',{},anon);
  pass('anonymous callers cannot use private account-status RPC',!anonAccess.ok);
