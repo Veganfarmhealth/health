@@ -5,7 +5,7 @@
 -- separate audited transition and regression evidence.
 -- Directive B-05: private registered-account discovery. Never publish auth.users.
 -- No raw email, phone, credentials, patient records or licensing IDs leave this RPC.
-create function public.admin_search_registered_accounts(
+create or replace function public.admin_search_registered_accounts(
  p_query text default '',p_role text default '',p_status text default '',
  p_offset integer default 0)
 returns jsonb language plpgsql stable security definer set search_path='' as $body$
