@@ -1,4 +1,4 @@
-/* Feature 19: independent axe-core WCAG 2.0/2.1 A/AA audit on 51 integrated HTML pages (306 viewport scans).
+/* Feature 19: independent axe-core WCAG 2.0/2.1 A/AA audit on 51 integrated HTML pages (459 viewport scans).
  * Static document pass only. Dynamic authenticated role states require separate audits.
  * Policy: critical/serious violations block CI; moderate/minor are reported for triage.
  */
@@ -11,7 +11,7 @@ const paths=['404.html','account-appeal.html','account.html','admin-account-appe
  const browser=await chromium.launch({headless:true});
  let scans=0,serious=0;
  try{
-  for(const viewport of [{width:320,height:740},{width:360,height:780},{width:390,height:844},{width:430,height:932},{width:768,height:1024},{width:1440,height:900}]){
+  for(const viewport of [{width:320,height:740},{width:360,height:780},{width:375,height:812},{width:390,height:844},{width:414,height:896},{width:430,height:932},{width:768,height:1024},{width:1440,height:900},{width:1920,height:1080}]){
    const context=await browser.newContext({viewport,reducedMotion:'reduce'});
    // A static audit cannot evaluate authenticated visibility, but may not contact production.
    await context.route('**/*',async route=>{
@@ -36,7 +36,7 @@ const paths=['404.html','account-appeal.html','account.html','admin-account-appe
    await context.close();
   }
  }finally{await browser.close()}
- assert.equal(scans,306,'51 pages at all six simulated viewports');
+ assert.equal(scans,459,'51 pages at all nine simulated viewports');
  assert.equal(serious,0,'Critical or serious axe violations require correction');
  console.log('FEATURE19 AXE STATIC AUDIT PASSED '+scans+' scans; moderate/minor findings still need triage; authenticated dynamic states not certified');
 })().catch(e=>{console.error('FAIL axe static audit '+String(e.message||e));process.exitCode=1});

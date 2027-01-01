@@ -22,7 +22,7 @@ async function main(){
  pass('session verified by local GoTrue',(await check.json()).id===user.id&&check.ok);
  const browser=await chromium.launch({headless:true});
  try{
-  const sizes=[{width:1440,height:900},{width:768,height:1024},{width:390,height:844}];
+  const sizes=[{width:320,height:740},{width:360,height:780},{width:375,height:812},{width:390,height:844},{width:414,height:896},{width:430,height:932},{width:768,height:1024},{width:1440,height:900},{width:1920,height:1080}];
   for(const size of sizes){
    const context=await browser.newContext({viewport:size,reducedMotion:'reduce'});
    await context.route('https://fkktmbffvwyhgcbppwtv.supabase.co/**',route=>{productionRequests++;return route.abort()});

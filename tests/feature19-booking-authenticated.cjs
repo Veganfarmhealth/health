@@ -43,11 +43,12 @@ const dateIST=d=>new Date(new Date(d).getTime()+19800000).toISOString().slice(0,
   clinic_checked_at:checkedAt,verification_status:'approved',active:true,published:true
  }];
  const [c]=await api('/rest/v1/clinics?select=*','POST',clinic);
- const slotStarts=[hours(72),hours(96),hours(120)];
+ const sizes=[{width:320,height:740},{width:360,height:780},{width:375,height:812},{width:390,height:844},{width:414,height:896},{width:430,height:932},{width:768,height:1024},{width:1440,height:900},{width:1920,height:1080}];
+  const slotStarts=sizes.map((_,i)=>hours(72+i*24));
  const slots=await api('/rest/v1/vetnow_slots?select=*','POST',slotStarts.map(start=>({
   clinic_id:c.id,starts_at:start,ends_at:new Date(new Date(start).getTime()+1800000).toISOString(),
   capacity:1,is_open:true})));
- pass('three independent synthetic VetNow slots created',slots.length===3);
+ pass('nine independent synthetic VetNow slots created',slots.length===9);
  const browser=await chromium.launch({headless:true});
  try{
   for(let i=0;i<3;i++){
