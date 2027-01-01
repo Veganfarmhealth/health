@@ -71,6 +71,7 @@ jobs:
           node tests/local-qa/clinical-a-professional-dashboard.cjs
           node tests/local-qa/clinical-a10-doctor-treatment.cjs
           node tests/local-qa/clinical-a-doctor-schedule.cjs
+          node tests/local-qa/clinical-a-doctor-schedule-timezone.mjs
           node tests/local-qa/clinical-a-doctor-schedule-browser.cjs
           node tests/local-qa/account-enforcement.cjs
           node tests/local-qa/clinical-a-live-session-boundaries.cjs
