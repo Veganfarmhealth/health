@@ -32,19 +32,24 @@ async function upload({emergency,token,key=randomUUID(),bytes=validPdf,mime='app
  return{ok:r.ok,status:r.status,data};
 }
 async function oversizedChunkedUpload(emergency,token){
- const boundary='----vfh-b40-'+randomUUID(),totalBytes=8*1024*1024;
+ const boundary='----vfh-b40-'+randomUUID();
  const prefix=Buffer.from('--'+boundary+'\r\nContent-Disposition: form-data; name="emergency"\r\n\r\n'+emergency+
   '\r\n--'+boundary+'\r\nContent-Disposition: form-data; name="request_key"\r\n\r\n'+randomUUID()+
   '\r\n--'+boundary+'\r\nContent-Disposition: form-data; name="description"\r\n\r\nOversized synthetic streaming upload test'+
   '\r\n--'+boundary+'\r\nContent-Disposition: form-data; name="file"; filename="proof.pdf"\r\nContent-Type: application/pdf\r\n\r\n');
- const suffix=Buffer.from('\r\n--'+boundary+'--\r\n');let sent=0,stage=0;
+ let sent=0,cancelled=false;
  const body=new ReadableStream({async pull(controller){
-  if(stage===0){stage=1;controller.enqueue(prefix);return;}
-  if(sent<totalBytes){const size=Math.min(16*1024,totalBytes-sent);controller.enqueue(Buffer.alloc(size,65));sent+=size;await new Promise(resolve=>setTimeout(resolve,1));return;}
-  controller.enqueue(suffix);controller.close();
- }});
- const r=await fetch(endpoint,{method:'POST',headers:{apikey:anon,Authorization:'Bearer '+token,'Content-Type':'multipart/form-data; boundary='+boundary},body,duplex:'half'});
- let data;try{data=await r.json()}catch{}return{ok:r.ok,status:r.status,data,bytesSent:sent,totalBytes};
+  if(sent===0){controller.enqueue(prefix);sent+=prefix.length;}
+  else{const chunk=Buffer.alloc(16*1024,65);controller.enqueue(chunk);sent+=chunk.length;}
+  await new Promise(resolve=>setTimeout(resolve,2));
+ },cancel(){cancelled=true;}});
+ const abort=new AbortController();let timer;
+ const pending=fetch(endpoint,{method:'POST',headers:{apikey:anon,Authorization:'Bearer '+token,'Content-Type':'multipart/form-data; boundary='+boundary},body,duplex:'half',signal:abort.signal})
+  .then(async r=>{let data;try{data=await r.json()}catch{}return{ok:r.ok,status:r.status,data};})
+  .catch(error=>({error:String(error)}));
+ const timeout=new Promise(resolve=>{timer=setTimeout(()=>{abort.abort();resolve({timeout:true});},10000);});
+ const result=await Promise.race([pending,timeout]);clearTimeout(timer);
+ return{...result,bytesSent:sent,cancelled};
 }
 
 async function list(emergency,token,action='list'){
@@ -96,7 +101,7 @@ async function list(emergency,token,action='list'){
  pass('mismatched extension and MIME rejected',(await upload({emergency,token:owner.token,filename:'proof.png'})).status===415);
  pass('oversized evidence rejected',[400,413].includes((await upload({emergency,token:owner.token,bytes:Buffer.alloc(5242881,65)})).status));
  const streamed=await oversizedChunkedUpload(emergency,owner.token);
- pass('chunked multipart body without Content-Length is bounded before form parsing',streamed.status===413&&streamed.bytesSent>0&&streamed.bytesSent<streamed.totalBytes);
+ pass('chunked multipart body without Content-Length is bounded before form parsing',streamed.status===413&&!streamed.timeout&&streamed.bytesSent>0&&streamed.bytesSent<32*1024*1024);
  const afterStream=await snapshot();
  pass('oversized streamed evidence creates no metadata or Storage objects',afterStream.metadata===0&&afterStream.objects===0);
  pass('empty evidence rejected',(await upload({emergency,token:owner.token,bytes:Buffer.alloc(0)})).status===400);
