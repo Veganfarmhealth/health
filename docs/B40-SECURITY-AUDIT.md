@@ -48,9 +48,9 @@
 
 **Expected decision:** Suspension/permanent ban must revoke every existing GoTrue session. Reinstatement changes account status only; it must not recreate old sessions or refresh tokens. The user must authenticate again.
 
-**Correction committed on B-40:** Added `20270101090000_b40_revoke_sessions_on_enforcement.sql`. An AFTER INSERT/UPDATE trigger deletes all `auth.sessions` rows when an account transitions into suspended/permanently banned. Session deletion invalidates the old session and its associated refresh-token lifecycle. Restoring status to active does not recreate a session.
+**Correction committed on B-40:** Added `20270101090000_b40_revoke_sessions_on_enforcement.sql`. An AFTER INSERT/UPDATE trigger deletes all `auth.sessions` rows on every enforcement status transition, including reinstatement. This revokes sessions created before or during suspension and invalidates their refresh-token lifecycle. Restoring status to active does not recreate a session.
 
-**Regression committed on B-40:** Updated `clinical-a-live-session-boundaries.cjs` to exercise suspension and reinstatement through the real administrator RPC using synthetic local users. It checks old JWT denial, refresh-token denial, old JWT remaining denied after reinstatement, fresh password authentication restoring authorized access, and another account remaining unaffected.
+**Regression committed on B-40:** Updated `clinical-a-live-session-boundaries.cjs` to exercise suspension and reinstatement through the real administrator RPC using synthetic local users. It checks old JWT denial, refresh-token denial, login during suspension being denied, sessions and refresh tokens created during suspension being revoked on reinstatement, fresh password authentication restoring authorized access, and another account remaining unaffected.
 
 **Status:** Migration and regression committed; exact-SHA full-history replay and authenticated Storage tests pending. Treat as unresolved until those checks pass.
 
