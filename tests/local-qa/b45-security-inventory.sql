@@ -1,5 +1,3 @@
-\pset format unaligned
-\pset tuples_only on
 -- B-45 catalog-backed security inventory. Run only after the full historical chain
 -- has been replayed into disposable local Supabase. This is read-only catalog SQL.
 with function_rows as (
