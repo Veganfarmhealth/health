@@ -4,6 +4,7 @@
  */
 const assert=require('node:assert/strict'),{randomUUID}=require('node:crypto'),{execFileSync}=require('node:child_process');
 const {chromium}=require('playwright');
+const grantLoopbackAccess=require('./grant-loopback-access.cjs');
 const base='http://127.0.0.1:54321',site='http://127.0.0.1:4173';
 const anon=process.env.QA_ANON_KEY,service=process.env.QA_SERVICE_KEY;
 assert.ok(anon&&service,'Disposable local keys required');
@@ -26,6 +27,7 @@ async function user(label){
 }
 async function browse(browser,who,path,width=390){
  const ctx=await browser.newContext({viewport:{width,height:844},reducedMotion:'reduce'});
+ await grantLoopbackAccess(ctx,site);
  await ctx.route('https://fkktmbffvwyhgcbppwtv.supabase.co/**',r=>r.abort());
  await ctx.route('**/*',async route=>{
   const url=new URL(route.request().url());
