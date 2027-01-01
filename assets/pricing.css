@@ -28,5 +28,8 @@
 .pricing-controls input,.pricing-controls select,.pricing-controls textarea,
 .pricing-admin-form input,.pricing-admin-form select,.pricing-admin-form textarea{min-width:0}
 .pricing-section h2,.pricing-card h3,.pricing-card p,.pricing-note{overflow-wrap:anywhere}
+/* Estimator choices are labels containing inline text rather than h3/p elements.
+   Long legitimate service names must wrap inside their existing grid track. */
+.pricing-compare>.pricing-card{min-width:0;max-width:100%;overflow-wrap:anywhere;word-break:normal;white-space:normal}
 @media(max-width:520px){.pricing-section{padding:14px}.pricing-grid{grid-template-columns:1fr}.pricing-card{padding:16px}.pricing-action{width:100%}}
 @media(prefers-reduced-motion:reduce){.pricing-card{transition:none}.pricing-card:hover{transform:none}}
