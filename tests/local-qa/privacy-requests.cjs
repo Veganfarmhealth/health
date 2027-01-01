@@ -1,5 +1,6 @@
 /* B07 Privacy request lifecycle with real disposable Supabase and JWT RLS. */
 const assert=require('node:assert/strict'),{randomUUID}=require('node:crypto');
+const {upgradeToAal2}=require('./admin-aal2-fixture.cjs');
 const root='http://127.0.0.1:54321',anon=process.env.QA_ANON_KEY,service=process.env.QA_SERVICE_KEY;
 assert.ok(anon&&service);if(process.env.QA_PROJECT_URL&&process.env.QA_PROJECT_URL!==root)throw Error('Hosted DB prohibited');
 let count=0;function pass(n,ok){assert.ok(ok,n);count++;console.log('PASS B07 privacy '+n)}
@@ -21,6 +22,15 @@ async function user(prefix){const email='b07-privacy-'+prefix+'-'+randomUUID()+'
  pass('cross-account request history private',foreign.ok&&foreign.data.length===0);
  pass('duplicate open request of same category blocked',!(await rpc('create_health_privacy_request',input,owner.token)).ok);
  pass('ordinary user cannot read admin review queue',!(await rpc('admin_health_privacy_queue',{p_state:'pending',p_offset:0},outsider.token)).ok);
+ const adminAal1=admin.token;
+ const queueAtAal1=await rpc('admin_health_privacy_queue',{p_state:'pending',p_offset:0},adminAal1);
+ pass('AAL1 platform administrator denied private request queue',!queueAtAal1.ok&&queueAtAal1.data?.code==='42501');
+ const directAtAal1=await api('/rest/v1/health_privacy_requests?select=id&owner_id=eq.'+owner.id,'GET',undefined,adminAal1);
+ pass('AAL1 administrator cannot bypass private queue through table read',directAtAal1.ok&&directAtAal1.data?.length===0);
+ const decisionAtAal1=await rpc('admin_decide_health_privacy_request',{p_request:id,p_decision:'reviewing',p_reason:'Password-only administrator cannot make a privacy decision'},adminAal1);
+ pass('AAL1 administrator denied decision RPC',!decisionAtAal1.ok&&decisionAtAal1.data?.code==='42501');
+ await upgradeToAal2(admin,anon);
+
  const queue=await rpc('admin_health_privacy_queue',{p_state:'pending',p_offset:0},admin.token);
  pass('admin queue sees documented request',queue.ok&&queue.data.requests.some(x=>x.id===id));
  pass('foreign customer cannot cancel request',!(await rpc('cancel_health_privacy_request',{p_request:id},outsider.token)).ok);
