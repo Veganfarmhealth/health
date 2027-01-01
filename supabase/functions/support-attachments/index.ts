@@ -1,43 +1,9 @@
 // B-09 trusted private support attachments. No public URLs or signed URLs.
+import { boundedFormData } from "../_shared/bounded-body.mjs";
 // Deno Edge Function: only here do we inspect actual file bytes.
 import { createClient } from "npm:@supabase/supabase-js@2.49.4";
 
 const bucket="vfh-support-private",limit=5*1024*1024;
-// Bound the actual streamed multipart body, not only the optional client-supplied
-// Content-Length header. This prevents chunked/under-declared uploads from being
-// fully buffered by formData() before the per-file size check.
-async function boundedFormData(request:Request,limit:number):Promise<
- {kind:"ok";form:FormData}|{kind:"too_large"}|{kind:"invalid"}
->{
- if(!request.body)return {kind:"invalid"};
- const reader=request.body.getReader(),chunks:Uint8Array[]=[];
- let total=0;
- try{
-  while(true){
-   const part=await reader.read();
-   if(part.done)break;
-   total+=part.value.byteLength;
-   if(total>limit){
-    void reader.cancel().catch(()=>{});
-    return {kind:"too_large"};
-   }
-   chunks.push(part.value);
-  }
- }catch{
-  return {kind:"invalid"};
- }
- const bytes=new Uint8Array(total);let offset=0;
- for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength;}
- const headers=new Headers(request.headers);
- headers.delete("content-length");
- try{
-  const bounded=new Request(request.url,{method:"POST",headers,body:bytes});
-  return {kind:"ok",form:await bounded.formData()};
- }catch{
-  return {kind:"invalid"};
- }
-}
-
 const allowedOrigins=new Set([
  "https://veganfarmhealth.github.io",
  "http://127.0.0.1:4173",
