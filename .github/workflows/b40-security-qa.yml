@@ -216,7 +216,7 @@ jobs:
 
       - name: Install real browser dependencies
         run: |
-          npm install --no-save --package-lock=false playwright@1.51.1 @axe-core/playwright@4.10.2
+          npm install --no-save --package-lock=false playwright@1.66.1 @axe-core/playwright@4.10.2
           npx playwright install --with-deps chromium webkit
 
       - name: Run real Local Supabase Auth and authorization regressions
