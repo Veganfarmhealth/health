@@ -49,6 +49,21 @@ async function newUser(label){
  const signedMedical=await storage('object/sign/vfh-medical-private/'+medicalPath,'POST',owner.token,
  JSON.stringify({expiresIn:600}),'application/json');
  pass('private medical evidence cannot mint bearer signed URL capability',!signedMedical.ok);
+ // Account suspension must also gate already-issued authenticated Storage sessions.
+ // Use only this disposable local fixture; never write to a hosted project.
+ const suspended=await api('/rest/v1/health_account_enforcements?on_conflict=user_id','POST',{
+  user_id:owner.id,enforcement_status:'suspended',decided_by:other.id,
+  reason:'Synthetic local QA suspension fixture',updated_at:new Date().toISOString()
+ },service);
+ pass('service-role local fixture applies suspension to existing owner account',suspended.ok);
+ pass('suspended but cryptographically valid JWT cannot retrieve private medical bytes',
+  !(await storage('object/authenticated/vfh-medical-private/'+medicalPath,'GET',owner.token)).ok);
+ pass('suspended but cryptographically valid JWT cannot retrieve private recovery bytes',!(await get(owner.token)).ok);
+ const restoredAccount=await api('/rest/v1/health_account_enforcements?user_id=eq.'+owner.id,'PATCH',
+  {enforcement_status:'active',updated_at:new Date().toISOString()},service);
+ pass('local fixture restores account without changing its Auth session',restoredAccount.ok);
+ pass('restored active session can retrieve its own medical bytes',
+  (await storage('object/authenticated/vfh-medical-private/'+medicalPath,'GET',owner.token)).ok);
  const before=await api('/rest/v1/customer_animals?select=id&user_id=eq.'+owner.id,'GET',undefined,owner.token);
  pass('live GoTrue session can read current owner database records',before.ok&&before.data.length===1);
  const result=await api('/auth/v1/logout?scope=global','POST',undefined,owner.token);
