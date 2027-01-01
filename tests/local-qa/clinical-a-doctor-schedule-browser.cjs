@@ -1,5 +1,6 @@
 /* Feature 10: genuine authenticated mobile Chromium clinic doctor allocation + leave. */
 const assert=require('node:assert/strict'),{randomUUID}=require('node:crypto'),{chromium,webkit}=require('playwright');
+const grantLoopbackAccess=require('./grant-loopback-access.cjs');
 const browserEngine=process.env.QA_BROWSER==='webkit'?webkit:chromium;
 const base='http://127.0.0.1:54321',site='http://127.0.0.1:4173',anon=process.env.QA_ANON_KEY,service=process.env.QA_SERVICE_KEY;
 assert.ok(anon&&service,'Disposable local credentials required');
@@ -15,10 +16,11 @@ async function user(label){
  const email='qa-doctor-browser-'+label+'-'+randomUUID()+'@example.invalid',password=randomUUID()+randomUUID();
  const a=await api('/auth/v1/admin/users','POST',{email,password,email_confirm:true},service);assert.ok(a.ok);
  const b=await api('/auth/v1/token?grant_type=password','POST',{email,password});assert.ok(b.ok&&b.data.access_token);
- return{id:a.data.id,token:b.data.access_token,session:b.data};
+ return{id:a.data.id,token:b.data.access_token,session:b.data,email,password};
 }
 async function open(browser,person){
  const ctx=await browser.newContext({viewport:{width:390,height:844},timezoneId:'UTC',reducedMotion:'reduce'});
+ await grantLoopbackAccess(ctx,site);
  await ctx.route('https://fkktmbffvwyhgcbppwtv.supabase.co/**',route=>route.abort());
  await ctx.route('**/*',async route=>{
   const u=new URL(route.request().url());if(u.origin!==site||!(u.pathname.endsWith('.html')||u.pathname.endsWith('.js')))return route.continue();
@@ -41,11 +43,18 @@ async function open(browser,person){
  });
  page.on('console',msg=>{if(msg.text().startsWith('QA lifecycle '))diag('document',{state:msg.text()})});
  await page.goto(site+'/emergency.html',{waitUntil:'domcontentloaded'});
- await page.evaluate(async({base,anon,session})=>{
-  const sdk=await import('https://esm.sh/@supabase/supabase-js@2.49.4');
-  const db=sdk.createClient(base,anon);const r=await db.auth.setSession({access_token:session.access_token,refresh_token:session.refresh_token});
-  if(r.error||!r.data.session)throw Error('Real local Auth session not established');
- },{base,anon,session:person.session});
+ const login=await page.evaluate(async({base,anon,email,password,id})=>{
+  const sdk=await import('https://esm.sh/@supabase/supabase-js@2.121.0');
+  const db=sdk.createClient(base,anon);
+  const result=await db.auth.signInWithPassword({email,password});
+  if(result.error||!result.data.session)return {ok:false,name:result.error?.name||'no-session',code:result.error?.code||'unknown'};
+  const verified=await db.auth.getUser();
+  return {ok:!verified.error&&verified.data.user?.id===id,name:verified.error?.name||'identity-mismatch',code:verified.error?.code||'unknown'};
+ },{base,anon,email:person.email,password:person.password,id:person.id});
+ if(!login.ok){
+  console.error('DOCTOR AUTH DIAGNOSTIC '+JSON.stringify({engine:browserEngine.name(),name:login.name,code:login.code}));
+  throw Error('Genuine local doctor browser password authentication failed');
+ }
  await page.goto(site+'/professional-doctor-schedule.html',{waitUntil:'domcontentloaded'});
  return{ctx,page};
 }
