@@ -2,6 +2,7 @@
  * Disposable local Supabase only. Never contacts a hosted project.
  */
 const assert=require('node:assert/strict'),{randomUUID}=require('node:crypto');
+const {upgradeToAal2}=require('./admin-aal2-fixture.cjs');
 const base='http://127.0.0.1:54321',anon=process.env.QA_ANON_KEY,service=process.env.QA_SERVICE_KEY;
 assert.ok(anon&&service,'Disposable Supabase credentials required');
 if(process.env.QA_PROJECT_URL&&process.env.QA_PROJECT_URL!==base)throw Error('Hosted database forbidden');
@@ -46,6 +47,12 @@ async function user(label){const email='qa-price-'+label+'-'+randomUUID()+'@exam
  if(!created.ok)throw Error('clinic administrator price create failed: HTTP '+created.status+' '+JSON.stringify(created.data).slice(0,500));
  assert.ok(created.data?.length===1,'authorized clinic administrator creates price');
  const priceId=created.data[0].id;
+ const passwordOnlyAdmin=admin.token;
+ const denyApprovalAal1=await api('/rest/v1/rpc/admin_review_pricing_entry','POST',{p_entry_id:priceId,p_approve:true},passwordOnlyAdmin);
+ pass('password-only administrator cannot approve prices',!denyApprovalAal1.ok&&denyApprovalAal1.data?.code==='42501');
+ const privateReadAal1=await api('/rest/v1/pricing_private_reviews?select=entry_id&entry_id=eq.'+priceId,'GET',undefined,passwordOnlyAdmin);
+ pass('AAL1 administrator denied private pricing evidence query',privateReadAal1.ok&&privateReadAal1.data.length===0);
+ await upgradeToAal2(admin,anon);
  const draft=await api('/rest/v1/pricing_entries?select=id,reviewed_at,is_active&id=eq.'+priceId,'GET',undefined,staff.token);
  pass('new clinic price is active but unpublished by default',draft.ok&&draft.data.length===1&&draft.data[0].reviewed_at===null&&draft.data[0].is_active===true);
  const staffEdit=await api('/rest/v1/pricing_entries?select=id,service_name&id=eq.'+priceId,'PATCH',{service_name:'QA consultation updated'},staff.token);
@@ -108,6 +115,8 @@ async function user(label){const email='qa-price-'+label+'-'+randomUUID()+'@exam
  pass('unrelated customer cannot alter discrepancy',!(await api('/rest/v1/pricing_reports?id=eq.'+reportId,'PATCH',{status:'resolved'},other.token)).ok);
  const directModeration=await api('/rest/v1/pricing_reports?id=eq.'+reportId,'PATCH',{status:'reviewed'},admin.token);
  pass('report status cannot be changed through direct Data API update',!directModeration.ok);
+ const unverifiedModeration=await api('/rest/v1/rpc/admin_moderate_pricing_report','POST',{p_report_id:reportId,p_status:'reviewed'},passwordOnlyAdmin);
+ pass('previous AAL1 administrator token cannot moderate reports',!unverifiedModeration.ok&&unverifiedModeration.data?.code==='42501');
  const resolved=await api('/rest/v1/rpc/admin_moderate_pricing_report','POST',{p_report_id:reportId,p_status:'reviewed'},admin.token);
  pass('administrator can moderate discrepancy',resolved.ok);
  const final=await api('/rest/v1/pricing_reports?select=status&id=eq.'+reportId,'GET',undefined,customer.token);
