@@ -110,6 +110,8 @@ jobs:
           timeout --kill-after=10s 240s node tests/local-qa/auth-smoke.cjs
           node --check tests/local-qa/authorization.cjs
           timeout --kill-after=10s 240s node tests/local-qa/authorization.cjs
+          node --check tests/local-qa/clinical-a-live-session-boundaries.cjs
+          timeout --kill-after=10s 240s node tests/local-qa/clinical-a-live-session-boundaries.cjs
 
       - name: Serve disposable website for genuine B-18 browser journeys
         timeout-minutes: 2
