@@ -8,7 +8,9 @@ security definer
 set search_path=''
 as $$
 begin
- if tg_op='INSERT' or old.enforcement_status is distinct from new.enforcement_status then
+ if tg_op='INSERT' then
+  delete from auth.sessions where user_id=new.user_id;
+ elsif old.enforcement_status is distinct from new.enforcement_status then
   -- Revoke on restriction AND on reinstatement. Sessions created while an
   -- account was restricted must not become usable when the status returns active.
   delete from auth.sessions where user_id=new.user_id;
