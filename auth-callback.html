@@ -16,27 +16,55 @@ p{line-height:1.6}a{color:#174d3c}
 <body>
 <main><h1>Completing your secure sign-in</h1><p id="status" role="status" aria-live="polite">Verifying your sign-in link…</p><p><a href="pro.html">Return to professional access</a></p></main>
 <script type="module">
-import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.49.4';
-const endpoint='https://fkktmbffvwyhgcbppwtv.supabase.co';
-const publishableKey='sb_publishable_26iFCMK3wBuxR1kguUBNdw_lrIx9Ed4';
+import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.121.0';
+const query=new URLSearchParams(location.search);
+const localQa=(location.hostname==='127.0.0.1'||location.hostname==='localhost')&&location.port==='4173';
+const localQaKey=query.get('qa_anon');
+const endpoint=localQa?'http://127.0.0.1:54321':'https://fkktmbffvwyhgcbppwtv.supabase.co';
+const publishableKey=localQa?localQaKey:'sb_publishable_26iFCMK3wBuxR1kguUBNdw_lrIx9Ed4';
 const status=document.getElementById('status');
 const hash=new URLSearchParams(location.hash.slice(1));
-const query=new URLSearchParams(location.search);
 const access_token=hash.get('access_token');
 const refresh_token=hash.get('refresh_token');
 const code=query.get('code');
+const requestedFlowId=query.get('sb_flow_id');
+const callbackEndpointHost=new URL(endpoint).hostname;
+const callbackStorageKey=`sb-${callbackEndpointHost.split('.')[0]}-auth-token`;
+const pendingFlowIds=[...new Set(Object.keys(localStorage).map(name=>name.match(/-flow-([A-Za-z0-9_-]{8,64})-code-verifier$/)?.[1]).filter(Boolean))];
+const flowId=requestedFlowId||(pendingFlowIds.length===1?pendingFlowIds[0]:null);
+const ambiguousPkceFlow=!!code&&!requestedFlowId&&pendingFlowIds.length>1;
 const error=hash.get('error')||query.get('error');
+document.documentElement.dataset.authCallbackMode=localQa?'local-qa':'production';
+document.documentElement.dataset.authCallbackCodePresent=String(!!code);
+document.documentElement.dataset.authCallbackFlowId=flowId||'';
+document.documentElement.dataset.authFlowIdSource=requestedFlowId?'redirect':flowId?'single-pending-flow':'legacy-or-missing';
+document.documentElement.dataset.authStoredFlowIds=pendingFlowIds.join(',');
+document.documentElement.dataset.authFlowIdPresent=String(!!flowId);
 history.replaceState(null,'',location.pathname);
-if(error||(!code&&(!access_token||!refresh_token))){
+if(localQa&&(!localQaKey||localQaKey.length<20||localQaKey.length>512)){
+ document.documentElement.dataset.authFailureCode='local_qa_config_missing';
+ status.textContent='Local test sign-in configuration is missing. Request a fresh test link.';
+}else if(error||ambiguousPkceFlow||(!code&&(!access_token||!refresh_token))){
  status.textContent='This sign-in link is invalid or expired. Request a new link from professional access.';
 }else{
  const client=createClient(endpoint,publishableKey,{
-  auth:{detectSessionInUrl:false,persistSession:true,autoRefreshToken:true}
+  auth:{flowType:'pkce',detectSessionInUrl:false,persistSession:true,autoRefreshToken:true,experimental:{appendPkceFlowIdToRedirects:true}}
  });
+ const clientStorageKey=client.auth.storageKey||callbackStorageKey;
+ const verifierSlotKey=flowId?`${clientStorageKey}-flow-${flowId}-code-verifier`:`${clientStorageKey}-code-verifier`;
+ const verifierSlotRaw=localStorage.getItem(verifierSlotKey);
+ let verifierSlotValue=null;try{verifierSlotValue=verifierSlotRaw===null?null:JSON.parse(verifierSlotRaw);}catch{}
+ let verifierFlowIndex=[];try{verifierFlowIndex=JSON.parse(localStorage.getItem(`${clientStorageKey}-flows-code-verifier`)||'[]');}catch{}
+ document.documentElement.dataset.authCallbackEndpointHost=callbackEndpointHost;
+ document.documentElement.dataset.authCallbackStorageKey=clientStorageKey;
+ document.documentElement.dataset.authVerifierSlotPresent=String(verifierSlotRaw!==null);
+ document.documentElement.dataset.authVerifierSlotType=verifierSlotValue===null?'null':Array.isArray(verifierSlotValue)?'array':typeof verifierSlotValue;
+ document.documentElement.dataset.authVerifierSlotLength=String(typeof verifierSlotValue==='string'?verifierSlotValue.length:0);
+ document.documentElement.dataset.authVerifierFlowIndexContains=String(Array.isArray(verifierFlowIndex)&&verifierFlowIndex.includes(flowId));
  try{
   document.documentElement.dataset.authStage='set-session';
   const result=code
-   ?await client.auth.exchangeCodeForSession(code)
+   ?await client.auth.exchangeCodeForSession(code,flowId?{flowId}:undefined)
    :await client.auth.setSession({access_token,refresh_token});
   if(result.error||!result.data?.session){
    document.documentElement.dataset.authFailureKind=result.error?'sdk-error':'missing-session';
