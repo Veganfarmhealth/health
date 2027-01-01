@@ -23,7 +23,7 @@ async function user(label){
 }
 async function sessionPage(browser,person,width=390,route='account.html'){
  const context=await browser.newContext({viewport:{width,height:900},reducedMotion:'reduce'});
- await grantLoopbackAccess(const context=await browser.newContext({viewport:{width,height:900},reducedMotion:'reduce'});,'http://127.0.0.1:4173');
+ await grantLoopbackAccess(context,'http://127.0.0.1:4173');
  await context.route('https://fkktmbffvwyhgcbppwtv.supabase.co/**',route=>route.abort());
  await context.route('**/*',async route=>{
   const u=new URL(route.request().url());

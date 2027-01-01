@@ -18,7 +18,7 @@ async function user(label){
 }
 async function pageFor(browser,who,viewport){
  const context=await browser.newContext({viewport,reducedMotion:'reduce'});
- await grantLoopbackAccess(const context=await browser.newContext({viewport,reducedMotion:'reduce'});,'http://127.0.0.1:4173');
+ await grantLoopbackAccess(context,'http://127.0.0.1:4173');
  await context.route('https://fkktmbffvwyhgcbppwtv.supabase.co/**',r=>r.abort());
  await context.route('**/*',async route=>{
   const u=new URL(route.request().url());

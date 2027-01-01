@@ -26,7 +26,7 @@ async function user(label){
 }
 async function visit(browser,person){
  const context=await browser.newContext({viewport:{width:1440,height:1000},reducedMotion:'reduce'});
- await grantLoopbackAccess(const context=await browser.newContext({viewport:{width:1440,height:1000},reducedMotion:'reduce'});,'http://127.0.0.1:4173');
+ await grantLoopbackAccess(context,'http://127.0.0.1:4173');
  await context.route('https://fkktmbffvwyhgcbppwtv.supabase.co/**',route=>route.abort());
  await context.route('**/*',async route=>{
   const url=new URL(route.request().url());
@@ -146,7 +146,7 @@ async function visit(browser,person){
    pass('unauthorized customer page has no JavaScript exceptions',outsider.errors.length===0);
   }finally{await outsider.context.close()}
   const publicContext=await browser.newContext({viewport:{width:1440,height:1000},reducedMotion:'reduce'});
- await grantLoopbackAccess(const publicContext=await browser.newContext({viewport:{width:1440,height:1000},reducedMotion:'reduce'});,'http://127.0.0.1:4173');
+ await grantLoopbackAccess(publicContext,'http://127.0.0.1:4173');
   await publicContext.route('https://fkktmbffvwyhgcbppwtv.supabase.co/**',route=>route.abort());
   await publicContext.route('**/*',async route=>{
    const url=new URL(route.request().url());

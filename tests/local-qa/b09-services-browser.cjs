@@ -9,7 +9,7 @@ async function api(path,method="GET",body,token=anon){const r=await fetch(root+p
 async function person(label){const email="qa-b09-chromium-"+label+"-"+randomUUID()+"@example.invalid",password=randomUUID()+randomUUID();const a=await api("/auth/v1/admin/users","POST",{email,password,email_confirm:true},service);assert.ok(a.ok&&a.data?.id);const b=await api("/auth/v1/token?grant_type=password","POST",{email,password});assert.ok(b.ok&&b.data?.access_token);return{id:a.data.id,token:b.data.access_token,session:b.data}}
 async function visit(browser,who,path,width=390){
  const ctx=await browser.newContext({viewport:{width,height:900},reducedMotion:"reduce",acceptDownloads:true});
- await grantLoopbackAccess(const ctx=await browser.newContext({viewport:{width,height:900},reducedMotion:"reduce",acceptDownloads:true});,'http://127.0.0.1:4173');
+ await grantLoopbackAccess(ctx,'http://127.0.0.1:4173');
  await ctx.route("https://fkktmbffvwyhgcbppwtv.supabase.co/**",r=>r.abort());
  await ctx.route("**/*",async route=>{
   const u=new URL(route.request().url());if(u.origin!==site||!u.pathname.endsWith(".html"))return route.continue();
