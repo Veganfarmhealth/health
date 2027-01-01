@@ -16,7 +16,7 @@
 <section><h2>Administrative audit</h2><p class="muted">The latest 100 audit events; filtered and paginated locally after administrator authorization.</p><label>Filter audit by account UUID, reviewer UUID, or event status<input id="auditFilter" type="search" autocomplete="off" placeholder="Account, reviewer or status"></label><p id="auditCount" class="muted" role="status" aria-live="polite"></p><div id="audit" aria-live="polite"></div><div class="pager"><button id="auditPrevious" type="button">Previous audit events</button><span id="auditPage" aria-live="polite"></span><button id="auditNext" type="button">Next audit events</button></div></section></div>
 <p class="muted">Never use enforcement as an alternative to clinical continuity of care or legal due process. Account bans do not erase medical histories.</p></main>
 <script type="module">
-import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.49.4';
+import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.121.0';
 const db=createClient('https://fkktmbffvwyhgcbppwtv.supabase.co','sb_publishable_26iFCMK3wBuxR1kguUBNdw_lrIx9Ed4');
 const e=id=>document.getElementById(id),text=(tag,content)=>{const n=document.createElement(tag);n.textContent=content;return n};
 let userId=null,epoch=0;
@@ -62,6 +62,8 @@ async function authorize(g,owner){
  if(u.error||u.data.user?.id!==owner){clear();throw Error('Administrator session changed. Sign in again.');}
  const a=await db.rpc('check_health_admin');if(g!==epoch)return false;
  if(a.error||a.data!==true){clear();throw Error('Administrator authorization required.');}
+ const assurance=await db.auth.mfa.getAuthenticatorAssuranceLevel();if(g!==epoch)return false;
+ if(assurance.error||assurance.data?.currentLevel!=='aal2'){clear();throw Error('Administrator authenticator verification required. Return to Admin Access for MFA.');}
  return true;
 }
 async function load(){
