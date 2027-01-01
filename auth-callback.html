@@ -25,18 +25,20 @@ const query=new URLSearchParams(location.search);
 const access_token=hash.get('access_token');
 const refresh_token=hash.get('refresh_token');
 const code=query.get('code');
+const flowId=query.get('sb_flow_id');
 const error=hash.get('error')||query.get('error');
+document.documentElement.dataset.authFlowIdPresent=String(!!flowId);
 history.replaceState(null,'',location.pathname);
 if(error||(!code&&(!access_token||!refresh_token))){
  status.textContent='This sign-in link is invalid or expired. Request a new link from professional access.';
 }else{
  const client=createClient(endpoint,publishableKey,{
-  auth:{flowType:'pkce',detectSessionInUrl:false,persistSession:true,autoRefreshToken:true}
+  auth:{flowType:'pkce',detectSessionInUrl:false,persistSession:true,autoRefreshToken:true,experimental:{appendPkceFlowIdToRedirects:true}}
  });
  try{
   document.documentElement.dataset.authStage='set-session';
   const result=code
-   ?await client.auth.exchangeCodeForSession(code)
+   ?await client.auth.exchangeCodeForSession(code,flowId?{flowId}:undefined)
    :await client.auth.setSession({access_token,refresh_token});
   if(result.error||!result.data?.session){
    document.documentElement.dataset.authFailureKind=result.error?'sdk-error':'missing-session';
