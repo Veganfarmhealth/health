@@ -3,6 +3,7 @@
  */
 const assert=require('node:assert/strict'),{randomUUID}=require('node:crypto');
 const {chromium}=require('playwright'),AxeBuilder=require('@axe-core/playwright').default;
+const grantLoopbackAccess=require('./grant-loopback-access.cjs');
 const base='http://127.0.0.1:54321',app='http://127.0.0.1:4173',anon=process.env.QA_ANON_KEY,service=process.env.QA_SERVICE_KEY;
 assert.ok(anon&&service);let count=0;
 function pass(name,condition){assert.ok(condition,name);count++;console.log('PASS caregiver browser '+name)}
@@ -54,10 +55,11 @@ async function user(label){
  const email='caregiver-ui-'+label+'-'+randomUUID()+'@example.invalid',password=randomUUID()+randomUUID();
  const a=await api('/auth/v1/admin/users','POST',{email,password,email_confirm:true},service);assert.ok(a.ok);
  const t=await api('/auth/v1/token?grant_type=password','POST',{email,password});assert.ok(t.ok);
- return{id:a.data.id,session:t.data,token:t.data.access_token};
+ return{id:a.data.id,session:t.data,token:t.data.access_token,email,password};
 }
 async function pageFor(browser,who,viewport){
  const context=await browser.newContext({viewport,reducedMotion:'reduce',acceptDownloads:true});
+ await grantLoopbackAccess(context,app);
  await context.route('https://fkktmbffvwyhgcbppwtv.supabase.co/**',route=>route.abort());
  await context.route('**/*',async route=>{
   const u=new URL(route.request().url());
@@ -68,20 +70,20 @@ async function pageFor(browser,who,viewport){
  });
  const page=await context.newPage();
  await page.goto(app+'/emergency.html',{waitUntil:'domcontentloaded'});
- await page.evaluate(async({base,anon,session})=>{
-  const {createClient}=await import('https://esm.sh/@supabase/supabase-js@2.49.4');
+ const failures=[];
+ page.on('requestfailed',req=>{try{const u=new URL(req.url());if(u.origin===base&&u.pathname.startsWith('/auth/v1/'))failures.push({path:u.pathname,reason:req.failure()?.errorText||'unknown'})}catch{}});
+ const login=await page.evaluate(async({base,anon,email,password,id})=>{
+  const {createClient}=await import('https://esm.sh/@supabase/supabase-js@2.121.0');
   const c=createClient(base,anon);
-  const result=await c.auth.setSession({access_token:session.access_token,refresh_token:session.refresh_token});
-  if(result.error||!result.data.session){
-   // Expose only error class/code, never tokens, emails, keys or session bytes.
-   const reason=result.error?.name||'no-session';
-   const code=result.error?.code||'unknown';
-   throw Error('Genuine local session setup failed ('+reason+' / '+code+')');
-  }
+  const result=await c.auth.signInWithPassword({email,password});
+  if(result.error||!result.data.session)return {ok:false,reason:result.error?.name||'no-session',code:result.error?.code||'unknown'};
   const verified=await c.auth.getUser();
-  if(verified.error||verified.data.user?.id!==session.user.id)
-   throw Error('Genuine local Auth user verification failed ('+(verified.error?.code||'unknown')+')');
- },{base,anon,session:who.session});
+  return {ok:!verified.error&&verified.data.user?.id===id,reason:verified.error?.name||'identity-mismatch',code:verified.error?.code||'unknown'};
+ },{base,anon,email:who.email,password:who.password,id:who.id});
+ if(!login.ok){
+  console.error('CAREGIVER AUTH NETWORK '+JSON.stringify({browser:browser.version(),reason:login.reason,code:login.code,failures}));
+  throw Error('Genuine local browser password authentication failed');
+ }
  await page.goto(app+'/caregiver-medical.html',{waitUntil:'domcontentloaded'});
  return {context,page};
 }
