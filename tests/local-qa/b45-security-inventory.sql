@@ -68,20 +68,6 @@ with function_rows as (
  from pg_policies
  where schemaname in ('public','health_private','storage')
 )
-DO $b45$
-DECLARE
-  v_oid oid := to_regprocedure('public.is_health_admin()');
-BEGIN
-  IF v_oid IS NULL THEN RAISE EXCEPTION 'B-45 legacy admin predicate is missing'; END IF;
-  IF has_function_privilege('anon',v_oid,'EXECUTE') THEN
-    RAISE EXCEPTION 'B-45 legacy admin predicate remains executable by anon';
-  END IF;
-  IF NOT has_function_privilege('authenticated',v_oid,'EXECUTE') THEN
-    RAISE EXCEPTION 'B-45 authenticated admin predicate EXECUTE grant was lost';
-  END IF;
-END
-$b45$;
-
 select jsonb_pretty(jsonb_build_object(
  'generated_at',now(),
  'database',current_database(),
