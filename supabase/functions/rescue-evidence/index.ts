@@ -1,7 +1,7 @@
 // B-10 isolated rescue evidence intake. No production activation or downloads.
 import { boundedFormData } from "../_shared/bounded-body.mjs";
 // Inspect bytes in a trusted Edge runtime; private Storage has no user policies.
-import { createClient } from "npm:@supabase/supabase-js@2.49.4";
+import { createClient } from "npm:@supabase/supabase-js@2.121.0";
 
 const bucket="vfh-rescue-evidence-private",maxBytes=5*1024*1024;
 const allowedOrigins=new Set([

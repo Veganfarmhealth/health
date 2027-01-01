@@ -1,7 +1,7 @@
 /* Feature 13: owner-controlled single-attachment caregiver invitations.
  * Only publishable key used. Never cache invitations or store direct file links.
  */
-import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.49.4';
+import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.121.0';
 const db=createClient('https://fkktmbffvwyhgcbppwtv.supabase.co','sb_publishable_26iFCMK3wBuxR1kguUBNdw_lrIx9Ed4');
 const e=id=>document.getElementById(id);
 const n=(tag,value)=>{const el=document.createElement(tag);el.textContent=value;return el};

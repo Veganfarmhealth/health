@@ -1,7 +1,7 @@
 // B-09 trusted private support attachments. No public URLs or signed URLs.
 import { boundedFormData } from "../_shared/bounded-body.mjs";
 // Deno Edge Function: only here do we inspect actual file bytes.
-import { createClient } from "npm:@supabase/supabase-js@2.49.4";
+import { createClient } from "npm:@supabase/supabase-js@2.121.0";
 
 const bucket="vfh-support-private",limit=5*1024*1024;
 const allowedOrigins=new Set([

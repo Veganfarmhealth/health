@@ -3,7 +3,8 @@
 **Repository:** `Veganfarmhealth/health`  
 **Branch:** `veganfarm-b40-security-hardening`  
 **Initial baseline:** `816a7a690a4b3234d9e0293235a5aeada25d8b08`  
-**Latest exact-commit B-45 source regression:** `393c585158f516c5c7eb96ad34172db67007feaf`  
+**Previously verified B-45 database/security baseline:** `393c585158f516c5c7eb96ad34172db67007feaf`  
+**Current SDK security hardening:** all eight pinned Supabase JS imports upgraded to `2.121.0`; exact commit and QA run are recorded in the branch history.  
 **Production main:** `b82d8128e0ca3fc776cfd4adc68c29f5da282e67`  
 **Developer C certification branch:** `46407e321a674eb40296e7e63ce6bba8be5c1ef8`  
 **Preserved B-31 branch:** `698517d46060f4c43f945fc67e6ed1f785b9236e`  
@@ -216,10 +217,16 @@ All results are from disposable local Supabase and synthetic data. They do not c
 ### Remaining release blockers
 
 1. Exhaustive ten-role CRUD tests across every sensitive table and Storage object remain incomplete.
-2. Dependency advisory review and full repository/git-history secret scan remain outstanding.
+2. Full repository dependency inventory, external CDN review and full git-history secret scan remain outstanding; the Supabase SDK transitive tree now receives a CI advisory check.
 3. Deployed CSP, HSTS, Referrer-Policy, frame policy, cache-control and CORS response verification remain outstanding.
 4. Audit tamper-path and download telemetry tests remain outstanding.
 5. Disposable backup/restore, migration rollback and recovery rehearsal remain outstanding.
 6. Developer C must independently accept the exact B-45 source SHA and evidence package.
 
 **B-45 decision remains NO-GO / NOT SECURITY CERTIFIED.**
+
+### Dependency advisory remediation — CVE-2025-48370
+
+The repository pinned Supabase JS 2.49.4 in six browser assets and two Edge Functions. The GitHub-reviewed advisory GHSA-8r88-6cj9-9fh5 affects Supabase auth-js versions through 2.69.1 and identifies 2.70.0 as the patched version. The vulnerable API surface is the Auth admin user/factor methods; no calls to getUserById, deleteUser, updateUserById, listFactors or deleteFactor were found in the repository's five Edge Function TypeScript entry points, so no current application call path was identified. This does not make an outdated transitive dependency acceptable.
+
+B-45 upgrades all eight imports to Supabase JS 2.121.0. The full security workflow now resolves the actual transitive auth-js package, fails if it is below 2.70.0, and runs npm audit against the SDK dependency tree with high/critical severity as the blocking threshold. The repository still has no package manifest or lockfile, so this CI check covers the pinned SDK dependency tree rather than every possible external CDN asset.

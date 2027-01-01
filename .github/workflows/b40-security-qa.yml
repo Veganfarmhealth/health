@@ -126,6 +126,21 @@ jobs:
         with:
           node-version: '22'
 
+      - name: Verify patched Supabase JS dependency tree
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk_imports=$(grep -Rho '@supabase/supabase-js@2.121.0' assets supabase/functions | wc -l | tr -d ' ')
+          test "$sdk_imports" -eq 8
+          tmpdir=$(mktemp -d)
+          cd "$tmpdir"
+          npm init -y >/dev/null
+          npm install --ignore-scripts --no-audit @supabase/supabase-js@2.121.0
+          auth_js_version=$(node -p "require('./node_modules/@supabase/auth-js/package.json').version")
+          node -e 'const [major,minor]=process.argv[1].split(".").map(Number); if(major<2 || (major===2 && minor<70)){console.error("Unpatched @supabase/auth-js: "+process.argv[1]);process.exit(1)}' "$auth_js_version"
+          npm audit --omit=dev --audit-level=high
+          echo "Supabase JS 2.121.0 resolved auth-js $auth_js_version; no high/critical dependency advisories." >> "$GITHUB_STEP_SUMMARY"
+
       - name: Start only the repository's local Edge Functions
         shell: bash
         run: |

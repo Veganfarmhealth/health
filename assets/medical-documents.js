@@ -1,7 +1,7 @@
 /* Feature 13 Stage 1A: private medical documents for owned animals only.
  * No signed URLs, public uploads, automatic clinic sharing or clinical interpretation.
  */
-import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.49.4';
+import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.121.0';
 import {verifyMedicalFile} from './medical-file-validation.mjs';
 const db=createClient('https://fkktmbffvwyhgcbppwtv.supabase.co','sb_publishable_26iFCMK3wBuxR1kguUBNdw_lrIx9Ed4');
 const bucket='vfh-medical-private', e=id=>document.getElementById(id);

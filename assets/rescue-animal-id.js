@@ -1,7 +1,7 @@
 /* Ownerless rescue identity, privacy-safe user interface.
  * Uses authenticated RPCs; never creates ownership, appointment or medical sharing locally.
  */
-import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.49.4';
+import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.121.0';
 const db=createClient('https://fkktmbffvwyhgcbppwtv.supabase.co','sb_publishable_26iFCMK3wBuxR1kguUBNdw_lrIx9Ed4');
 const e=id=>document.getElementById(id);
 let uid=null,registrationNonce=null;

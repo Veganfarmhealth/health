@@ -1,5 +1,5 @@
 /* Private owner referral UI. No medical-file disclosure and no privileged client credentials. */
-import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.49.4';
+import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.121.0';
 const db=createClient('https://fkktmbffvwyhgcbppwtv.supabase.co','sb_publishable_26iFCMK3wBuxR1kguUBNdw_lrIx9Ed4');
 const el=id=>document.getElementById(id);
 const add=(tag,txt)=>{const n=document.createElement(tag);n.textContent=txt;return n};
