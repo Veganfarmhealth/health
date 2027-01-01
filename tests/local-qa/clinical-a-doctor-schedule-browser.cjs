@@ -37,6 +37,8 @@ async function open(browser,person){
  return{ctx,page};
 }
 const future=h=>new Date(Date.now()+h*3600000).toISOString();
+// datetime-local values are clinic-local IST, even though this browser runs in UTC.
+const futureIst=h=>new Date(Date.now()+h*3600000+330*60000).toISOString().slice(0,16);
 (async()=>{
  const [vet,reception,outsider]=await Promise.all(['veterinarian','reception','stranger'].map(user));
  const now=new Date().toISOString();
@@ -75,8 +77,8 @@ const future=h=>new Date(Date.now()+h*3600000).toISOString();
   const doctor=await open(browser,vet);try{
    const page=doctor.page;await page.locator('#workspace').waitFor({state:'visible',timeout:30000});
    await page.waitForFunction(()=>document.querySelectorAll('#leaveDoctor option').length>0,{timeout:30000});
-   await page.locator('#leaveStart').fill(new Date(Date.now()+2.5*3600000).toISOString().slice(0,16));
-   await page.locator('#leaveEnd').fill(new Date(Date.now()+4*3600000).toISOString().slice(0,16));
+   await page.locator('#leaveStart').fill(futureIst(2.5));
+   await page.locator('#leaveEnd').fill(futureIst(4));
    await page.locator('#leaveNote').fill('Synthetic doctor absence; no actual patient affected');
    await page.locator('#leaveSave').click();
    await page.getByText('Doctor leave recorded; unbooked overlapping slots closed.').waitFor({timeout:30000});
