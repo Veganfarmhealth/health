@@ -72,7 +72,15 @@ async function pageFor(browser,who,viewport){
   const {createClient}=await import('https://esm.sh/@supabase/supabase-js@2.49.4');
   const c=createClient(base,anon);
   const result=await c.auth.setSession({access_token:session.access_token,refresh_token:session.refresh_token});
-  if(result.error||!result.data.session)throw Error('Genuine local session setup failed');
+  if(result.error||!result.data.session){
+   // Expose only error class/code, never tokens, emails, keys or session bytes.
+   const reason=result.error?.name||'no-session';
+   const code=result.error?.code||'unknown';
+   throw Error('Genuine local session setup failed ('+reason+' / '+code+')');
+  }
+  const verified=await c.auth.getUser();
+  if(verified.error||verified.data.user?.id!==session.user.id)
+   throw Error('Genuine local Auth user verification failed ('+(verified.error?.code||'unknown')+')');
  },{base,anon,session:who.session});
  await page.goto(app+'/caregiver-medical.html',{waitUntil:'domcontentloaded'});
  return {context,page};
