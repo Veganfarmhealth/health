@@ -127,8 +127,6 @@ jobs:
           echo "::add-mask::$ANON_KEY"
           echo "::add-mask::$SERVICE_ROLE_KEY"
           export QA_ANON_KEY="$ANON_KEY" QA_SERVICE_KEY="$SERVICE_ROLE_KEY" QA_PROJECT_URL="http://127.0.0.1:54321"
-          node --check tests/local-qa/auth-smoke.cjs
-          timeout --kill-after=10s 240s node tests/local-qa/auth-smoke.cjs
           node --check tests/local-qa/authorization.cjs
           timeout --kill-after=10s 240s node tests/local-qa/authorization.cjs
           node --check tests/local-qa/clinical-a-live-session-boundaries.cjs
@@ -156,6 +154,18 @@ jobs:
           echo "::add-mask::$SERVICE_ROLE_KEY"
           export QA_ANON_KEY="$ANON_KEY" QA_SERVICE_KEY="$SERVICE_ROLE_KEY" QA_PROJECT_URL="http://127.0.0.1:54321" QA_BROWSER=webkit
           timeout --kill-after=10s 240s node tests/local-qa/b18-login-role-browser.cjs
+ 
+      - name: Mandatory genuine Mailpit PKCE callback acceptance
+        shell: bash
+        run: |
+          set -euo pipefail
+          set +x
+          eval "$(supabase status -o env)"
+          echo "::add-mask::$ANON_KEY"
+          echo "::add-mask::$SERVICE_ROLE_KEY"
+          export QA_ANON_KEY="$ANON_KEY" QA_SERVICE_KEY="$SERVICE_ROLE_KEY" QA_PROJECT_URL="http://127.0.0.1:54321"
+          node --check tests/local-qa/auth-smoke.cjs
+          timeout --kill-after=10s 240s node tests/local-qa/auth-smoke.cjs
 
       - name: Stop disposable services
         if: always()
