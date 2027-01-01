@@ -39,6 +39,7 @@ on:
       - 'tests/local-qa/historical-foundation.sql'
       - 'tests/local-qa/auth-smoke.cjs'
       - 'tests/local-qa/authorization.cjs'
+      - 'tests/local-qa/clinical-a-live-session-boundaries.cjs'
   workflow_dispatch:
 
 permissions:
