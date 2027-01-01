@@ -165,6 +165,11 @@ async function openPro(browser,person){
    await p.page.locator('#denied').waitFor({state:'visible',timeout:30000});
    pass('customer without clinic membership is denied professional dashboard',await p.page.locator('#portal').isHidden());
   }finally{await p.ctx.close();}
- }finally{await browser.close();}
+ }finally{
+  // Drain/remove outstanding network routes before closing WebKit. A page may
+  // navigate while a route.fetch callback is still awaiting its response.
+  await Promise.all(browser.contexts().map(ctx=>ctx.unrouteAll({behavior:'ignoreErrors'})));
+  await browser.close();
+ }
  console.log('B18 LOGIN ROLE ASSERTIONS '+passed+' PASSED ('+(process.env.QA_BROWSER||'chromium')+')');
 })().catch(error=>{console.error('FAIL B18 '+String(error.stack||error));process.exitCode=1;});
