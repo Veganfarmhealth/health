@@ -101,10 +101,23 @@ const futureIst=h=>new Date(Date.now()+h*3600000+330*60000).toISOString().slice(
    const leaveButton=page.locator('#leaveSave');
    console.log('DOCTOR LEAVE PRE-SCROLL '+JSON.stringify(await page.evaluate(()=>({visibility:document.visibilityState,workspaceHidden:document.querySelector('#workspace').hidden,doctorOptions:document.querySelector('#leaveDoctor').options.length,disabled:document.querySelector('#leaveSave').disabled,valid:document.querySelector('#leaveForm').checkValidity()}))));
    pass('leave form remains authorized and valid after date entry',await page.locator('#leaveDoctor').inputValue()===vet.id&&await leaveButton.isEnabled()&&await page.locator('#leaveForm').evaluate(form=>form.checkValidity()));
+   async function geometry(stage){
+    const snapshot=await page.evaluate(()=>{
+     const el=document.querySelector('#leaveSave'),rect=n=>{const r=n.getBoundingClientRect();return{x:r.x,y:r.y,width:r.width,height:r.height}};
+     const ancestors=[];for(let n=el;n;n=n.parentElement){const c=getComputedStyle(n);ancestors.push({tag:n.tagName,id:n.id,rect:rect(n),display:c.display,visibility:c.visibility,overflowY:c.overflowY,position:c.position,transform:c.transform,scrollTop:n.scrollTop,scrollHeight:n.scrollHeight,clientHeight:n.clientHeight});}
+     return{path:location.pathname,visibility:document.visibilityState,connected:!!el?.isConnected,disabled:el?.disabled,scrollX,scrollY,innerWidth,innerHeight,activeElement:document.activeElement?.id,viewport:visualViewport?{width:visualViewport.width,height:visualViewport.height,offsetTop:visualViewport.offsetTop}:null,ancestors};
+    });
+    console.log('DOCTOR LEAVE GEOMETRY '+stage+' '+JSON.stringify(snapshot));
+    return snapshot;
+   }
+   await geometry('before-scroll');
    await page.evaluate(()=>{document.documentElement.style.scrollBehavior='auto';document.querySelector('#leaveSave').scrollIntoView({block:'center',behavior:'auto'});});
+   await geometry('after-scroll');
    await page.waitForTimeout(150);
+   await geometry('before-first-bounding-box');
    const leaveBoxBefore=await leaveButton.boundingBox();
    await page.waitForTimeout(80);
+   await geometry('before-second-bounding-box');
    const leaveBoxAfter=await leaveButton.boundingBox();
    console.log('DOCTOR LEAVE BUTTON WEBKIT STABILITY '+JSON.stringify({before:leaveBoxBefore,after:leaveBoxAfter}));
    pass('doctor leave action settles in mobile viewport',!!leaveBoxBefore&&!!leaveBoxAfter&&Math.abs(leaveBoxBefore.x-leaveBoxAfter.x)<0.5&&Math.abs(leaveBoxBefore.y-leaveBoxAfter.y)<0.5);
