@@ -32,7 +32,7 @@ async function upload({emergency,token,key=randomUUID(),bytes=validPdf,mime='app
  return{ok:r.ok,status:r.status,data};
 }
 async function oversizedChunkedUpload(emergency,token){
- const boundary='----vfh-b40-'+randomUUID(),totalBytes=8*1024*1024;
+ const boundary='----vfh-b40-'+randomUUID(),totalBytes=5*1024*1024+128*1024;
  const prefix=Buffer.from('--'+boundary+'\r\nContent-Disposition: form-data; name="emergency"\r\n\r\n'+emergency+
   '\r\n--'+boundary+'\r\nContent-Disposition: form-data; name="request_key"\r\n\r\n'+randomUUID()+
   '\r\n--'+boundary+'\r\nContent-Disposition: form-data; name="description"\r\n\r\nOversized synthetic streaming upload test'+
