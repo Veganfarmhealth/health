@@ -31,6 +31,17 @@ async function upload({emergency,token,key=randomUUID(),bytes=validPdf,mime='app
  let data;try{data=await r.json()}catch{}
  return{ok:r.ok,status:r.status,data};
 }
+async function oversizedChunkedUpload(emergency,token){
+ const boundary='----vfh-b40-'+randomUUID();
+ const prefix=Buffer.from('--'+boundary+'\\r\\nContent-Disposition: form-data; name="emergency"\\r\\n\\r\\n'+emergency+
+  '\\r\\n--'+boundary+'\\r\\nContent-Disposition: form-data; name="request_key"\\r\\n\\r\\n'+randomUUID()+
+  '\\r\\n--'+boundary+'\\r\\nContent-Disposition: form-data; name="description"\\r\\n\\r\\nOversized synthetic streaming upload test'+
+  '\\r\\n--'+boundary+'\\r\\nContent-Disposition: form-data; name="file"; filename="proof.pdf"\\r\\nContent-Type: application/pdf\\r\\n\\r\\n');
+ const suffix=Buffer.from('\\r\\n--'+boundary+'--\\r\\n');let sent=0;
+ const body=new ReadableStream({start(controller){controller.enqueue(prefix);for(let i=0;i<6;i++){controller.enqueue(Buffer.alloc(1024*1024,65));sent+=1024*1024;}controller.enqueue(suffix);controller.close();}});
+ const r=await fetch(endpoint,{method:'POST',headers:{apikey:anon,Authorization:'Bearer '+token,'Content-Type':'multipart/form-data; boundary='+boundary},body,duplex:'half'});
+ let data;try{data=await r.json()}catch{}return{ok:r.ok,status:r.status,data,bytesSent:sent};
+}
 async function list(emergency,token,action='list'){
  const r=await fetch(endpoint+'?'+new URLSearchParams({emergency,action}),{
   headers:{apikey:anon,Authorization:'Bearer '+token}});
@@ -79,6 +90,10 @@ async function list(emergency,token,action='list'){
  pass('invalid actual file signature rejected',(await upload({emergency,token:owner.token,bytes:Buffer.from('not a PDF')})).status===415);
  pass('mismatched extension and MIME rejected',(await upload({emergency,token:owner.token,filename:'proof.png'})).status===415);
  pass('oversized evidence rejected',[400,413].includes((await upload({emergency,token:owner.token,bytes:Buffer.alloc(5242881,65)})).status));
+ const streamed=await oversizedChunkedUpload(emergency,owner.token);
+ pass('chunked multipart body without Content-Length is bounded before form parsing',streamed.status===413&&streamed.bytesSent>=6*1024*1024);
+ const afterStream=await snapshot();
+ pass('oversized streamed evidence creates no metadata or Storage objects',afterStream.metadata===0&&afterStream.objects===0);
  pass('empty evidence rejected',(await upload({emergency,token:owner.token,bytes:Buffer.alloc(0)})).status===400);
  pass('declared MIME mismatch rejected',(await upload({emergency,token:owner.token,mime:'image/png'})).status===415);
  pass('truncated PNG rejected',(await upload({emergency,token:owner.token,bytes:Buffer.from([137,80,78,71,13,10,26,10]),mime:'image/png',filename:'proof.png'})).status===415);
