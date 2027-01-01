@@ -81,6 +81,7 @@ async function login(page,email){
 }
 function mark(label){console.log('PASS genuine local-browser '+label)}
 async function main(){
+ for(const engine of [chromium,webkit]){
  const owner=await user('owner'),vet=await user('vet'),customer=await user('customer');
  const now=new Date().toISOString();
  const inserted=await req('/rest/v1/clinics?select=*','POST',[{
@@ -97,7 +98,6 @@ async function main(){
   {clinic_id:clinic.id,user_id:owner.id,professional_role:'clinic_owner'},
   {clinic_id:clinic.id,user_id:vet.id,professional_role:'veterinarian'}
  ],true);
- for(const engine of [chromium,webkit]){
  const browser=await engine.launch({headless:true});
  console.log('Browser: '+engine.name());
  try{
