@@ -34,6 +34,8 @@ const action=(actor,target,status,reason)=>rpc('decide_health_account_enforcemen
  const initialAdminAal1=admin.token,initialSeniorAal1=senior.token;
  const aal1Decision=await action(admin,target,'suspended','Password only administrator must not restrict an account');
  pass('AAL1 platform administrator cannot modify account enforcement',!aal1Decision.ok&&aal1Decision.data?.code==='42501');
+ const aal1SeniorDecision=await action(senior,target,'permanently_banned','Senior administrator cannot act with only a password');
+ pass('senior account reviewer must also satisfy AAL2',!aal1SeniorDecision.ok&&aal1SeniorDecision.data?.code==='42501');
  const aal1AdminRead=await api('/rest/v1/health_account_enforcement_audit?select=id','GET',undefined,initialAdminAal1);
  pass('AAL1 platform administrator cannot browse enforcement audit',aal1AdminRead.ok&&aal1AdminRead.data?.length===0);
  await upgradeToAal2(admin,anon);
@@ -89,6 +91,10 @@ const action=(actor,target,status,reason)=>rpc('decide_health_account_enforcemen
  pass('direct status update bypass is forbidden',!direct.ok);
  const auditAdmin=await api('/rest/v1/health_account_enforcement_audit?select=actor_id,next_status,reason&user_id=eq.'+target.id,'GET',undefined,admin.token);
  pass('administrator audit records actor status and reason',auditAdmin.ok&&auditAdmin.data?.length===1&&auditAdmin.data[0].actor_id===admin.id&&auditAdmin.data[0].next_status==='suspended');
+ const deniedAuditAfterWrite=await api('/rest/v1/health_account_enforcement_audit?select=id&user_id=eq.'+target.id,'GET',undefined,initialAdminAal1);
+ pass('AAL1 admin cannot read existing enforcement audit',deniedAuditAfterWrite.ok&&deniedAuditAfterWrite.data.length===0);
+ const deniedStateAfterWrite=await api('/rest/v1/health_account_enforcements?select=user_id&user_id=eq.'+target.id,'GET',undefined,initialAdminAal1);
+ pass('AAL1 admin cannot read existing enforcement state',deniedStateAfterWrite.ok&&deniedStateAfterWrite.data.length===0);
  pass('ordinary admin cannot impose permanent restriction after suspension',!(await action(admin,target,'permanently_banned','Senior-only permanent ban attempt is rejected')).ok);
  const permanent=await action(senior,target,'permanently_banned','Independent senior review confirms a permanently banned account');
  pass('separately authorized senior administrator imposes permanent ban',permanent.ok&&permanent.data===true);
