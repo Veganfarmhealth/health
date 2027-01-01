@@ -63,12 +63,19 @@ async function newUser(label){
  pass('suspended but cryptographically valid JWT cannot retrieve private recovery bytes',!(await get(owner.token)).ok);
  const staleRefresh=await api('/auth/v1/token?grant_type=refresh_token','POST',{refresh_token:owner.refresh});
  pass('suspension revokes the previously issued refresh token',!staleRefresh.ok);
+ const loginWhileSuspended=await api('/auth/v1/token?grant_type=password','POST',{email:owner.email,password:owner.password});
+ assert.ok(loginWhileSuspended.ok&&loginWhileSuspended.data.access_token,'Synthetic login during suspension');
+ const restrictedRead=await api('/rest/v1/customer_animals?select=id&user_id=eq.'+owner.id,'GET',undefined,loginWhileSuspended.data.access_token);
+ pass('a session created during suspension is denied private data',restrictedRead.ok&&restrictedRead.data.length===0);
  const restoredAccount=await api('/rest/v1/rpc/decide_health_account_enforcement','POST',{
   p_target_user:owner.id,p_new_status:'active',
   p_reason:'Synthetic QA reinstatement requires fresh authentication'
  },other.token);
  pass('authorized administrator restores account status without recreating sessions',restoredAccount.ok&&restoredAccount.data===true);
  pass('restored account old pre-suspension JWT remains revoked',!(await storage('object/authenticated/vfh-medical-private/'+medicalPath,'GET',owner.token)).ok);
+ pass('session created during suspension is revoked on reinstatement',!(await storage('object/authenticated/vfh-medical-private/'+medicalPath,'GET',loginWhileSuspended.data.access_token)).ok);
+ const duringRefresh=await api('/auth/v1/token?grant_type=refresh_token','POST',{refresh_token:loginWhileSuspended.data.refresh_token});
+ pass('refresh token created during suspension is revoked on reinstatement',!duringRefresh.ok);
  const reauthenticated=await api('/auth/v1/token?grant_type=password','POST',{email:owner.email,password:owner.password});
  assert.ok(reauthenticated.ok&&reauthenticated.data.access_token,'Fresh authentication after reinstatement');
  const activeToken=reauthenticated.data.access_token;
