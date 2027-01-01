@@ -124,6 +124,20 @@ const rpc=(name,args,token)=>req('/rest/v1/rpc/'+name,'POST',args,token);
  pass('terminal queue entries cannot be recalled',!(await rpc('transition_clinic_queue',{p_queue_id:qid,p_next_status:'called',p_version:3},staff.token)).ok);
  const elevate=await rpc('set_clinic_queue_priority',{p_queue_id:w.data.queue_id,p_emergency:true,p_version:0},staff.token);
  pass('authorized emergency reprioritization',elevate.ok&&elevate.data===1);
+ // Service-role writes below are synthetic local fixtures only. Exercise the actual
+ // existing receptionist JWT after suspension, including SECURITY DEFINER RPC callers.
+ const suspended=await req('/rest/v1/health_account_enforcements?on_conflict=user_id','POST',{
+  user_id:staff.id,enforcement_status:'suspended',decided_by:foreign.id,
+  reason:'Synthetic local queue suspension fixture',updated_at:new Date().toISOString()
+ },service);
+ pass('local synthetic fixture suspends current receptionist account',suspended.ok);
+ pass('suspended receptionist cannot clear or change emergency queue priority with old JWT',
+  !(await rpc('set_clinic_queue_priority',{p_queue_id:w.data.queue_id,p_emergency:false,p_version:1},staff.token)).ok);
+ pass('suspended receptionist cannot call next queue through SECURITY DEFINER RPC',
+  !(await rpc('call_next_clinic_queue',{p_clinic_id:a.id},staff.token)).ok);
+ const restored=await req('/rest/v1/health_account_enforcements?user_id=eq.'+staff.id,'PATCH',
+  {enforcement_status:'active',updated_at:new Date().toISOString()},service);
+ pass('local synthetic fixture restores receptionist account',restored.ok);
  const donePosition=await rpc('my_clinic_queue_positions',{},customer.token);
  pass('completed consultation never advertises a waiting position',donePosition.ok&&donePosition.data.length===1&&donePosition.data[0].waiting_position===null);
  pass('outsider cannot mark emergency',!(await rpc('set_clinic_queue_priority',{p_queue_id:w.data.queue_id,p_emergency:false,p_version:1},guest.token)).ok);
