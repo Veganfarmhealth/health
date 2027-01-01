@@ -8,8 +8,9 @@ security definer
 set search_path=''
 as $$
 begin
- if new.enforcement_status in ('suspended','permanently_banned')
-   and (tg_op='INSERT' or old.enforcement_status is distinct from new.enforcement_status) then
+ if tg_op='INSERT' or old.enforcement_status is distinct from new.enforcement_status then
+  -- Revoke on restriction AND on reinstatement. Sessions created while an
+  -- account was restricted must not become usable when the status returns active.
   delete from auth.sessions where user_id=new.user_id;
  end if;
  return new;
@@ -29,4 +30,4 @@ for each row
 execute function health_private.revoke_sessions_on_account_restriction();
 
 comment on function health_private.revoke_sessions_on_account_restriction() is
- 'B-40: suspended/permanently banned accounts lose all existing GoTrue sessions and refresh tokens. Restoring account status never recreates those sessions; fresh authentication is required.';
+ 'B-40: every account-enforcement status transition revokes all GoTrue sessions and refresh tokens. Reinstatement never revives pre-existing or during-suspension sessions; fresh authentication is required.';
