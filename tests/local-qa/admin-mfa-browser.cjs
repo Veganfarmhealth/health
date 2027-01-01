@@ -9,6 +9,7 @@ const grantLoopbackAccess=require('./grant-loopback-access.cjs');
 const site='http://127.0.0.1:4173',api='http://127.0.0.1:54321';
 const hosted='https://fkktmbffvwyhgcbppwtv.supabase.co';
 const anon=process.env.QA_ANON_KEY,service=process.env.QA_SERVICE_KEY;
+const checkDiscovery=process.env.QA_ADMIN_AAL2_DISCOVERY==='1';
 if(!anon||!service||process.env.QA_PROJECT_URL&&process.env.QA_PROJECT_URL!==api)
  throw Error('Local-only administrator MFA browser test');
 let count=0;
@@ -39,7 +40,7 @@ async function context(browser){
  await grantLoopbackAccess(ctx,site);
  await ctx.route('**/*',async route=>{
   const u=new URL(route.request().url());
-  if(u.origin===site&&u.pathname==='/admin.html'){
+  if(u.origin===site&&(u.pathname==='/admin.html'||u.pathname==='/admin-account-discovery.html')){
    const real=await fetch(u.href);const source=await real.text();
    const html=source.replaceAll(hosted,api).replace(/sb_publishable_[A-Za-z0-9_-]+/g,anon);
    return route.fulfill({status:real.status,contentType:'text/html',body:html});
@@ -64,6 +65,13 @@ async function password(page,user){
    await password(one.page,first);
    await one.page.locator('#mfaGate').waitFor({state:'visible',timeout:30000});
    pass('AAL1 administrator cannot see privileged workspace',await one.page.locator('#panel').isHidden());
+   if(checkDiscovery){
+    await one.page.goto(site+'/admin-account-discovery.html',{waitUntil:'domcontentloaded'});
+    await one.page.getByText('Administrator authenticator verification required.',{exact:false}).waitFor({timeout:20000});
+    pass('AAL1 admin blocked by protected account discovery UI',await one.page.locator('#workspace').isHidden());
+    await one.page.goto(site+'/admin.html',{waitUntil:'domcontentloaded'});
+    await one.page.locator('#mfaGate').waitFor({state:'visible',timeout:20000});
+   }
    await one.page.locator('#mfaEnroll').click();
    await one.page.locator('#mfaSecret').waitFor({state:'visible',timeout:20000});
    const secretText=await one.page.locator('#mfaSecret').innerText();
@@ -84,6 +92,13 @@ async function password(page,user){
     if(result.error)throw result.error;return result.data.currentLevel;
    },{api,anon});
    pass('verified administrator browser session actually has AAL2',aal==='aal2');
+   if(checkDiscovery){
+    await one.page.goto(site+'/admin-account-discovery.html',{waitUntil:'domcontentloaded'});
+    await one.page.getByText('Authorized registered-account search completed.').waitFor({timeout:30000});
+    pass('AAL2 admin may read server-filtered account directory',await one.page.locator('#workspace').isVisible()&&await one.page.locator('#count').innerText()!=='');
+    await one.page.goto(site+'/admin.html',{waitUntil:'domcontentloaded'});
+    await one.page.locator('#panel').waitFor({state:'visible',timeout:30000});
+   }
    await one.page.reload({waitUntil:'domcontentloaded'});
    await one.page.locator('#panel').waitFor({state:'visible',timeout:30000});
    pass('reload retains authenticated AAL2 session',true);
