@@ -43,7 +43,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: b40-security-qa-${{ github.ref }}
+  group: b40-security-qa-v2-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
