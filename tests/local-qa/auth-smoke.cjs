@@ -27,6 +27,9 @@ async function api(path, body, token=key, method='POST', apikey=key) {
   const browser=await chromium.launch();
   try{
    const page=await browser.newPage();
+   const otpNetwork={failed:[],responses:[]};
+   page.on('requestfailed',request=>{const u=new URL(request.url());if(u.origin===base)otpNetwork.failed.push({method:request.method(),path:u.pathname,error:request.failure()?.errorText||'unknown'});});
+   page.on('response',response=>{const u=new URL(response.url());if(u.origin===base&&u.pathname.startsWith('/auth/v1/'))otpNetwork.responses.push({status:response.status(),path:u.pathname,allowOrigin:response.headers()['access-control-allow-origin']||null,allowHeaders:response.headers()['access-control-allow-headers']||null});});
    await page.route('**/*',async route=>{
     const target=new URL(route.request().url());
     if(target.origin==='http://127.0.0.1:4173' && target.pathname.endsWith('.html')){
@@ -41,17 +44,20 @@ async function api(path, body, token=key, method='POST', apikey=key) {
    });
    await page.goto('http://127.0.0.1:4173/tests/local-qa/auth-smoke-browser.html',{waitUntil:'domcontentloaded'});
    const otp=await page.evaluate(async({root,anon,email})=>{
-    const{createClient}=await import('https://esm.sh/@supabase/supabase-js@2.121.0');
-    const client=createClient(root,anon,{auth:{flowType:'pkce',experimental:{appendPkceFlowIdToRedirects:true}}});
-    const{data,error}=await client.auth.signInWithOtp({
-     email,options:{emailRedirectTo:'http://127.0.0.1:4173/auth-callback.html'}
-    });
-    if(error)throw Error('Browser OTP request failed: '+error.message);
-    const verifierKeys=Object.keys(localStorage).filter(name=>name.endsWith('-code-verifier'));
-    const verifierKey=verifierKeys.find(name=>name.endsWith('-auth-token-code-verifier'));
-    const flowIds=verifierKeys.map(name=>name.match(/-flow-([A-Za-z0-9_-]{8,64})-code-verifier$/)?.[1]).filter(Boolean);
-    return {requested:!!data,verifierPresent:!!verifierKey,verifierKey:verifierKey||null,flowIds};
+    try {
+     const{createClient}=await import('https://esm.sh/@supabase/supabase-js@2.121.0');
+     const client=createClient(root,anon,{auth:{flowType:'pkce',experimental:{appendPkceFlowIdToRedirects:true}}});
+     const{data,error}=await client.auth.signInWithOtp({
+      email,options:{emailRedirectTo:'http://127.0.0.1:4173/auth-callback.html'}
+     });
+     if(error)return {failure:'GoTrue returned '+String(error.status||'no-status')+' '+error.name+': '+error.message};
+     const verifierKeys=Object.keys(localStorage).filter(name=>name.endsWith('-code-verifier'));
+     const verifierKey=verifierKeys.find(name=>name.endsWith('-auth-token-code-verifier'));
+     const flowIds=verifierKeys.map(name=>name.match(/-flow-([A-Za-z0-9_-]{8,64})-code-verifier$/)?.[1]).filter(Boolean);
+     return {requested:!!data,verifierPresent:!!verifierKey,verifierKey:verifierKey||null,flowIds};
+    } catch(error) { return {failure:String(error?.name||'Error')+': '+String(error?.message||error).slice(0,240)}; }
    },{root:base,anon:key,email});
+   if(otp.failure)console.error('PKCE OTP BROWSER DIAGNOSTIC '+JSON.stringify({failure:otp.failure,network:otpNetwork}));
    assert.ok(otp.requested,'Browser did not request a magic link');
    assert.ok(otp.verifierPresent,'PKCE verifier was not persisted before opening the one-time magic link');
    console.log('PASS browser PKCE verifier persisted before Mailpit navigation: '+otp.verifierKey);
