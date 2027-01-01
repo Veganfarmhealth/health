@@ -13,8 +13,8 @@
 <button id="assignSave" type="submit">Assign clinic doctor</button></form><p id="assignStatus" role="status"></p></section>
 <section class="card"><h2>Doctor leave</h2><form id="leaveForm">
 <label>Assigned veterinarian<select id="leaveDoctor" required></select></label>
-<label>Leave begins<input id="leaveStart" type="datetime-local" required></label>
-<label>Leave ends<input id="leaveEnd" type="datetime-local" required></label>
+<label>Leave begins (IST)<input id="leaveStart" type="datetime-local" required></label>
+<label>Leave ends (IST)<input id="leaveEnd" type="datetime-local" required></label>
 <label>Private reason (optional)<textarea id="leaveNote" maxlength="300" rows="2" placeholder="Clinic-only planning note"></textarea></label>
 <button id="leaveSave" type="submit">Record leave and close unbooked slots</button></form><p id="leaveStatus" role="status"></p></section></div>
 <section class="card"><h2>Assigned doctor sessions</h2><div id="assignments" aria-live="polite"></div></section>
@@ -22,6 +22,7 @@
 </div><p class="muted pro-workspace-note">All operations are server-authorized, clinic-specific, and audited. Leave that overlaps booked appointments is rejected. No synthetic activity or sample patient data is shown in this workspace.</p>
 </main><script type="module">
 import{createClient}from'https://esm.sh/@supabase/supabase-js@2.49.4';
+import{istLocalInputToIso}from'./assets/ist-datetime.mjs';
 const db=createClient('https://fkktmbffvwyhgcbppwtv.supabase.co','sb_publishable_26iFCMK3wBuxR1kguUBNdw_lrIx9Ed4');
 const e=id=>document.getElementById(id),node=(tag,s)=>{const n=document.createElement(tag);n.textContent=s;return n};
 let uid=null,epoch=0,clinicRoles=new Map(),admin=false,doctors=new Map();
@@ -99,10 +100,10 @@ e('assignForm').onsubmit=async ev=>{
 };
 e('leaveForm').onsubmit=async ev=>{
  ev.preventDefault();const btn=e('leaveSave'),g=epoch,who=uid,id=e('clinic').value;btn.disabled=true;
- try{const start=new Date(e('leaveStart').value),end=new Date(e('leaveEnd').value);
-  if(!Number.isFinite(start.getTime())||!Number.isFinite(end.getTime())||start<=new Date()||end<=start)throw Error('Select a future leave interval.');
+ try{const start=istLocalInputToIso(e('leaveStart').value),end=istLocalInputToIso(e('leaveEnd').value);
+  if(Date.parse(start)<=Date.now()||Date.parse(end)<=Date.parse(start))throw Error('Select a future leave interval in IST.');
   if(!await current(who,g,id))return;
-  const r=await db.rpc('record_clinical_doctor_leave',{p_clinic:id,p_doctor:e('leaveDoctor').value,p_start:start.toISOString(),p_end:end.toISOString(),p_note:e('leaveNote').value.trim()||null});
+  const r=await db.rpc('record_clinical_doctor_leave',{p_clinic:id,p_doctor:e('leaveDoctor').value,p_start:start,p_end:end,p_note:e('leaveNote').value.trim()||null});
   if(r.error||!r.data)throw Error('Leave rejected: another booking, overlapping leave or insufficient clinic permission.');
   e('leaveForm').reset();e('leaveStatus').textContent='Doctor leave recorded; unbooked overlapping slots closed.';await refresh();
  }catch(err){e('leaveStatus').textContent=err.message}finally{if(g===epoch)btn.disabled=false}

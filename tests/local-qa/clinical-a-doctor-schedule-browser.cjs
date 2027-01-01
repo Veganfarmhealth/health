@@ -1,5 +1,6 @@
 /* Feature 10: genuine authenticated mobile Chromium clinic doctor allocation + leave. */
-const assert=require('node:assert/strict'),{randomUUID}=require('node:crypto'),{chromium}=require('playwright');
+const assert=require('node:assert/strict'),{randomUUID}=require('node:crypto'),{chromium,webkit}=require('playwright');
+const browserEngine=process.env.QA_BROWSER==='webkit'?webkit:chromium;
 const base='http://127.0.0.1:54321',site='http://127.0.0.1:4173',anon=process.env.QA_ANON_KEY,service=process.env.QA_SERVICE_KEY;
 assert.ok(anon&&service,'Disposable local credentials required');
 if(process.env.QA_PROJECT_URL&&process.env.QA_PROJECT_URL!==base)throw Error('Hosted QA refused');
@@ -37,6 +38,8 @@ async function open(browser,person){
  return{ctx,page};
 }
 const future=h=>new Date(Date.now()+h*3600000).toISOString();
+// datetime-local values are clinic-local IST, even though this browser runs in UTC.
+const futureIst=h=>new Date(Date.now()+h*3600000+330*60000).toISOString().slice(0,16);
 (async()=>{
  const [vet,reception,outsider]=await Promise.all(['veterinarian','reception','stranger'].map(user));
  const now=new Date().toISOString();
@@ -55,7 +58,7 @@ const future=h=>new Date(Date.now()+h*3600000).toISOString();
  const slot=await api('/rest/v1/vetnow_slots?select=id,starts_at,is_open','POST',{
  clinic_id:clinicId,starts_at:future(3),ends_at:future(3.5),capacity:3,is_open:true},service);
  assert.ok(slot.ok&&slot.data.length===1);
- const browser=await chromium.launch();try{
+ const browser=await browserEngine.launch();try{
   const no=await open(browser,outsider);try{
    await no.page.getByText('No assigned clinic access.',{exact:false}).waitFor({timeout:30000});
    pass('unassigned signed-in account never sees scheduling interface',await no.page.locator('#workspace').isHidden());
@@ -65,7 +68,9 @@ const future=h=>new Date(Date.now()+h*3600000).toISOString();
    await page.waitForFunction(()=>document.querySelectorAll('#assignDoctor option').length>0,{timeout:30000});
    pass('authorized receptionist sees assigned veterinarian without private credentials',
     (await page.locator('#assignDoctor option').count())===1&&!(await page.locator('body').innerText()).includes('registration_number'));
-   pass('mobile clinic scheduling fits 390px',await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+   const layout=await page.evaluate(()=>({innerWidth,documentWidth:document.documentElement.scrollWidth,bodyWidth:document.body.scrollWidth,offenders:[...document.querySelectorAll('*')].map(el=>{const r=el.getBoundingClientRect();return{tag:el.tagName,id:el.id,cls:String(el.className||'').slice(0,60),left:r.left,right:r.right,width:r.width}}).filter(x=>x.right>innerWidth+1||x.left< -1).slice(0,20)}));
+   console.log('DOCTOR SCHEDULE MOBILE LAYOUT DIAGNOSTIC '+JSON.stringify(layout));
+   pass('mobile clinic scheduling fits 390px',layout.documentWidth<=layout.innerWidth+2);
    await page.locator('#slot').selectOption(slot.data[0].id);
    await page.locator('#assignSave').click();
    await page.getByText('Doctor assigned to this verified clinic slot.').waitFor({timeout:30000});
@@ -75,8 +80,8 @@ const future=h=>new Date(Date.now()+h*3600000).toISOString();
   const doctor=await open(browser,vet);try{
    const page=doctor.page;await page.locator('#workspace').waitFor({state:'visible',timeout:30000});
    await page.waitForFunction(()=>document.querySelectorAll('#leaveDoctor option').length>0,{timeout:30000});
-   await page.locator('#leaveStart').fill(new Date(Date.now()+2.5*3600000).toISOString().slice(0,16));
-   await page.locator('#leaveEnd').fill(new Date(Date.now()+4*3600000).toISOString().slice(0,16));
+   await page.locator('#leaveStart').fill(futureIst(2.5));
+   await page.locator('#leaveEnd').fill(futureIst(4));
    await page.locator('#leaveNote').fill('Synthetic doctor absence; no actual patient affected');
    await page.locator('#leaveSave').click();
    await page.getByText('Doctor leave recorded; unbooked overlapping slots closed.').waitFor({timeout:30000});

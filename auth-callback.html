@@ -25,11 +25,18 @@ const query=new URLSearchParams(location.search);
 const access_token=hash.get('access_token');
 const refresh_token=hash.get('refresh_token');
 const code=query.get('code');
-const flowId=query.get('sb_flow_id');
+const requestedFlowId=query.get('sb_flow_id');
+const pendingFlowIds=[...new Set(Object.keys(localStorage).map(name=>name.match(/-flow-([A-Za-z0-9_-]{8,64})-code-verifier$/)?.[1]).filter(Boolean))];
+const flowId=requestedFlowId||(pendingFlowIds.length===1?pendingFlowIds[0]:null);
+const ambiguousPkceFlow=!!code&&!requestedFlowId&&pendingFlowIds.length>1;
 const error=hash.get('error')||query.get('error');
+document.documentElement.dataset.authCallbackCodePresent=String(!!code);
+document.documentElement.dataset.authCallbackFlowId=flowId||'';
+document.documentElement.dataset.authFlowIdSource=requestedFlowId?'redirect':flowId?'single-pending-flow':'legacy-or-missing';
+document.documentElement.dataset.authStoredFlowIds=pendingFlowIds.join(',');
 document.documentElement.dataset.authFlowIdPresent=String(!!flowId);
 history.replaceState(null,'',location.pathname);
-if(error||(!code&&(!access_token||!refresh_token))){
+if(error||ambiguousPkceFlow||(!code&&(!access_token||!refresh_token))){
  status.textContent='This sign-in link is invalid or expired. Request a new link from professional access.';
 }else{
  const client=createClient(endpoint,publishableKey,{

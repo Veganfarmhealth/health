@@ -47,8 +47,10 @@ async function api(path, body, token=key, method='POST', apikey=key) {
      email,options:{emailRedirectTo:'http://127.0.0.1:4173/auth-callback.html'}
     });
     if(error)throw Error('Browser OTP request failed: '+error.message);
-    const verifierKey=Object.keys(localStorage).find(name=>name.endsWith('-auth-token-code-verifier'));
-    return {requested:!!data,verifierPresent:!!verifierKey,verifierKey:verifierKey||null};
+    const verifierKeys=Object.keys(localStorage).filter(name=>name.endsWith('-code-verifier'));
+    const verifierKey=verifierKeys.find(name=>name.endsWith('-auth-token-code-verifier'));
+    const flowIds=verifierKeys.map(name=>name.match(/-flow-([A-Za-z0-9_-]{8,64})-code-verifier$/)?.[1]).filter(Boolean);
+    return {requested:!!data,verifierPresent:!!verifierKey,verifierKey:verifierKey||null,flowIds};
    },{root:base,anon:key,email});
    assert.ok(otp.requested,'Browser did not request a magic link');
    assert.ok(otp.verifierPresent,'PKCE verifier was not persisted before opening the one-time magic link');
@@ -68,8 +70,10 @@ async function api(path, body, token=key, method='POST', apikey=key) {
    assert.equal(new URL(link).origin,base);
    const redirectTo=new URL(link).searchParams.get('redirect_to');
    assert.ok(redirectTo,'Mailpit link must preserve the configured callback URL');
-   assert.ok(new URL(redirectTo).searchParams.has('sb_flow_id'),'PKCE callback URL must carry the originating flow id');
-   console.log('PASS Mailpit redirect carries the originating PKCE flow id');
+   const redirectFlowId=new URL(redirectTo).searchParams.get('sb_flow_id');
+   assert.ok(redirectFlowId,'PKCE callback URL must carry the originating flow id');
+   assert.ok(otp.flowIds.includes(redirectFlowId),'Mailpit redirect flow id must match the stored browser verifier slot');
+   console.log('PASS Mailpit redirect flow id matches browser verifier '+JSON.stringify({redirectFlowId,storedFlowIds:otp.flowIds}));
 
   await page.goto(link,{waitUntil:'domcontentloaded'});
   // The real callback exchanges the one-time PKCE code and redirects into
@@ -78,7 +82,7 @@ async function api(path, body, token=key, method='POST', apikey=key) {
   try {
    await page.waitForURL(url=>url.pathname.endsWith('/pro.html'),{timeout:20000});
   } catch(error) {
-   const state=await page.evaluate(()=>({path:location.pathname,hasCode:new URLSearchParams(location.search).has('code'),hasFlowId:new URLSearchParams(location.search).has('sb_flow_id'),hasError:new URLSearchParams(location.search).has('error'),stage:document.documentElement.dataset.authStage||null,failure:document.documentElement.dataset.authFailureCode||null,verifierPresent:Object.keys(localStorage).some(name=>name.endsWith('-auth-token-code-verifier')),storageKeys:Object.keys(localStorage).filter(name=>name.startsWith('sb-'))})).catch(()=>({pageUnavailable:true}));
+   const state=await page.evaluate(()=>({path:location.pathname,callbackCodePresent:document.documentElement.dataset.authCallbackCodePresent==='true',callbackFlowId:document.documentElement.dataset.authCallbackFlowId||null,flowIdSource:document.documentElement.dataset.authFlowIdSource||null,storedFlowIds:(document.documentElement.dataset.authStoredFlowIds||'').split(',').filter(Boolean),hasError:new URLSearchParams(location.search).has('error'),stage:document.documentElement.dataset.authStage||null,failure:document.documentElement.dataset.authFailureCode||null,verifierPresent:Object.keys(localStorage).some(name=>name.endsWith('-auth-token-code-verifier')),storageKeys:Object.keys(localStorage).filter(name=>name.startsWith('sb-'))})).catch(()=>({pageUnavailable:true}));
    console.error('AUTH CALLBACK SAFE DIAGNOSTIC '+JSON.stringify(state));
    throw error;
   }

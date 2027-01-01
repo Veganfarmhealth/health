@@ -125,7 +125,7 @@ jobs:
         timeout-minutes: 15
         run: |
           set -euo pipefail
-          npm install --no-save --package-lock=false playwright@1.51.1 @axe-core/playwright
+          npm install --no-save --package-lock=false playwright@1.66.1 @axe-core/playwright
           npx playwright install --with-deps chromium webkit
 
       - name: New workstream authenticated authorization QA and page JS syntax
@@ -181,6 +181,9 @@ jobs:
           run_qa "B13 Trust/emergency independence syntax" node --check tests/local-qa/b13-trust-score-emergency-independence.cjs
           run_qa "B13 Trust/emergency independence" timeout --kill-after=10s 240s node tests/local-qa/b13-trust-score-emergency-independence.cjs
           run_qa "A clinical appointment binding syntax" node --check tests/local-qa/clinical-a-animal-appointment-binding.cjs
+          run_qa "A clinical doctor schedule syntax" node --check tests/local-qa/clinical-a-doctor-schedule.cjs
+          run_qa "A clinical doctor schedule" timeout --kill-after=10s 240s node tests/local-qa/clinical-a-doctor-schedule.cjs
+          run_qa "A clinical doctor schedule timezone" node tests/local-qa/clinical-a-doctor-schedule-timezone.mjs
           run_qa "A clinical live session syntax" node --check tests/local-qa/clinical-a-live-session-boundaries.cjs
           run_qa "A clinical live session" timeout --kill-after=10s 240s node tests/local-qa/clinical-a-live-session-boundaries.cjs
           run_qa "A clinical recovery photos syntax" node --check tests/local-qa/clinical-a-recovery-photos.cjs
@@ -355,6 +358,8 @@ jobs:
           doctor_schedule_status=0
           node --check tests/local-qa/clinical-a-doctor-schedule-browser.cjs || doctor_schedule_status=$?
           timeout --kill-after=10s 180s node tests/local-qa/clinical-a-doctor-schedule-browser.cjs || doctor_schedule_status=$?
+          doctor_schedule_webkit_status=0
+          LIBGL_ALWAYS_SOFTWARE=1 WEBKIT_DISABLE_COMPOSITING_MODE=1 QA_BROWSER=webkit timeout --kill-after=10s 180s node tests/local-qa/clinical-a-doctor-schedule-browser.cjs || doctor_schedule_webkit_status=$?
 
           customer_reception_status=0
           node --check tests/local-qa/full-customer-reception.cjs || customer_reception_status=$?
@@ -382,14 +387,14 @@ jobs:
           LIBGL_ALWAYS_SOFTWARE=1 WEBKIT_DISABLE_COMPOSITING_MODE=1 QA_BROWSER=webkit timeout --kill-after=10s 420s node tests/local-qa/a11-b10-integrated-browser.cjs || integrated_webkit_status=$?
 
           echo "Feature19 axe: $feature19_axe_status; B09 professional verification: $b09_verification_status; B09 services: $b09_browser_status; provider edit: $provider_browser_status; professional onboarding: $onboarding_browser_status"
-          echo "A appointment: $a_booking_status; pricing admin: $pricing_admin_status; customer account: $customer_browser_status; recovery: $recovery_browser_status; caregiver: $caregiver_browser_status; doctor schedule: $doctor_schedule_status; customer reception: $customer_reception_status"
+          echo "A appointment: $a_booking_status; pricing admin: $pricing_admin_status; customer account: $customer_browser_status; recovery: $recovery_browser_status; caregiver: $caregiver_browser_status; doctor schedule: $doctor_schedule_status; doctor schedule WebKit: $doctor_schedule_webkit_status; customer reception: $customer_reception_status"
           echo "Queue Chromium: $queue_chromium_status; SOS Chromium: $sos_chromium_status; Queue WebKit: $queue_webkit_status; SOS WebKit: $sos_webkit_status"
           echo "Integrated Chromium: $integrated_chromium_status; Integrated WebKit: $integrated_webkit_status"
           test "$feature19_axe_status" -eq 0 && test "$b09_verification_status" -eq 0 && test "$b09_browser_status" -eq 0 && \
                test "$provider_browser_status" -eq 0 && test "$onboarding_browser_status" -eq 0 && \
                test "$a_booking_status" -eq 0 && test "$pricing_admin_status" -eq 0 && \
                test "$customer_browser_status" -eq 0 && test "$recovery_browser_status" -eq 0 && \
-               test "$caregiver_browser_status" -eq 0 && test "$doctor_schedule_status" -eq 0 && \
+               test "$caregiver_browser_status" -eq 0 && test "$doctor_schedule_status" -eq 0 && test "$doctor_schedule_webkit_status" -eq 0 && \
                test "$customer_reception_status" -eq 0 && test "$queue_chromium_status" -eq 0 && \
                test "$sos_chromium_status" -eq 0 && test "$queue_webkit_status" -eq 0 && \
                test "$sos_webkit_status" -eq 0 && test "$integrated_chromium_status" -eq 0 && \
