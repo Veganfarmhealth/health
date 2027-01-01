@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,follow"><meta name="referrer" content="strict-origin">
+<title>Rescue &amp; Animal Care dashboard | Veganfarm Health</title>
+<link rel="stylesheet" href="assets/brand.css"><link rel="stylesheet" href="assets/feature19-site.css">
+<style>
+*{box-sizing:border-box}html{scroll-padding-top:24px}body{margin:0;background:#f8f4e8;color:#153d30;font:16px "DM Sans",system-ui,sans-serif}
+[hidden]{display:none!important}a{color:#15503b}a:focus-visible,button:focus-visible{outline:3px solid #a68547;outline-offset:3px}
+main{width:min(1120px,calc(100% - 28px));margin:auto;padding:28px 0 60px}header{background:linear-gradient(140deg,#123d30,#245942);color:white;border-radius:24px;padding:clamp(22px,5vw,48px)}
+header a{color:#fff2c9}header h1{font-size:clamp(30px,5vw,48px);line-height:1.15;margin:20px 0 8px}header p{line-height:1.6;max-width:70ch;color:#f3f6ef}
+.overline{letter-spacing:.15em;text-transform:uppercase;font-size:12px;font-weight:800;color:#ead4a6}
+.notice{border:1px solid #d7dfd2;border-radius:16px;background:#fffdf8;padding:18px;margin:18px 0;overflow-wrap:anywhere}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:14px;margin:20px 0}
+.metric,.service{background:#fff;border:1px solid #d9e3d8;border-radius:18px;padding:20px;min-width:0;overflow-wrap:anywhere}
+.metric{border-top:3px solid #b69b61}.metric strong{display:block;font-size:clamp(27px,5vw,38px);font-variant-numeric:tabular-nums;margin:10px 0}
+.metric span,.metric small{color:#405d4e}.metric small{display:block;line-height:1.45}
+.service{display:flex;flex-direction:column;gap:10px;text-decoration:none}.service:hover{border-color:#a99465;box-shadow:0 10px 26px #123d3010}
+.service h3{margin:0;font-size:19px;color:#123d30}.service p{margin:0;color:#445e51;line-height:1.55;flex:1}
+.service span{font-weight:750;color:#174e3b}h2{font-size:clamp(24px,3vw,32px);margin:32px 0 8px}
+button{font:inherit;border:0;border-radius:12px;background:#174e3b;color:white;padding:12px 18px;cursor:pointer}
+button:disabled{opacity:.55;cursor:not-allowed}#metrics[aria-busy="true"]{opacity:.65}
+@media(max-width:420px){main{width:calc(100% - 20px);padding:12px 0 40px}header{border-radius:15px;padding:20px}.metric,.service{padding:16px}}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
+</style></head><body><main>
+<header><a href="account.html">← Secure animal care account</a><p class="overline">VEGANFARM HEALTH · RESCUE &amp; ANIMAL CARE</p><h1>Care for every animal, in one place.</h1><p>Your private animal care workspace, with genuine account-level counts and direct access to existing healthcare tools. No professional verification is required for permitted owner, rescuer or caregiver actions.</p></header>
+<p class="notice" id="status" role="status" aria-live="polite">Verifying your signed-in account…</p>
+<section id="guest" class="notice" hidden><h2>Sign in to view your private dashboard</h2><p>Your animal counts and appointments are never available to guests.</p><a href="account.html">Open existing secure account sign-in</a></section>
+<div id="workspace" hidden>
+<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap"><h2 id="summaryHeading">My account overview</h2><button type="button" id="refresh">Refresh counts</button></div>
+<p>Counts are fetched from your authorized animal registrations and appointment requests. Rescue appointment requests are not a count of all rescue cases.</p>
+<div id="metrics" class="grid" aria-busy="false" aria-label="Verified private account counts"></div>
+<h2>Animal care workspaces</h2>
+<div class="grid" aria-label="Animal care navigation">
+<a class="service" href="account.html#animals"><h3>My animals</h3><p>Register animals and access the identity, medical history and caregiver actions already connected to your account.</p><span>Open animal records →</span></a>
+<a class="service" href="animal-health-id.html"><h3>Animal Health ID</h3><p>Manage your animal identities and their private QR workflows.</p><span>Manage IDs →</span></a>
+<a class="service" href="rescue-caregiver.html"><h3>Rescue &amp; caregivers</h3><p>Use existing ownerless-animal and authorized caregiver coordination tools.</p><span>Manage rescue care →</span></a>
+<a class="service" href="healthcare-network.html"><h3>Verified healthcare network</h3><p>Search approved directory profiles by service, state, city or PIN. Call to confirm availability.</p><span>Find care →</span></a>
+<a class="service" href="emergency.html"><h3>Emergency guidance</h3><p>See emergency guidance and available coordination options without a response guarantee.</p><span>Open emergency guidance →</span></a>
+<a class="service" href="account.html#appointments"><h3>Appointments &amp; follow-ups</h3><p>Review your authorized appointment history, requests and clinic-managed changes. Platform booking fee ₹0.</p><span>View appointments →</span></a>
+<a class="service" href="medical-timeline.html"><h3>Medical timeline</h3><p>View veterinary clinical history where permitted and manage recovery information.</p><span>Open medical timeline →</span></a>
+<a class="service" href="appointment-qr.html"><h3>Reception QR &amp; queue</h3><p>Retrieve secure arrival QR access for eligible bookings and follow clinic queue progress.</p><span>Open reception QR →</span></a>
+<a class="service" href="trust-score.html"><h3>Private Trust Score</h3><p>Check your own reliability history; emergency assistance is not controlled by your score.</p><span>View private history →</span></a>
+<a class="service" href="appointment-accountability.html"><h3>Attendance and appeals</h3><p>Review clinic evidence and existing independent dispute processes.</p><span>Open accountability →</span></a>
+</div>
+<p class="notice">Availability and provider verification may change. Contact providers before travelling. Consultation and treatment are charged directly by the clinic; there is no live platform payment activation.</p>
+</div></main>
+<script type="module">
+import {createClient} from 'https://esm.sh/@supabase/supabase-js@2.121.0';
+const db=createClient('https://fkktmbffvwyhgcbppwtv.supabase.co','sb_publishable_26iFCMK3wBuxR1kguUBNdw_lrIx9Ed4',{auth:{flowType:'pkce',experimental:{appendPkceFlowIdToRedirects:true}}});
+const el=id=>document.getElementById(id);let generation=0,loading=false;
+const measures=[
+ ['Registered animals','customer_animals',null,'Owned registrations visible to this account'],
+ ['Appointment requests','appointment_requests',null,'All appointment requests visible to this account'],
+ ['Pending requests','appointment_requests',{status:'requested'},'Requests awaiting clinic action'],
+ ['Rescue appointment requests','appointment_requests',{rescue_case:true},'Rescue-tagged bookings, not all rescue cases'],
+ ['Completed consultations','appointment_requests',{status:'completed'},'Appointments marked completed']
+];
+function clear(){el('metrics').replaceChildren();el('workspace').hidden=true;el('metrics').setAttribute('aria-busy','false')}
+async function load(){
+ const v=++generation;clear();el('guest').hidden=true;el('refresh').disabled=true;el('status').textContent='Verifying account and fetching private counts…';
+ try{
+  const auth=await db.auth.getUser();if(v!==generation)return;
+  const uid=auth.data?.user?.id;if(auth.error||!uid){el('guest').hidden=false;el('status').textContent='Sign in through the existing secure account portal.';return}
+  el('workspace').hidden=false;el('metrics').setAttribute('aria-busy','true');
+  const values=await Promise.all(measures.map(async([label,table,filter,detail])=>{
+   let q=db.from(table).select('id',{count:'exact',head:true}).eq('user_id',uid);
+   if(filter)for(const [key,value] of Object.entries(filter))q=q.eq(key,value);
+   const result=await q;
+   if(result.error||!Number.isSafeInteger(result.count)||result.count<0)throw Error('Count unavailable');
+   return {label,value:result.count,detail};
+  }));
+  const confirmed=await db.auth.getUser();
+  if(v!==generation||confirmed.error||confirmed.data?.user?.id!==uid){clear();return}
+  for(const {label,value,detail} of values){
+   const card=document.createElement('div');card.className='metric';
+   const title=document.createElement('span');title.textContent=label;
+   const count=document.createElement('strong');count.textContent=String(value);
+   const note=document.createElement('small');note.textContent=detail;
+   card.append(title,count,note);el('metrics').append(card);
+  }
+  el('status').textContent='Private counts loaded from authorized account records. Refresh after changes.';
+ }catch{
+  if(v===generation){el('metrics').replaceChildren();el('status').textContent='Account statistics are temporarily unavailable. No estimated counts are displayed. Use the care workspaces below or retry.'}
+ }finally{if(v===generation){el('refresh').disabled=false;el('metrics').setAttribute('aria-busy','false')}}
+}
+el('refresh').onclick=load;
+db.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT'){++generation;clear();el('guest').hidden=false;el('status').textContent='Signed out. Your private counts were cleared.'}});
+window.addEventListener('pageshow',event=>{if(event.persisted)void load()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)void load()});
+void load();
+</script></body></html>
