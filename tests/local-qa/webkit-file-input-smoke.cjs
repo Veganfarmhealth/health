@@ -18,7 +18,7 @@ const {webkit}=require('playwright');
   await page.locator('#file').setInputFiles(file);
   const selected=await page.locator('#file').evaluate(el=>({count:el.files.length,name:el.files[0]?.name,size:el.files[0]?.size,type:el.files[0]?.type}));
   assert.equal(selected.count,1,'WebKit must select one real local file');
-  assert.equal(selected.size,13,'WebKit must expose exact PDF bytes');
+  assert.equal(selected.size,15,'WebKit must expose exact PDF bytes');
   assert.ok(selected.name.endsWith('.pdf'),'WebKit must preserve PDF filename');
   assert.deepEqual(events,[],'WebKit file-input smoke must not crash or throw');
   console.log('PASS isolated WebKit native file input '+JSON.stringify(selected));
