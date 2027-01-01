@@ -4,6 +4,7 @@
 const assert=require('node:assert/strict');
 const {randomUUID}=require('node:crypto');
 const {execFileSync}=require('node:child_process');
+const {upgradeToAal2}=require('./admin-aal2-fixture.cjs');
 const base='http://127.0.0.1:54321',anon=process.env.QA_ANON_KEY,service=process.env.QA_SERVICE_KEY;
 assert.ok(anon&&service,'Disposable local credentials required');
 if(process.env.QA_PROJECT_URL&&process.env.QA_PROJECT_URL!==base)throw Error('Hosted testing is forbidden');
@@ -30,6 +31,14 @@ const action=(actor,target,status,reason)=>rpc('decide_health_account_enforcemen
  assert.match(senior.id,/^[0-9a-f-]{36}$/i);
  execFileSync('psql',['-X','-v','ON_ERROR_STOP=1','-h','127.0.0.1','-p','54322','-U','postgres','-d','postgres',
   '-c',"insert into health_private.senior_account_enforcers(user_id) values ('"+senior.id+"')"],{env:{...process.env,PGPASSWORD:'postgres'},stdio:'pipe'});
+ const initialAdminAal1=admin.token,initialSeniorAal1=senior.token;
+ const aal1Decision=await action(admin,target,'suspended','Password only administrator must not restrict an account');
+ pass('AAL1 platform administrator cannot modify account enforcement',!aal1Decision.ok&&aal1Decision.data?.code==='42501');
+ const aal1AdminRead=await api('/rest/v1/health_account_enforcement_audit?select=id','GET',undefined,initialAdminAal1);
+ pass('AAL1 platform administrator cannot browse enforcement audit',aal1AdminRead.ok&&aal1AdminRead.data?.length===0);
+ await upgradeToAal2(admin,anon);
+ await upgradeToAal2(senior,anon);
+ pass('independent administrator and senior sessions are server verified AAL2',[admin,senior].every(x=>JSON.parse(Buffer.from(x.token.split('.')[1],'base64url').toString()).aal==='aal2'));
  const own=await api('/rest/v1/customer_animals?select=id','POST',{name:'Synthetic enforcement test animal',species:'Dog',user_id:target.id},target.token);
  const theirs=await api('/rest/v1/customer_animals?select=id','POST',{name:'Unrelated synthetic animal',species:'Cat',user_id:other.id},other.token);
  assert.ok(own.ok&&theirs.ok,'Owner-separated local animals');
