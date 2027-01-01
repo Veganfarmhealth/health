@@ -84,7 +84,15 @@ const futureIst=h=>new Date(Date.now()+h*3600000+330*60000).toISOString().slice(
    await page.locator('#leaveStart').fill(futureIst(2.5));
    await page.locator('#leaveEnd').fill(futureIst(4));
    await page.locator('#leaveNote').fill('Synthetic doctor absence; no actual patient affected');
-   await page.locator('#leaveSave').click();
+   const leaveButton=page.locator('#leaveSave');
+   await leaveButton.scrollIntoViewIfNeeded();
+   await page.waitForTimeout(150);
+   const leaveBoxBefore=await leaveButton.boundingBox();
+   await page.waitForTimeout(80);
+   const leaveBoxAfter=await leaveButton.boundingBox();
+   console.log('DOCTOR LEAVE BUTTON WEBKIT STABILITY '+JSON.stringify({before:leaveBoxBefore,after:leaveBoxAfter}));
+   pass('doctor leave action settles in mobile viewport',!!leaveBoxBefore&&!!leaveBoxAfter&&Math.abs(leaveBoxBefore.x-leaveBoxAfter.x)<0.5&&Math.abs(leaveBoxBefore.y-leaveBoxAfter.y)<0.5);
+   await leaveButton.click();
    await page.getByText('Doctor leave recorded; unbooked overlapping slots closed.').waitFor({timeout:30000});
    const closed=await api('/rest/v1/vetnow_slots?select=is_open&id=eq.'+slot.data[0].id,'GET',undefined,service);
    pass('mobile vet records own leave and real booked-safe slot closes',closed.ok&&closed.data.length===1&&closed.data[0].is_open===false);
