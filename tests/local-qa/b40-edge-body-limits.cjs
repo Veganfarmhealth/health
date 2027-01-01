@@ -21,7 +21,7 @@ async function api(path,method='GET',body,token=anon){
  const token=login.data.access_token;
  const oversizedJson=Buffer.concat([
   Buffer.from('{"species":"Dog","language":"en","message":"oversized stream","consent":true}'),
-  Buffer.alloc(8*1024*1024,32)
+  Buffer.alloc(16*1024,32)
  ]);
  const body=new ReadableStream({start(controller){controller.enqueue(oversizedJson);controller.close();}});
  const oversized=await fetch(endpoint,{method:'POST',headers:{apikey:anon,Authorization:'Bearer '+token,'Content-Type':'application/json'},body,duplex:'half'});
