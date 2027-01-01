@@ -53,7 +53,7 @@ async function visit(browser,person,emergency){
  errors.length=0;
  const res=await page.goto(site+'/rescue-evidence.html?emergency='+encodeURIComponent(emergency),{waitUntil:'domcontentloaded'});
  assert.ok(res?.ok());
- return{ctx,page,errors};
+ return{ctx,page,errors,requestFailures};
 }
 (async()=>{
  const [owner,outsider]=await Promise.all(['owner','other'].map(person));
@@ -101,7 +101,7 @@ async function visit(browser,person,emergency){
       name:el.files?.[0]?.name||null,size:el.files?.[0]?.size||0,type:el.files?.[0]?.type||null})).catch(e=>({error:e.message.slice(0,160)})),
      submitDisabled:await page.locator('#submit').isDisabled().catch(()=>null),
      pageClosed:page.isClosed(),browserConnected:browser.isConnected(),
-     errors:signed.errors,requestFailures
+     errors:signed.errors,requestFailures:signed.requestFailures
     };
     console.log('B10 EVIDENCE SUBMIT FAILURE DIAGNOSTIC '+JSON.stringify(diagnostic));
     throw error;
