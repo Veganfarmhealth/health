@@ -98,7 +98,7 @@ const future=h=>new Date(Date.now()+h*3600000).toISOString();
   raceAssign.ok&&raceAssign.data===true||!raceAssign.ok);
  // Race an authenticated booking against approved leave for the assigned veterinarian.
  const raceStart=Date.now()+15*3600000,raceEnd=raceStart+30*60000;
- const raceSlotResult=await api('/rest/vetnow_slots?select=id,starts_at,ends_at','POST',{
+ const raceSlotResult=await api('/rest/v1/vetnow_slots?select=id,starts_at,ends_at','POST',{
   clinic_id:a.id,starts_at:new Date(raceStart).toISOString(),ends_at:new Date(raceEnd).toISOString(),capacity:1,is_open:true
  },service);
  assert.ok(raceSlotResult.ok&&raceSlotResult.data.length===1);
@@ -109,7 +109,7 @@ const future=h=>new Date(Date.now()+h*3600000).toISOString();
   api('/rest/vetnow_slots?select=id','GET',undefined,customer.token)
  ]);
  const simultaneous=await Promise.all([
-  api('/rest/appointment_requests?select=id','POST',{
+  api('/rest/v1/appointment_requests?select=id','POST',{
    user_id:customer.id,clinic_id:a.id,animal_name:'Synthetic leave race patient',
    reason:'Synthetic booking versus leave race',slot_id:raceSlot.id,requested_at:raceSlot.starts_at
   },customer.token),
@@ -122,7 +122,7 @@ const future=h=>new Date(Date.now()+h*3600000).toISOString();
   !(simultaneous[0].ok&&simultaneous[1].ok)&&(simultaneous[0].ok||simultaneous[1].ok));
  const [activeRaceBooking,activeRaceLeave]=await Promise.all([
   api('/rest/appointment_requests?select=id&slot_id=eq.'+raceSlot.id+'&status=in.(requested,confirmed)','GET',undefined,service),
-  api('/rest/clinical_doctor_leave?select=id&clinic_id=eq.'+a.id+'&doctor_user_id=eq.'+doctorA.id+
+  api('/rest/v1/clinical_doctor_leave?select=id&clinic_id=eq.'+a.id+'&doctor_user_id=eq.'+doctorA.id+
    '&starts_at=lt.'+encodeURIComponent(new Date(raceEnd+15*60000).toISOString())+
    '&ends_at=gt.'+encodeURIComponent(new Date(raceStart-15*60000).toISOString())+'&cancelled_at=is.null','GET',undefined,service)
  ]);
