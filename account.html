@@ -31,7 +31,7 @@
 <label>Notes (optional)<textarea name="notes" maxlength="1000"></textarea></label>
 <button type="submit" id="animalSave">Add animal</button></form>
 <p id="animalStatus" role="status" aria-live="polite"></p>
-<div id="animals" aria-live="polite">Loading your saved animals…</div></section></main><script src="assets/appointment-card.js"></script><script type="module">import{createClient}from'https://esm.sh/@supabase/supabase-js@2.49.4';const db=createClient('https://fkktmbffvwyhgcbppwtv.supabase.co','sb_publishable_26iFCMK3wBuxR1kguUBNdw_lrIx9Ed4');const e=id=>document.getElementById(id),msg=t=>e('status').textContent=t;let user,accountName='',appointmentEpoch=0,ownerAnimalNames=new Map();const appointmentAnimalHint=new URLSearchParams(location.search).get('animal');
+<div id="animals" aria-live="polite">Loading your saved animals…</div></section></main><script src="assets/appointment-card.js"></script><script type="module">import{createClient}from'https://esm.sh/@supabase/supabase-js@2.121.0';const db=createClient('https://fkktmbffvwyhgcbppwtv.supabase.co','sb_publishable_26iFCMK3wBuxR1kguUBNdw_lrIx9Ed4',{auth:{flowType:'pkce',experimental:{appendPkceFlowIdToRedirects:true}}});const e=id=>document.getElementById(id),msg=t=>e('status').textContent=t;let user,accountName='',appointmentEpoch=0,ownerAnimalNames=new Map();const appointmentAnimalHint=new URLSearchParams(location.search).get('animal');
 const sectionParam=new URLSearchParams(location.search).get('section');
 const allowedSections=new Set(['appointments','profile','profileSection','animals','medicalRecords','settings']);
 const section=allowedSections.has(sectionParam)?sectionParam:(allowedSections.has(location.hash.slice(1))?location.hash.slice(1):null);
