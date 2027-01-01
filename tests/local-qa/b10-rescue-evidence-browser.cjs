@@ -93,7 +93,7 @@ async function visit(browser,person,emergency){
     throw error;
     }
     const submit=page.locator('#submit');
-   await submit.scrollIntoViewIfNeeded();
+   await page.evaluate(()=>{document.documentElement.style.scrollBehavior='auto';document.querySelector('#submit').scrollIntoView({block:'center',behavior:'auto'});});
    await page.waitForTimeout(150);
    const submitBefore=await submit.boundingBox();
    await page.waitForTimeout(80);
