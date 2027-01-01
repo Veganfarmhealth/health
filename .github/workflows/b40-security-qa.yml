@@ -21,6 +21,10 @@ on:
       - 'tests/local-qa/b10-rescue-coordination.cjs'
       - 'tests/local-qa/b10-handover-grievance.cjs'
       - 'tests/local-qa/pricing-reports.cjs'
+      - 'tests/local-qa/privacy-requests.cjs'
+      - 'tests/local-qa/admin-aal2-fixture.cjs'
+      - 'admin-account-enforcement.html'
+      - 'admin-privacy-requests.html'
       - 'tests/local-qa/clinic-queue.cjs'
       - 'tests/local-qa/reception-qr.cjs'
       - 'tests/local-qa/b09-professional-verification.cjs'
@@ -200,6 +204,9 @@ jobs:
           timeout --kill-after=10s 120s node tests/local-qa/b10-rescue-coordination.cjs
           node --check tests/local-qa/b10-handover-grievance.cjs
           timeout --kill-after=10s 120s node tests/local-qa/b10-handover-grievance.cjs
+          node --check tests/local-qa/admin-aal2-fixture.cjs
+          node --check tests/local-qa/privacy-requests.cjs
+          timeout --kill-after=10s 120s node tests/local-qa/privacy-requests.cjs
           node --check tests/local-qa/pricing-reports.cjs
           timeout --kill-after=10s 120s node tests/local-qa/pricing-reports.cjs
           node --check tests/local-qa/clinic-queue.cjs
