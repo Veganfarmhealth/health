@@ -68,7 +68,9 @@ const futureIst=h=>new Date(Date.now()+h*3600000+330*60000).toISOString().slice(
    await page.waitForFunction(()=>document.querySelectorAll('#assignDoctor option').length>0,{timeout:30000});
    pass('authorized receptionist sees assigned veterinarian without private credentials',
     (await page.locator('#assignDoctor option').count())===1&&!(await page.locator('body').innerText()).includes('registration_number'));
-   pass('mobile clinic scheduling fits 390px',await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+   const layout=await page.evaluate(()=>({innerWidth,documentWidth:document.documentElement.scrollWidth,bodyWidth:document.body.scrollWidth,offenders:[...document.querySelectorAll('*')].map(el=>{const r=el.getBoundingClientRect();return{tag:el.tagName,id:el.id,cls:String(el.className||'').slice(0,60),left:r.left,right:r.right,width:r.width}}).filter(x=>x.right>innerWidth+1||x.left< -1).slice(0,20)}));
+   console.log('DOCTOR SCHEDULE MOBILE LAYOUT DIAGNOSTIC '+JSON.stringify(layout));
+   pass('mobile clinic scheduling fits 390px',layout.documentWidth<=layout.innerWidth+2);
    await page.locator('#slot').selectOption(slot.data[0].id);
    await page.locator('#assignSave').click();
    await page.getByText('Doctor assigned to this verified clinic slot.').waitFor({timeout:30000});
