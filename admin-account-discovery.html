@@ -15,7 +15,7 @@
 <div class="pager"><button id="previous" type="button">Previous 20</button><span id="page" aria-live="polite"></span><button id="next" type="button">Next 20</button></div></section>
 <p class="muted">Role classifications summarize available account records. A professional application is not proof of verified professional privileges. Account restriction changes require separate documented decisions through the enforcement workspace.</p></div></main>
 <script type="module">
-import{createClient}from'https://esm.sh/@supabase/supabase-js@2.49.4';
+import{createClient}from'https://esm.sh/@supabase/supabase-js@2.121.0';
 const db=createClient('https://fkktmbffvwyhgcbppwtv.supabase.co','sb_publishable_26iFCMK3wBuxR1kguUBNdw_lrIx9Ed4');
 const e=id=>document.getElementById(id),make=(tag,value)=>{const n=document.createElement(tag);n.textContent=String(value);return n;};
 let owner=null,epoch=0,offset=0,term='',role='',restriction='';
@@ -26,6 +26,10 @@ async function authorize(g,id){
  if(u.error||u.data.user?.id!==id){clear();throw Error('Session changed. Return to administrator sign-in.');}
  const a=await db.rpc('check_health_admin');if(g!==epoch)return false;
  if(a.error||a.data!==true){clear();throw Error('Administrator access unavailable or revoked.');}
+ const level=await db.auth.mfa.getAuthenticatorAssuranceLevel();if(g!==epoch)return false;
+ if(level.error||level.data?.currentLevel!=='aal2'){
+  clear();throw Error('Administrator authenticator verification required. Open Admin Access to complete MFA before searching accounts.');
+ }
  return true;
 }
 async function load(){
