@@ -13,7 +13,7 @@ async function boundedText(request:Request,limit:number):Promise<
   while(true){
    const part=await reader.read();if(part.done)break;
    total+=part.value.byteLength;
-   if(total>limit){await reader.cancel();return {kind:"too_large"};}
+   if(total>limit){void reader.cancel().catch(()=>{});return {kind:"too_large"};}
    chunks.push(part.value);
   }
  }catch{return {kind:"invalid"};}
