@@ -85,7 +85,7 @@ const futureIst=h=>new Date(Date.now()+h*3600000+330*60000).toISOString().slice(
    await page.locator('#leaveEnd').fill(futureIst(4));
    await page.locator('#leaveNote').fill('Synthetic doctor absence; no actual patient affected');
    const leaveButton=page.locator('#leaveSave');
-   await leaveButton.scrollIntoViewIfNeeded();
+   await page.evaluate(()=>{document.documentElement.style.scrollBehavior='auto';document.querySelector('#leaveSave').scrollIntoView({block:'center',behavior:'auto'});});
    await page.waitForTimeout(150);
    const leaveBoxBefore=await leaveButton.boundingBox();
    await page.waitForTimeout(80);
