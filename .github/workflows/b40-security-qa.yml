@@ -81,6 +81,7 @@ jobs:
           rm supabase/migrations/*.sql
 
       - name: Start disposable local Supabase only
+        timeout-minutes: 8
         run: |
           set -euo pipefail
           if ! supabase start >/tmp/b18-supabase-start.log 2>&1; then
