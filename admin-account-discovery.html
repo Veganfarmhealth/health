@@ -28,7 +28,8 @@ async function authorize(g,id){
  if(a.error||a.data!==true){clear();throw Error('Administrator access unavailable or revoked.');}
  const level=await db.auth.mfa.getAuthenticatorAssuranceLevel();if(g!==epoch)return false;
  if(level.error||level.data?.currentLevel!=='aal2'){
-  clear();throw Error('Administrator authenticator verification required. Open Admin Access to complete MFA before searching accounts.');
+  clear();say('Administrator authenticator verification required. Open Admin Access to complete MFA before searching accounts.');
+  throw Error('Administrator authenticator verification required.');
  }
  return true;
 }
