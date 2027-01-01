@@ -219,22 +219,6 @@ jobs:
           npm install --no-save --package-lock=false playwright@1.66.1 @axe-core/playwright@4.10.2
           npx playwright install --with-deps chromium webkit
 
-      - name: Run real Local Supabase Auth and authorization regressions
-        shell: bash
-        run: |
-          set -euo pipefail
-          set +x
-          eval "$(supabase status -o env)"
-          echo "::add-mask::$ANON_KEY"
-          echo "::add-mask::$SERVICE_ROLE_KEY"
-          export QA_ANON_KEY="$ANON_KEY" QA_SERVICE_KEY="$SERVICE_ROLE_KEY" QA_PROJECT_URL="http://127.0.0.1:54321"
-          node --check tests/local-qa/auth-smoke.cjs
-          timeout --kill-after=10s 240s node tests/local-qa/auth-smoke.cjs
-          node --check tests/local-qa/authorization.cjs
-          timeout --kill-after=10s 240s node tests/local-qa/authorization.cjs
-          node --check tests/local-qa/clinical-a-live-session-boundaries.cjs
-          timeout --kill-after=10s 240s node tests/local-qa/clinical-a-live-session-boundaries.cjs
-
       - name: Serve disposable website for genuine B-18 browser journeys
         timeout-minutes: 2
         shell: bash
@@ -251,6 +235,22 @@ jobs:
           done
           cat /tmp/b18-web.log
           exit 1
+
+      - name: Run real Local Supabase Auth and authorization regressions
+        shell: bash
+        run: |
+          set -euo pipefail
+          set +x
+          eval "$(supabase status -o env)"
+          echo "::add-mask::$ANON_KEY"
+          echo "::add-mask::$SERVICE_ROLE_KEY"
+          export QA_ANON_KEY="$ANON_KEY" QA_SERVICE_KEY="$SERVICE_ROLE_KEY" QA_PROJECT_URL="http://127.0.0.1:54321"
+          node --check tests/local-qa/auth-smoke.cjs
+          timeout --kill-after=10s 240s node tests/local-qa/auth-smoke.cjs
+          node --check tests/local-qa/authorization.cjs
+          timeout --kill-after=10s 240s node tests/local-qa/authorization.cjs
+          node --check tests/local-qa/clinical-a-live-session-boundaries.cjs
+          timeout --kill-after=10s 240s node tests/local-qa/clinical-a-live-session-boundaries.cjs
 
       - name: B-18 login, dashboard and role boundaries — Chromium
         timeout-minutes: 8
