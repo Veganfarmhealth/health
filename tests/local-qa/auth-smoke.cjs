@@ -71,8 +71,8 @@ async function api(path, body, token=key, method='POST', apikey=key) {
    assert.equal(new URL(link).origin,base);
    const redirectTo=new URL(link).searchParams.get('redirect_to');
    assert.ok(redirectTo,'Mailpit link must preserve the configured callback URL');
-   assert.equal(callbackTarget.searchParams.get('qa_anon'),key,'Local callback must use the same disposable Supabase anon key as the OTP request');
    const callbackTarget=new URL(redirectTo);
+   assert.equal(callbackTarget.searchParams.get('qa_anon'),key,'Local callback must use the same disposable Supabase anon key as the OTP request');
    console.log('PKCE Mailpit callback destination '+JSON.stringify({origin:callbackTarget.origin,path:callbackTarget.pathname}));
    const redirectFlowId=new URL(redirectTo).searchParams.get('sb_flow_id');
    assert.ok(redirectFlowId,'PKCE callback URL must carry the originating flow id');
