@@ -106,6 +106,10 @@ jobs:
                   if(file==='admin.html'){
                     count++;assert.equal(await page.locator('#exportListings').getAttribute('type'),'button');
                     count++;assert.ok((await page.content()).includes("if(identity.error||!identity.data?.user||!identity.data.user.email_confirmed_at)"));
+                    count++;assert.equal(await page.locator('#mfaGate').count(),1);
+                    count++;assert.equal(await page.locator('#mfaForm').count(),1);
+                    count++;assert.ok((await page.content()).includes("assurance?.currentLevel!=='aal2'||e('panel').hidden"));
+                    count++;assert.ok((await page.content()).includes("db.auth.mfa.challengeAndVerify"));
                   }
                 }
               }
