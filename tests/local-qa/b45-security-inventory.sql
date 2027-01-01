@@ -5,6 +5,7 @@ with function_rows as (
         pg_get_function_identity_arguments(p.oid) as identity_arguments,
         pg_get_userbyid(p.proowner) as owner_name,
         coalesce(r.rolsuper,false) as owner_is_superuser,
+        coalesce(r.rolbypassrls,false) as owner_bypasses_rls,
         l.lanname as language,p.prosecdef as security_definer,
         p.prokind,p.provolatile,p.proconfig,p.prosrc,
         coalesce(p.proacl,acldefault('f',p.proowner)) as acl
@@ -16,12 +17,17 @@ with function_rows as (
    and p.prokind in ('f','p')
 ), function_inventory as (
  select f.oid,f.schema_name,f.proname,f.identity_arguments,f.owner_name,
-        f.owner_is_superuser,f.language,f.security_definer,
+        f.owner_is_superuser,f.owner_bypasses_rls,f.language,f.security_definer,
         f.prokind,f.provolatile,
         coalesce((select x from unnest(coalesce(f.proconfig,'{}'::text[])) x
                   where x like 'search_path=%' limit 1),'(database default)') as search_path,
         coalesce((select bool_or(a.grantee=0 and a.privilege_type='EXECUTE')
                   from aclexplode(f.acl) a),false) as explicit_public_execute,
+        coalesce((select jsonb_agg(jsonb_build_object(
+           'grantee',case when a.grantee=0 then 'PUBLIC' else coalesce(gr.rolname,a.grantee::text) end,
+           'grantable',a.is_grantable) order by a.grantee)
+         from aclexplode(f.acl) a left join pg_roles gr on gr.oid=a.grantee
+         where a.privilege_type='EXECUTE'),'[]'::jsonb) as explicit_execute_grantees,
         has_function_privilege('anon',f.oid,'EXECUTE') as anon_can_execute,
         has_function_privilege('authenticated',f.oid,'EXECUTE') as authenticated_can_execute,
         has_function_privilege('service_role',f.oid,'EXECUTE') as service_role_can_execute,
@@ -43,7 +49,17 @@ with function_rows as (
         c.relkind,c.relrowsecurity as rls_enabled,
         c.relforcerowsecurity as force_rls,
         pg_get_userbyid(c.relowner) as owner_name,
-        coalesce(to_jsonb(c.reloptions),'[]'::jsonb) as relation_options
+        coalesce(to_jsonb(c.reloptions),'[]'::jsonb) as relation_options,
+        jsonb_build_object(
+          'anon',jsonb_build_object('select',has_table_privilege('anon',c.oid,'SELECT'),'insert',has_table_privilege('anon',c.oid,'INSERT'),'update',has_table_privilege('anon',c.oid,'UPDATE'),'delete',has_table_privilege('anon',c.oid,'DELETE')),
+          'authenticated',jsonb_build_object('select',has_table_privilege('authenticated',c.oid,'SELECT'),'insert',has_table_privilege('authenticated',c.oid,'INSERT'),'update',has_table_privilege('authenticated',c.oid,'UPDATE'),'delete',has_table_privilege('authenticated',c.oid,'DELETE')),
+          'service_role',jsonb_build_object('select',has_table_privilege('service_role',c.oid,'SELECT'),'insert',has_table_privilege('service_role',c.oid,'INSERT'),'update',has_table_privilege('service_role',c.oid,'UPDATE'),'delete',has_table_privilege('service_role',c.oid,'DELETE'))
+        ) as effective_crud_privileges,
+        coalesce((select jsonb_agg(jsonb_build_object(
+          'grantee',case when a.grantee=0 then 'PUBLIC' else coalesce(gr.rolname,a.grantee::text) end,
+          'privilege',a.privilege_type,'grantable',a.is_grantable) order by a.grantee,a.privilege_type)
+          from aclexplode(coalesce(c.relacl,acldefault('r',c.relowner))) a
+          left join pg_roles gr on gr.oid=a.grantee),'[]'::jsonb) as explicit_table_privileges
  from pg_class c join pg_namespace n on n.oid=c.relnamespace
  where n.nspname in ('public','health_private','storage')
    and c.relkind in ('r','p','v','m','f')
@@ -52,6 +68,20 @@ with function_rows as (
  from pg_policies
  where schemaname in ('public','health_private','storage')
 )
+DO $b45$
+DECLARE
+  v_oid oid := to_regprocedure('public.is_health_admin()');
+BEGIN
+  IF v_oid IS NULL THEN RAISE EXCEPTION 'B-45 legacy admin predicate is missing'; END IF;
+  IF has_function_privilege('anon',v_oid,'EXECUTE') THEN
+    RAISE EXCEPTION 'B-45 legacy admin predicate remains executable by anon';
+  END IF;
+  IF NOT has_function_privilege('authenticated',v_oid,'EXECUTE') THEN
+    RAISE EXCEPTION 'B-45 authenticated admin predicate EXECUTE grant was lost';
+  END IF;
+END
+$b45$;
+
 select jsonb_pretty(jsonb_build_object(
  'generated_at',now(),
  'database',current_database(),

@@ -120,7 +120,7 @@ jobs:
           set -euo pipefail
           export PGPASSWORD=postgres
           psql -X -A -t -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 54322 -U postgres -d postgres -f tests/local-qa/b45-security-inventory.sql > /tmp/b45-security-inventory.json
-          node -e 'const fs=require("node:fs"); const x=JSON.parse(fs.readFileSync("/tmp/b45-security-inventory.json","utf8")); const s=x.summary; if(!s.function_count||!s.relation_count||!s.policy_count) process.exit(1); console.log(JSON.stringify(s)); fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, "\n### B-45 live database inventory\n\n"+JSON.stringify(s,null,2)+"\n");'
+          node -e 'const fs=require("node:fs"); const x=JSON.parse(fs.readFileSync("/tmp/b45-security-inventory.json","utf8")); const s=x.summary; const legacy=x.functions.find(f=>f.schema_name==="public"&&f.proname==="is_health_admin"&&f.identity_arguments===""); if(!s.function_count||!s.relation_count||!s.policy_count||!s.table_count||s.rls_enabled_table_count!==s.table_count||s.security_invoker_view_count!==s.view_count||s.definer_public_execute_count!==0||s.definer_default_search_path_count!==0||s.definer_dynamic_sql_marker_count!==0||!legacy||legacy.anon_can_execute||!legacy.authenticated_can_execute) process.exit(1); console.log(JSON.stringify(s)); fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, "\n### B-45 live database inventory\n\n"+JSON.stringify(s,null,2)+"\n");'
 
       - uses: actions/setup-node@v4
         with:
