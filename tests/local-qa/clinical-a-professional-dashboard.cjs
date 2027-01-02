@@ -1,4 +1,5 @@
 /* Feature 10 clinic dashboard: real synthetic Auth and negative authorization. */
+const {upgradeToAal2}=require('./admin-aal2-fixture.cjs');
 const assert=require('node:assert/strict'),{randomUUID}=require('node:crypto');
 const base='http://127.0.0.1:54321',anon=process.env.QA_ANON_KEY,service=process.env.QA_SERVICE_KEY;
 assert.ok(anon&&service,'Local disposable keys required');
@@ -54,6 +55,7 @@ async function user(label){
  // rejected by the verified-clinic mutation audit/authorization trigger.
  const admin=await user('admin');const adminRole=await api('/rest/v1/admin_users','POST',{user_id:admin.id},service);
  assert.ok(adminRole.ok,'Synthetic platform administrator provisioned for clinic suspension');
+ await upgradeToAal2(admin,anon);
  const suspend=await rpc('decide_health_account_enforcement',{p_target_user:vet.id,p_new_status:'suspended',p_reason:'Synthetic dashboard suspension regression'},admin.token);
  assert.ok(suspend.ok&&suspend.data===true);
  const suspended=await rpc('professional_clinic_dashboard_summary',{p_clinic:a.id},reception.token);
