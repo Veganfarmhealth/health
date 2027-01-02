@@ -76,6 +76,14 @@ async function scan(page,role,path,locator){
  ]);
  for(const g of grants)assert.ok(g.ok,'local role and animal fixtures');
  // Genuine server-signed AAL2 session from real disposable GoTrue TOTP challenge.
+ // A separate fresh password grant avoids using a stale access token after
+ // clinic/role fixture provisioning and proves the current account identity.
+ const freshAdmin=await req('/auth/v1/token?grant_type=password','POST',
+  {email:admin.email,password:admin.password});
+ assert.ok(freshAdmin.ok&&freshAdmin.data?.access_token&&freshAdmin.data?.refresh_token,
+  'fresh GoTrue administrator password login required before TOTP');
+ admin.token=freshAdmin.data.access_token;
+ admin.session=freshAdmin.data;
  // The app must independently check current identity, admin role, and MFA AAL2.
  await upgradeToAal2(admin,anon);
  admin.session={...admin.session,access_token:admin.token,refresh_token:admin.refreshToken};
