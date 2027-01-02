@@ -2,6 +2,7 @@
  * This is not proof of completing the full customer-to-reception journey.
  * Does not contact the hosted production Supabase project. */
 const assert=require("node:assert/strict"),{randomUUID}=require("node:crypto"),{chromium}=require("playwright");
+const grantLoopbackAccess=require("./grant-loopback-access.cjs");
 const origin="http://127.0.0.1:4173",api="http://127.0.0.1:54321";
 const anon=process.env.QA_ANON_KEY,service=process.env.QA_SERVICE_KEY;
 assert.ok(anon&&service,"Local Supabase keys required");
@@ -22,6 +23,7 @@ async function request(path,method="GET",body,token=anon){
  try{
   for(const viewport of [{width:390,height:844},{width:768,height:1024},{width:1440,height:900}]){
    const context=await b.newContext({viewport});
+   await grantLoopbackAccess(context,origin);
    const page=await context.newPage();
    // Avoid production calls: point every actual hosted Supabase endpoint to isolated local Auth.
    let productionCalls=0;
@@ -37,12 +39,15 @@ async function request(path,method="GET",body,token=anon){
    await page.goto(origin+"/emergency.html",{waitUntil:"domcontentloaded"});
    assert.ok((await page.locator("body").innerText()).length>100,"Emergency guidance is public");
    await page.goto(origin+"/account.html",{waitUntil:"domcontentloaded"});
-   // Session injected through Supabase SDK persisted storage semantics, not HTTP redirect mocks.
-   await page.evaluate(async({token,refresh,anon})=>{
-      const {createClient}=await import("https://esm.sh/@supabase/supabase-js@2.49.4");
+   // Use genuine browser password authentication; verify identity with GoTrue, never inject a session.
+   await page.evaluate(async({email,password,anon,customerId})=>{
+      const {createClient}=await import("https://esm.sh/@supabase/supabase-js@2.121.0");
       const c=createClient("http://127.0.0.1:54321",anon);
-      const r=await c.auth.setSession({access_token:token,refresh_token:refresh});if(r.error)throw r.error;
-   },{token,refresh:s.data.refresh_token,anon});
+      const login=await c.auth.signInWithPassword({email,password});
+      if(login.error||!login.data.session)throw Error("Genuine local browser sign-in failed: "+(login.error?.code||login.error?.name||"no-session"));
+      const identity=await c.auth.getUser();
+      if(identity.error||identity.data.user?.id!==customerId)throw Error("Genuine local browser identity check failed");
+   },{email,password,anon,customerId});
    await page.reload({waitUntil:"domcontentloaded"});
    await page.locator("#account").waitFor({state:"visible",timeout:35000});
    const accountText=await page.locator("body").innerText();
