@@ -1,14 +1,18 @@
 /* B07 Privacy request lifecycle with real disposable Supabase and JWT RLS. */
 const assert=require('node:assert/strict'),{randomUUID}=require('node:crypto');
+const {upgradeToAal2}=require('./admin-aal2-fixture.cjs');
 const root='http://127.0.0.1:54321',anon=process.env.QA_ANON_KEY,service=process.env.QA_SERVICE_KEY;
 assert.ok(anon&&service);if(process.env.QA_PROJECT_URL&&process.env.QA_PROJECT_URL!==root)throw Error('Hosted DB prohibited');
 let count=0;function pass(n,ok){assert.ok(ok,n);count++;console.log('PASS B07 privacy '+n)}
 async function api(path,method='GET',body,token=anon){const res=await fetch(root+path,{method,headers:{apikey:anon,Authorization:'Bearer '+token,Prefer:'return=representation',...(body===undefined?{}:{'Content-Type':'application/json'})},...(body===undefined?{}:{body:JSON.stringify(body)})});let data;try{data=await res.json()}catch{}return{ok:res.ok,data,status:res.status}}
 const rpc=(n,args,token)=>api('/rest/v1/rpc/'+n,'POST',args,token);
-async function user(prefix){const email='b07-privacy-'+prefix+'-'+randomUUID()+'@example.invalid',password=randomUUID()+randomUUID();const a=await api('/auth/v1/admin/users','POST',{email,password,email_confirm:true},service);assert.ok(a.ok&&a.data?.id);const b=await api('/auth/v1/token?grant_type=password','POST',{email,password});assert.ok(b.ok);return{id:a.data.id,token:b.data.access_token}}
+async function user(prefix){const email='b07-privacy-'+prefix+'-'+randomUUID()+'@example.invalid',password=randomUUID()+randomUUID();const a=await api('/auth/v1/admin/users','POST',{email,password,email_confirm:true},service);assert.ok(a.ok&&a.data?.id);const b=await api('/auth/v1/token?grant_type=password','POST',{email,password});assert.ok(b.ok);return{id:a.data.id,email,password,token:b.data.access_token}}
 (async()=>{
  const [admin,owner,outsider]=await Promise.all(['admin','owner','other'].map(user));
  assert.ok((await api('/rest/v1/admin_users','POST',{user_id:admin.id},service)).ok);
+ const adminAal1=admin.token;
+ await upgradeToAal2(admin,anon);
+ pass('AAL1 administrator denied private privacy review queue',!(await rpc('admin_health_privacy_queue',{p_state:'pending',p_offset:0},adminAal1)).ok);
  const input={p_kind:'account_deletion',p_details:'Please review this synthetic account for lawful data deletion.'};
  pass('anonymous account cannot create privacy request',!(await rpc('create_health_privacy_request',input,anon)).ok);
  pass('invalid request type denied',!(await rpc('create_health_privacy_request',{p_kind:'instant_delete',p_details:input.p_details},owner.token)).ok);
