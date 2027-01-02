@@ -1,5 +1,6 @@
 /* A-06: genuine authenticated owner recovery photographs, private before-after comparison. */
 const assert=require('node:assert/strict'),{randomUUID}=require('node:crypto'),{chromium}=require('playwright');
+const grantLoopbackAccess=require('./grant-loopback-access.cjs');
 const site='http://127.0.0.1:4173',base='http://127.0.0.1:54321',
  anon=process.env.QA_ANON_KEY,service=process.env.QA_SERVICE_KEY;
 assert.ok(anon&&service,'Disposable Supabase keys required');
@@ -17,10 +18,11 @@ async function user(label){
  const email='qa-photo-browser-'+label+'-'+randomUUID()+'@example.invalid',password=randomUUID()+randomUUID();
  const a=await api('/auth/v1/admin/users','POST',{email,password,email_confirm:true},service);assert.ok(a.ok);
  const s=await api('/auth/v1/token?grant_type=password','POST',{email,password});assert.ok(s.ok&&s.data.access_token);
- return{id:a.data.id,token:s.data.access_token,session:s.data};
+ return{id:a.data.id,email,password,token:s.data.access_token,session:s.data};
 }
 async function sessionPage(browser,person,animal){
  const context=await browser.newContext({viewport:{width:390,height:844},reducedMotion:'reduce'});
+ await grantLoopbackAccess(context,site);
  await context.route('https://fkktmbffvwyhgcbppwtv.supabase.co/**',route=>route.abort());
  await context.route('**/*',async route=>{
   const url=new URL(route.request().url());
@@ -31,11 +33,14 @@ async function sessionPage(browser,person,animal){
   return route.fulfill({response,body,contentType:url.pathname.endsWith('.html')?'text/html':'application/javascript'});
  });
  const page=await context.newPage();await page.goto(site+'/emergency.html',{waitUntil:'domcontentloaded'});
- await page.evaluate(async({base,anon,session})=>{
-  const {createClient}=await import('https://esm.sh/@supabase/supabase-js@2.49.4');
-  const db=createClient(base,anon),r=await db.auth.setSession({access_token:session.access_token,refresh_token:session.refresh_token});
-  if(r.error||!r.data.session)throw Error('Local GoTrue session unavailable');
- },{base,anon,session:person.session});
+ await page.evaluate(async({base,anon,email,password,id})=>{
+  const {createClient}=await import('https://esm.sh/@supabase/supabase-js@2.121.0');
+  const db=createClient(base,anon);
+  const login=await db.auth.signInWithPassword({email,password});
+  if(login.error||!login.data.session)throw Error('Genuine local browser sign-in failed: '+(login.error?.code||login.error?.name||'no-session'));
+  const identity=await db.auth.getUser();
+  if(identity.error||identity.data.user?.id!==id)throw Error('Local browser identity verification failed');
+ },{base,anon,email:person.email,password:person.password,id:person.id});
  await page.goto(site+'/medical-timeline.html?animal='+encodeURIComponent(animal),{waitUntil:'domcontentloaded'});
  return{context,page};
 }
