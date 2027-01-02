@@ -3,6 +3,7 @@
  * No hosted Supabase or existing user data.
  */
 const assert=require('node:assert/strict'),{randomUUID}=require('node:crypto');
+const {upgradeToAal2}=require('./admin-aal2-fixture.cjs');
 const base='http://127.0.0.1:54321',anon=process.env.QA_ANON_KEY,service=process.env.QA_SERVICE_KEY;
 assert.ok(anon&&service,'Disposable local Supabase credentials required');
 if(process.env.QA_PROJECT_URL&&process.env.QA_PROJECT_URL!==base)throw Error('Hosted Supabase refused');
@@ -55,6 +56,7 @@ async function newUser(label){
  // Use only this disposable local fixture; never write to a hosted project.
  const adminRole=await api('/rest/v1/admin_users','POST',{user_id:other.id},service);
  assert.ok(adminRole.ok,'Synthetic local platform administrator fixture');
+ await upgradeToAal2(other,anon);
  const suspended=await api('/rest/v1/rpc/decide_health_account_enforcement','POST',{
   p_target_user:owner.id,p_new_status:'suspended',
   p_reason:'Synthetic local QA suspension revokes every existing session'
