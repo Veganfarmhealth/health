@@ -8,7 +8,7 @@ async function req(p,m='GET',b,token=anon){const r=await fetch(base+p,{method:m,
 const rpc=(name,args,token)=>req('/rest/v1/rpc/'+name,'POST',args,token);
 async function user(name){const email='b05-network-'+name+'-'+randomUUID()+'@example.invalid',password=randomUUID()+randomUUID();
 const u=await req('/auth/v1/admin/users','POST',{email,password,email_confirm:true},service);assert.ok(u.ok);
-const t=await req('/auth/v1/token?grant_type=password','POST',{email,password});assert.ok(t.ok);return{id:u.data.id,password,token:t.data.access_token}}
+const t=await req('/auth/v1/token?grant_type=password','POST',{email,password});assert.ok(t.ok);return{id:u.data.id,email,password,token:t.data.access_token}}
 (async()=>{
  const [admin,outsider]=await Promise.all(['admin','visitor'].map(user));
  assert.ok((await req('/rest/v1/admin_users','POST',{user_id:admin.id},service)).ok);
