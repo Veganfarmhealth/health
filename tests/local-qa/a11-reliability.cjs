@@ -17,7 +17,7 @@ async function person(label){
  const email='qa-a11-trust-'+label+'-'+randomUUID()+'@example.invalid',password=randomUUID()+randomUUID();
  const a=await api('/auth/v1/admin/users','POST',{email,password,email_confirm:true},service);
  assert.ok(a.ok);const s=await api('/auth/v1/token?grant_type=password','POST',{email,password});
- assert.ok(s.ok&&s.data?.access_token);return{id:a.data.id,password,token:s.data.access_token};
+ assert.ok(s.ok&&s.data?.access_token);return{id:a.data.id,email,password,token:s.data.access_token};
 }
 (async()=>{
  const [owner,other,admin,doctor,reviewer]=await Promise.all(['owner','other','admin','doctor','reviewer'].map(person));
