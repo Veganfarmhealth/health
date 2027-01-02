@@ -2,6 +2,7 @@
  * Disposable local Supabase only. Never contacts a hosted project.
  */
 const assert=require('node:assert/strict'),{randomUUID}=require('node:crypto');
+const {upgradeToAal2}=require('./admin-aal2-fixture.cjs');
 const base='http://127.0.0.1:54321',anon=process.env.QA_ANON_KEY,service=process.env.QA_SERVICE_KEY;
 assert.ok(anon&&service,'Disposable Supabase credentials required');
 if(process.env.QA_PROJECT_URL&&process.env.QA_PROJECT_URL!==base)throw Error('Hosted database forbidden');
@@ -16,10 +17,11 @@ async function api(path,method='GET',body,token=anon){
 async function user(label){const email='qa-price-'+label+'-'+randomUUID()+'@example.invalid',password=randomUUID()+randomUUID();
  const made=await api('/auth/v1/admin/users','POST',{email,password,email_confirm:true},service);assert.ok(made.ok);
  const signed=await api('/auth/v1/token?grant_type=password','POST',{email,password});assert.ok(signed.ok);
- return{id:made.data.id,token:signed.data.access_token};}
+ return{id:made.data.id,email,password,token:signed.data.access_token};}
 (async()=>{
  const [admin,staff,reception,customer,other]=await Promise.all(['admin','staff','reception','customer','other'].map(user));
  assert.ok((await api('/rest/v1/admin_users','POST',{user_id:admin.id},service)).ok);
+ await upgradeToAal2(admin,anon);
  const now=new Date().toISOString();
  const clinic=await api('/rest/v1/clinics?select=*','POST',{
   name:'Synthetic Pricing QA Clinic',doctor_details:'Synthetic price publication fixture',
