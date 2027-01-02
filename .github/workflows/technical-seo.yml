@@ -1,7 +1,7 @@
 name: Technical SEO acceptance
 on:
   push:
-    branches: [veganfarm-d-technical-seo]
+    branches: [veganfarm-d-technical-seo, c-seo-selective-review-20270102]
   workflow_dispatch:
 permissions:
   contents: read
