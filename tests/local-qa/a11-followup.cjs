@@ -1,4 +1,5 @@
 /* A-11: disposable local GoTrue + PostgREST authorization, never hosted data. */
+const {upgradeToAal2}=require('./admin-aal2-fixture.cjs');
 const assert=require('node:assert/strict'),{randomUUID}=require('node:crypto');
 const base='http://127.0.0.1:54321',anon=process.env.QA_ANON_KEY,service=process.env.QA_SERVICE_KEY;
 assert.ok(anon&&service,'Disposable local Supabase credentials required');
@@ -14,12 +15,13 @@ async function user(label){
  const email='qa-a11-'+label+'-'+randomUUID()+'@example.invalid',password=randomUUID()+randomUUID();
  const u=await req('/auth/v1/admin/users','POST',{email,password,email_confirm:true},service);assert.ok(u.ok,'Create synthetic '+label);
  const session=await req('/auth/v1/token?grant_type=password','POST',{email,password});assert.ok(session.ok&&session.data?.access_token);
- return{id:u.data.id,token:session.data.access_token};
+ return{id:u.data.id,password,token:session.data.access_token};
 }
 (async()=>{
  const [owner,vet,outsider,admin]=await Promise.all(['owner','vet','outsider','admin'].map(user));
  const adm=await req('/rest/v1/admin_users','POST',{user_id:admin.id},service);
  assert.ok(adm.ok,'Synthetic administrator provisioned');
+ await upgradeToAal2(admin,anon);
  const now=new Date().toISOString();
  const clinic=await req('/rest/v1/clinics?select=id','POST',{
  name:'A11 Synthetic Clinical',doctor_details:'QA only',address:'Synthetic Road',
