@@ -1,13 +1,15 @@
 /* B09 authenticated Chromium: support Storage + professional verification, six widths. */
 const assert=require("node:assert/strict"),{randomUUID}=require("node:crypto"),{execFileSync}=require("node:child_process");
 const {chromium}=require("playwright"),{AxeBuilder}=require("@axe-core/playwright");
+const grantLoopbackAccess=require('./grant-loopback-access.cjs');
 const root="http://127.0.0.1:54321",site="http://127.0.0.1:4173",anon=process.env.QA_ANON_KEY,service=process.env.QA_SERVICE_KEY;
 assert.ok(anon&&service);if(process.env.QA_PROJECT_URL&&process.env.QA_PROJECT_URL!==root)throw Error("No hosted browser QA");
 let count=0;const pass=(name,test)=>{assert.ok(test,name);count++;console.log("PASS B09 Chromium "+name)};
 async function api(path,method="GET",body,token=anon){const r=await fetch(root+path,{method,headers:{apikey:anon,Authorization:"Bearer "+token,Prefer:"return=representation",...(body===undefined?{}:{"Content-Type":"application/json"})},...(body===undefined?{}:{body:JSON.stringify(body)})});let data;try{data=await r.json()}catch{}return{ok:r.ok,data,status:r.status}}
-async function person(label){const email="qa-b09-chromium-"+label+"-"+randomUUID()+"@example.invalid",password=randomUUID()+randomUUID();const a=await api("/auth/v1/admin/users","POST",{email,password,email_confirm:true},service);assert.ok(a.ok&&a.data?.id);const b=await api("/auth/v1/token?grant_type=password","POST",{email,password});assert.ok(b.ok&&b.data?.access_token);return{id:a.data.id,token:b.data.access_token,session:b.data}}
+async function person(label){const email="qa-b09-chromium-"+label+"-"+randomUUID()+"@example.invalid",password=randomUUID()+randomUUID();const a=await api("/auth/v1/admin/users","POST",{email,password,email_confirm:true},service);assert.ok(a.ok&&a.data?.id);const b=await api("/auth/v1/token?grant_type=password","POST",{email,password});assert.ok(b.ok&&b.data?.access_token);return{id:a.data.id,email,password,token:b.data.access_token,session:b.data}}
 async function visit(browser,who,path,width=390){
  const ctx=await browser.newContext({viewport:{width,height:900},reducedMotion:"reduce",acceptDownloads:true});
+ await grantLoopbackAccess(ctx,site);
  await ctx.route("https://fkktmbffvwyhgcbppwtv.supabase.co/**",r=>r.abort());
  await ctx.route("**/*",async route=>{
   const u=new URL(route.request().url());if(u.origin!==site||!u.pathname.endsWith(".html"))return route.continue();
@@ -16,11 +18,14 @@ async function visit(browser,who,path,width=390){
  });
  const page=await ctx.newPage();
  await page.goto(site+"/emergency.html",{waitUntil:"domcontentloaded"});
- await page.evaluate(async({root,anon,session})=>{
-  const{createClient}=await import("https://esm.sh/@supabase/supabase-js@2.49.4");
-  const db=createClient(root,anon);const r=await db.auth.setSession({access_token:session.access_token,refresh_token:session.refresh_token});
-  if(r.error||!r.data.session)throw Error("Real browser Auth session failed");
- },{root,anon,session:who.session});
+ await page.evaluate(async({root,anon,email,password,id})=>{
+  const{createClient}=await import("https://esm.sh/@supabase/supabase-js@2.121.0");
+  const db=createClient(root,anon);
+  const login=await db.auth.signInWithPassword({email,password});
+  if(login.error||!login.data.session)throw Error('Genuine browser sign-in failed: '+(login.error?.code||login.error?.name||'no-session'));
+  const identity=await db.auth.getUser();
+  if(identity.error||identity.data.user?.id!==id)throw Error('Local browser identity verification failed');
+ },{root,anon,email:who.email,password:who.password,id:who.id});
  await page.goto(site+"/"+path,{waitUntil:"domcontentloaded"});return{ctx,page};
 }
 async function widths(p,name){for(const width of [320,360,390,430,768,1440]){
