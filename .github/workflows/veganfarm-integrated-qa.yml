@@ -66,6 +66,8 @@ jobs:
           echo "::add-mask::$SERVICE_ROLE_KEY"
           export QA_ANON_KEY="$ANON_KEY" QA_SERVICE_KEY="$SERVICE_ROLE_KEY"
           python3 -m http.server 4173 --bind 127.0.0.1 >/tmp/veganfarm-integration-web.log 2>&1 &
+          # Independent B-48 real two-admin TOTP + AAL2 role-revocation regression
+          QA_ADMIN_AAL2_DISCOVERY=1 node tests/local-qa/admin-mfa-auth.cjs
           node tests/local-qa/authorization.cjs
           node tests/local-qa/professional-staff-invitations.cjs
           node tests/local-qa/clinical-a-professional-dashboard.cjs
