@@ -32,7 +32,10 @@ async function oversizedChunkedAttachment(ticket,token){
  const suffix=Buffer.from("\r\n--"+boundary+"--\r\n");
  const body=new ReadableStream({start(controller){controller.enqueue(prefix);controller.enqueue(Buffer.alloc(totalBytes,65));controller.enqueue(suffix);controller.close();}});
  const res=await fetch(url,{method:"POST",headers:{apikey:anon,Authorization:"Bearer "+token,"Content-Type":"multipart/form-data; boundary="+boundary},body,duplex:"half"});
- let data;try{data=await res.json()}catch{}return{ok:res.ok,status:res.status,data,totalBytes};
+ const contentType=res.headers.get("content-type")||"";
+ const responseText=await res.text();
+ let data;try{data=JSON.parse(responseText)}catch{data=null}
+ return{ok:res.ok,status:res.status,data,totalBytes,contentType,responseBytes:Buffer.byteLength(responseText),responseSample:responseText.slice(0,240)};
 }
 
 async function list(ticket,token){
@@ -74,6 +77,7 @@ async function download(ticket,id,token){
  const oversize=await attachment({ticket,token:owner.token,bytes:Buffer.alloc(5242881,65)});
  pass("actual server rejects oversized file",oversize.status===400||oversize.status===413);
  const streamed=await oversizedChunkedAttachment(ticket,owner.token);
+ if(streamed.status!==413)console.error("B09 chunked upload diagnostic",JSON.stringify({status:streamed.status,contentType:streamed.contentType,responseBytes:streamed.responseBytes,responseSample:streamed.responseSample,totalBytes:streamed.totalBytes}));
  pass("chunked multipart body without Content-Length is bounded before parsing",streamed.status===413);
  const afterStream=await list(ticket,owner.token);
  pass("oversized streamed attachment creates no reservation",afterStream.ok&&afterStream.data.attachments.length===0);
