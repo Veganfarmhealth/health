@@ -1,5 +1,6 @@
 /* A-11 Trust Score stage 1: disposable local GoTrue and PostgREST QA only. */
 const assert=require('node:assert/strict'),{randomUUID}=require('node:crypto');
+const {upgradeToAal2}=require('./admin-aal2-fixture.cjs');
 const base='http://127.0.0.1:54321',anon=process.env.QA_ANON_KEY,service=process.env.QA_SERVICE_KEY;
 assert.ok(anon&&service,'Disposable local Supabase keys required');
 if(process.env.QA_PROJECT_URL&&process.env.QA_PROJECT_URL!==base)throw Error('Refusing hosted score QA');
@@ -16,7 +17,7 @@ async function user(label){
  assert.ok(u.ok,JSON.stringify(u.data));
  const s=await req('/auth/v1/token?grant_type=password','POST',{email,password});
  assert.ok(s.ok&&s.data?.access_token);
- return {id:u.data.id,token:s.data.access_token};
+ return {id:u.data.id,email,password,token:s.data.access_token};
 }
 (async()=>{
  const [actor,...accounts]=await Promise.all(['admin','baseline','zero','forty','fortyone','seventy','seventyone','hundred','floor','ceiling','restricted'].map(user));
@@ -55,7 +56,13 @@ async function user(label){
  const after=await rpc('vfh_my_trust_score',{},me.token);
  pass('other account events never leak',after.ok&&after.data?.score===60&&after.data?.history_count===0);
  const admin=await req('/rest/v1/admin_users','POST',{user_id:actor.id},service);assert.ok(admin.ok);
+ const aal1=actor.token;
+ await upgradeToAal2(actor,anon);
  const restricted=accounts[9];
+ const deniedAal1=await rpc('decide_health_account_enforcement',{
+  p_target_user:restricted.id,p_new_status:'suspended',
+  p_reason:'AAL1 password-only administrator must be rejected'},aal1);
+ pass('AAL1 administrator cannot suspend account',!deniedAal1.ok);
  const denied=await rpc('decide_health_account_enforcement',{
   p_target_user:restricted.id,p_new_status:'suspended',
   p_reason:'Synthetic score regression account restriction in disposable QA'},actor.token);
