@@ -19,7 +19,7 @@ async function user(label){
  assert.ok(u.ok,'Create synthetic '+label);
  const s=await req('/auth/v1/token?grant_type=password','POST',{email,password});
  assert.ok(s.ok&&s.data?.access_token,'Genuine local JWT');
- return{id:u.data.id,password,token:s.data.access_token};
+ return{id:u.data.id,email,password,token:s.data.access_token};
 }
 (async()=>{
  const [rescuer,other,admin]=await Promise.all(['rescuer','other','admin'].map(user));
