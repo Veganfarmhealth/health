@@ -28,6 +28,10 @@ async function user(){
  check('owner cannot read pending bytes via direct API',!(await direct(owner.token)).ok);
  check('foreign account cannot read pending bytes',!(await direct(other.token)).ok);
  check('anonymous cannot read pending bytes',!(await direct(anon)).ok);
+ const sign=token=>api('/storage/v1/object/sign/vfh-medical-private/'+path,'POST',{expiresIn:60},token);
+ check('owner cannot mint signed URL for pending quarantine',!(await sign(owner.token)).ok);
+ check('foreign account cannot mint signed URL for pending quarantine',!(await sign(other.token)).ok);
+ check('anonymous cannot mint signed URL for pending quarantine',!(await sign(anon)).ok);
  const fakeCreate=await api('/rest/v1/animal_medical_documents?select=id','POST',{...metadata,storage_path:owner.id+'/'+animals.data[0].id+'/'+randomUUID()+'.pdf',screening_status:'cleared',scanner_evidence_id:'FAKE'},owner.token);
  check('client cannot insert fake scanner clearance',!fakeCreate.ok);
  const fakeUpdate=await api('/rest/v1/animal_medical_documents?id=eq.'+saved.data[0].id,'PATCH',{screening_status:'cleared',scanner_evidence_id:'FAKE'},owner.token);
