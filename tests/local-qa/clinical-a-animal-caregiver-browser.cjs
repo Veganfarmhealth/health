@@ -1,5 +1,6 @@
 /* Features 12+13: true local Auth + mobile Chromium owner caregiver acceptance, submission and revocation. */
 const assert=require('node:assert/strict'),{randomUUID}=require('node:crypto'),{chromium}=require('playwright');
+const grantLoopbackAccess=require('./grant-loopback-access.cjs');
 const base='http://127.0.0.1:54321',site='http://127.0.0.1:4173',anon=process.env.QA_ANON_KEY,service=process.env.QA_SERVICE_KEY;
 assert.ok(anon&&service,'Disposable local Supabase keys required');
 if(process.env.QA_PROJECT_URL&&process.env.QA_PROJECT_URL!==base)throw Error('Refusing hosted environment');
@@ -15,10 +16,11 @@ async function user(label){
  const email='qa-caregiver-browser-'+label+'-'+randomUUID()+'@example.invalid',password=randomUUID()+randomUUID();
  const made=await req('/auth/v1/admin/users','POST',{email,password,email_confirm:true},service);assert.ok(made.ok);
  const login=await req('/auth/v1/token?grant_type=password','POST',{email,password});assert.ok(login.ok&&login.data.access_token);
- return{id:made.data.id,token:login.data.access_token,session:login.data};
+ return{id:made.data.id,email,password,token:login.data.access_token,session:login.data};
 }
 async function open(browser,person){
  const context=await browser.newContext({viewport:{width:390,height:844},reducedMotion:'reduce'});
+ await grantLoopbackAccess(context,site);
  await context.route('https://fkktmbffvwyhgcbppwtv.supabase.co/**',route=>route.abort());
  await context.route('**/*',async route=>{
   const url=new URL(route.request().url());
@@ -30,12 +32,14 @@ async function open(browser,person){
  });
  const page=await context.newPage();
  await page.goto(site+'/emergency.html',{waitUntil:'domcontentloaded'});
- await page.evaluate(async({base,anon,session})=>{
-  const {createClient}=await import('https://esm.sh/@supabase/supabase-js@2.49.4');
+ await page.evaluate(async({base,anon,email,password,id})=>{
+  const {createClient}=await import('https://esm.sh/@supabase/supabase-js@2.121.0');
   const db=createClient(base,anon);
-  const result=await db.auth.setSession({access_token:session.access_token,refresh_token:session.refresh_token});
-  if(result.error||!result.data.session)throw Error('Genuine isolated Auth session was not persisted');
- },{base,anon,session:person.session});
+  const login=await db.auth.signInWithPassword({email,password});
+  if(login.error||!login.data.session)throw Error('Genuine local browser sign-in failed: '+(login.error?.code||login.error?.name||'no-session'));
+  const identity=await db.auth.getUser();
+  if(identity.error||identity.data.user?.id!==id)throw Error('Local browser identity verification failed');
+ },{base,anon,email:person.email,password:person.password,id:person.id});
  await page.goto(site+'/animal-caregiver.html',{waitUntil:'domcontentloaded'});
  await page.locator('#workspace').waitFor({state:'visible',timeout:30000});
  return{context,page};
