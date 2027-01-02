@@ -4,6 +4,7 @@
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const {randomUUID}=require('node:crypto');
+const grantLoopbackAccess=require('./grant-loopback-access.cjs');
 const base='http://127.0.0.1:54321',app='http://127.0.0.1:4173';
 const anon=process.env.QA_ANON_KEY,service=process.env.QA_SERVICE_KEY;
 assert.ok(anon&&service,'Disposable local Supabase keys required');
@@ -19,10 +20,11 @@ async function createUser(tag){
  const email='animal-medical-'+tag+'-'+randomUUID()+'@example.invalid',password=randomUUID()+randomUUID();
  const u=await api('/auth/v1/admin/users','POST',{email,password,email_confirm:true},service);assert.ok(u.ok,'local user');
  const t=await api('/auth/v1/token?grant_type=password','POST',{email,password});assert.ok(t.ok&&t.data?.access_token,'local login');
- return{id:u.data.id,token:t.data.access_token,session:t.data};
+ return{id:u.data.id,email,password,token:t.data.access_token,session:t.data};
 }
 async function pageFor(browser,user,path){
  const context=await browser.newContext({viewport:{width:390,height:844}});
+ await grantLoopbackAccess(context,app);
  await context.route('https://fkktmbffvwyhgcbppwtv.supabase.co/**',route=>route.abort());
  await context.route('**/*',async route=>{
   const url=new URL(route.request().url());
@@ -32,12 +34,14 @@ async function pageFor(browser,user,path){
   return route.fulfill({response,body:txt,contentType:url.pathname.endsWith('.html')?'text/html':'application/javascript'});
  });
  const page=await context.newPage();await page.goto(app+'/emergency.html',{waitUntil:'domcontentloaded'});
- await page.evaluate(async({base,anon,session})=>{
-  const sdk=await import('https://esm.sh/@supabase/supabase-js@2.49.4');
+ await page.evaluate(async({base,anon,email,password,id})=>{
+  const sdk=await import('https://esm.sh/@supabase/supabase-js@2.121.0');
   const db=sdk.createClient(base,anon);
-  const r=await db.auth.setSession({access_token:session.access_token,refresh_token:session.refresh_token});
-  if(r.error||!r.data.session)throw Error('Local Supabase session failed');
- },{base,anon,session:user.session});
+  const login=await db.auth.signInWithPassword({email,password});
+  if(login.error||!login.data.session)throw Error('Genuine local browser sign-in failed: '+(login.error?.code||login.error?.name||'no-session'));
+  const identity=await db.auth.getUser();
+  if(identity.error||identity.data.user?.id!==id)throw Error('Local browser identity verification failed');
+ },{base,anon,email:user.email,password:user.password,id:user.id});
  await page.goto(app+path,{waitUntil:'domcontentloaded'});
  return{page,context};
 }
