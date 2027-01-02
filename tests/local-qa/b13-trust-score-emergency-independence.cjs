@@ -1,5 +1,6 @@
 /* B-13: emergency coordination and assignment remain independent of private Trust Score. Disposable local Supabase only. */
 const assert=require('node:assert/strict'),{randomUUID}=require('node:crypto');
+const {upgradeToAal2}=require('./admin-aal2-fixture.cjs');
 const base='http://127.0.0.1:54321',anon=process.env.QA_ANON_KEY,service=process.env.QA_SERVICE_KEY;
 assert.ok(anon&&service,'Disposable local Supabase credentials required');
 if(process.env.QA_PROJECT_URL&&process.env.QA_PROJECT_URL!==base)throw Error('Refusing hosted Trust Score / emergency QA');
@@ -12,10 +13,21 @@ const rpc=(name,args,token)=>api('/rest/v1/rpc/'+name,'POST',args,token);
 async function user(label){const email='qa-b13-independent-'+label+'-'+randomUUID()+'@example.invalid',password=randomUUID()+randomUUID();
  const made=await api('/auth/v1/admin/users','POST',{email,password,email_confirm:true},service);assert.ok(made.ok);
  const login=await api('/auth/v1/token?grant_type=password','POST',{email,password});assert.ok(login.ok&&login.data.access_token);
- return{id:made.data.id,token:login.data.access_token};}
+ return{id:made.data.id,token:login.data.access_token,email,password};}
 (async()=>{
  const [admin,...owners]=await Promise.all(['admin','zero','forty'].map(user));
  assert.ok((await api('/rest/v1/admin_users','POST',{user_id:admin.id},service)).ok);
+ const aal1=admin.token;
+ const deniedQueue=await rpc('vfh_admin_rescue_coordination_queue',{},aal1);
+ pass('AAL1 administrator cannot read rescue coordination queue',deniedQueue.ok&&Array.isArray(deniedQueue.data)&&deniedQueue.data.length===0);
+ const deniedBoard=await rpc('vfh_admin_rescue_provider_board',{},aal1);
+ pass('AAL1 administrator cannot read provider availability board',deniedBoard.ok&&Array.isArray(deniedBoard.data)&&deniedBoard.data.length===0);
+ const deniedAvailability=await rpc('vfh_admin_set_rescue_availability',{p_provider:'00000000-0000-0000-0000-000000000000',p_state:'available',p_minutes:30,p_note:'AAL1 must be denied before any privileged action'},aal1);
+ pass('AAL1 administrator cannot set rescue availability',!deniedAvailability.ok&&deniedAvailability.data?.code==='42501');
+ const deniedAdvance=await rpc('vfh_admin_advance_rescue_emergency',{p_emergency:'00000000-0000-0000-0000-000000000000',p_next_state:'assigned',p_provider:null,p_evidence:'AAL1 must be denied before any privileged action'},aal1);
+ pass('AAL1 administrator cannot advance emergency coordination',!deniedAdvance.ok&&deniedAdvance.data?.code==='42501');
+ await upgradeToAal2(admin,anon);
+ pass('genuine administrator session upgraded to AAL2',(await api('/auth/v1/user','GET',undefined,admin.token)).ok);
  const provider=await api('/rest/v1/healthcare_network_providers?select=id','POST',{
   category:'animal_ambulance',name:'Synthetic B13 verified ambulance provider',
   description:'Disposable test provider; no real dispatch',address:'Synthetic Test Road',
