@@ -2,6 +2,7 @@
  * Synthetic records; no real patients, no clinical recommendations and no production calls.
  */
 const assert=require('node:assert/strict'),{randomUUID}=require('node:crypto'),{chromium}=require('playwright');
+const grantLoopbackAccess=require('./grant-loopback-access.cjs');
 const base='http://127.0.0.1:54321',app='http://127.0.0.1:4173',anon=process.env.QA_ANON_KEY,service=process.env.QA_SERVICE_KEY;
 assert.ok(anon&&service,'Disposable local Supabase keys required');
 let passed=0;
@@ -21,10 +22,11 @@ async function person(label){
  assert.ok(created.ok,'Create synthetic local Auth user');
  const login=await req('/auth/v1/token?grant_type=password','POST',{email,password});
  assert.ok(login.ok&&login.data?.access_token,'Obtain real isolated GoTrue session');
- return {id:created.data.id,session:login.data,token:login.data.access_token};
+ return {id:created.data.id,email,password,session:login.data,token:login.data.access_token};
 }
 async function signedInPage(browser,who){
  const context=await browser.newContext({viewport:{width:390,height:844}});
+ await grantLoopbackAccess(context,app);
  await context.route('https://fkktmbffvwyhgcbppwtv.supabase.co/**',route=>route.abort());
  await context.route('**/*',async route=>{
   const u=new URL(route.request().url());
@@ -37,12 +39,14 @@ async function signedInPage(browser,who){
  });
  const page=await context.newPage();
  await page.goto(app+'/emergency.html',{waitUntil:'domcontentloaded'});
- await page.evaluate(async({base,anon,session})=>{
-  const sdk=await import('https://esm.sh/@supabase/supabase-js@2.49.4');
+ await page.evaluate(async({base,anon,email,password,id})=>{
+  const sdk=await import('https://esm.sh/@supabase/supabase-js@2.121.0');
   const db=sdk.createClient(base,anon);
-  const login=await db.auth.setSession({access_token:session.access_token,refresh_token:session.refresh_token});
-  if(login.error||!login.data.session)throw Error('Local session could not persist');
- },{base,anon,session:who.session});
+  const login=await db.auth.signInWithPassword({email,password});
+  if(login.error||!login.data.session)throw Error('Genuine local browser sign-in failed: '+(login.error?.code||login.error?.name||'no-session'));
+  const identity=await db.auth.getUser();
+  if(identity.error||identity.data.user?.id!==id)throw Error('Local browser identity verification failed');
+ },{base,anon,email:who.email,password:who.password,id:who.id});
  await page.goto(app+'/medical-timeline.html',{waitUntil:'domcontentloaded'});
  await page.locator('#panel').waitFor({state:'visible',timeout:30000});
  await page.getByText('Your private medical history is current.').waitFor({timeout:30000});
