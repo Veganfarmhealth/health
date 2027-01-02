@@ -2,6 +2,7 @@
  * No hosted database, no stubbed Auth/RLS; synthetic accounts and clinic only.
  */
 const assert=require('node:assert/strict'),{randomUUID}=require('node:crypto'),{chromium}=require('playwright');
+const grantLoopbackAccess=require('./grant-loopback-access.cjs');
 const base='http://127.0.0.1:54321',site='http://127.0.0.1:4173',anon=process.env.QA_ANON_KEY,service=process.env.QA_SERVICE_KEY;
 assert.ok(anon&&service,'Isolated local keys required');
 if(process.env.QA_PROJECT_URL&&process.env.QA_PROJECT_URL!==base)throw Error('Hosted test environment refused');
@@ -22,6 +23,7 @@ async function user(label){
 }
 async function sessionPage(browser,person,width=390,route='account.html'){
  const context=await browser.newContext({viewport:{width,height:900},reducedMotion:'reduce'});
+ await grantLoopbackAccess(context,site);
  await context.route('https://fkktmbffvwyhgcbppwtv.supabase.co/**',route=>route.abort());
  await context.route('**/*',async route=>{
   const u=new URL(route.request().url());
@@ -38,12 +40,14 @@ async function sessionPage(browser,person,width=390,route='account.html'){
  page.on('response',r=>{const u=new URL(r.url());if(u.origin===base&&r.status()>=400){if(u.pathname.startsWith('/auth/'))diagnostics.authFailures++;if(u.pathname.startsWith('/rest/'))diagnostics.restFailures++;}});
 
  await page.goto(site+'/emergency.html',{waitUntil:'domcontentloaded'});
- await page.evaluate(async({base,anon,session})=>{
-  const {createClient}=await import('https://esm.sh/@supabase/supabase-js@2.49.4');
+ await page.evaluate(async({base,anon,email,password,id})=>{
+  const {createClient}=await import('https://esm.sh/@supabase/supabase-js@2.121.0');
   const client=createClient(base,anon);
-  const v=await client.auth.setSession({access_token:session.access_token,refresh_token:session.refresh_token});
-  if(v.error||!v.data.session)throw Error('Genuine GoTrue session not persisted');
- },{base,anon,session:person.session});
+  const login=await client.auth.signInWithPassword({email,password});
+  if(login.error||!login.data.session)throw Error('Genuine browser Auth failed: '+(login.error?.code||login.error?.name||'no-session'));
+  const verified=await client.auth.getUser();
+  if(verified.error||verified.data.user?.id!==id)throw Error('Browser identity verification failed');
+ },{base,anon,email:person.email,password:person.password,id:person.id});
  const response=await page.goto(site+'/'+route,{waitUntil:'domcontentloaded'});
  try{
   diagnostics.servedAccount=!!response&&response.ok()&&(await response.text()).includes('id="verifiedEmail"');
