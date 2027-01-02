@@ -74,6 +74,7 @@ async function download(ticket,id,token){
  const oversize=await attachment({ticket,token:owner.token,bytes:Buffer.alloc(5242881,65)});
  pass("actual server rejects oversized file",oversize.status===400||oversize.status===413);
  const streamed=await oversizedChunkedAttachment(ticket,owner.token);
+ console.log('B09 bounded chunked upload observed status '+streamed.status+' response '+JSON.stringify(streamed.data||{}).slice(0,360));
  pass("chunked multipart body without Content-Length is bounded before parsing",streamed.status===413);
  const afterStream=await list(ticket,owner.token);
  pass("oversized streamed attachment creates no reservation",afterStream.ok&&afterStream.data.attachments.length===0);
