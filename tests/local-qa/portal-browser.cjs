@@ -1,5 +1,6 @@
 /* Real browser authentication against local Supabase Auth. Only app config is rewritten to 127.0.0.1; no API mocks. */
 const {chromium}=require('playwright');
+const grantLoopbackAccess=require('./grant-loopback-access.cjs');
 const assert=require('node:assert/strict');
 const {randomUUID}=require('node:crypto');
 const auth='http://127.0.0.1:54321',app='http://127.0.0.1:4173';
@@ -32,6 +33,7 @@ async function findLink(email){
 }
 async function browserPage(browser,viewport){
  const context=await browser.newContext({viewport});
+ await grantLoopbackAccess(context,app);
  await context.route('https://fkktmbffvwyhgcbppwtv.supabase.co/**',route=>route.abort());
  await context.route('**/*',async route=>{
   const url=new URL(route.request().url());
@@ -49,7 +51,17 @@ async function login(page,email){
  await page.locator('#gate').waitFor({state:'visible',timeout:30000});
  await page.locator('#email').fill(email);
  await page.locator('#emailForm button').click();
- await page.getByText('Check your email for the sign-in link.').waitFor({timeout:15000});
+ try{
+  await page.getByText('Check your email for the sign-in link.').waitFor({timeout:15000});
+ }catch(error){
+  const diagnostic=await page.evaluate(()=>({
+   status:(document.querySelector('#status')?.textContent||'').slice(0,180),
+   gateVisible:!!document.querySelector('#gate')&&!document.querySelector('#gate').hidden,
+   buttonDisabled:!!document.querySelector('#emailForm button')?.disabled
+  }));
+  console.error('LOCAL MAGIC LINK REQUEST DIAGNOSTIC '+JSON.stringify(diagnostic));
+  throw error;
+ }
  const link=await findLink(email);
  assert.equal(new URL(link).origin,auth);
  await page.goto(link,{waitUntil:'domcontentloaded'});
