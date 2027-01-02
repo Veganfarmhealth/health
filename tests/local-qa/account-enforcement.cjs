@@ -4,6 +4,7 @@
 const assert=require('node:assert/strict');
 const {randomUUID}=require('node:crypto');
 const {execFileSync}=require('node:child_process');
+const {upgradeToAal2}=require('./admin-aal2-fixture.cjs');
 const base='http://127.0.0.1:54321',anon=process.env.QA_ANON_KEY,service=process.env.QA_SERVICE_KEY;
 assert.ok(anon&&service,'Disposable local credentials required');
 if(process.env.QA_PROJECT_URL&&process.env.QA_PROJECT_URL!==base)throw Error('Hosted testing is forbidden');
@@ -26,6 +27,10 @@ const action=(actor,target,status,reason)=>rpc('decide_health_account_enforcemen
 (async()=>{
  const [admin,senior,target,other]=await Promise.all(['admin','senior','target','other'].map(makeUser));
  assert.ok((await api('/rest/v1/admin_users','POST',[{user_id:admin.id},{user_id:senior.id}],service)).ok,'Disposable admin roles');
+ const adminAal1=admin.token,seniorAal1=senior.token;
+ await Promise.all([upgradeToAal2(admin,anon),upgradeToAal2(senior,anon)]);
+ pass('AAL1 administrator cannot decide account enforcement',!(await action({...admin,token:adminAal1},target,'suspended','AAL1 account enforcement cannot be authorized')).ok);
+ pass('AAL1 senior cannot bypass sensitive enforcement MFA',!(await action({...senior,token:seniorAal1},target,'suspended','Senior AAL1 account enforcement must be rejected')).ok);
  // Senior capability is private and deliberately unprovisioned in hosted/production.
  assert.match(senior.id,/^[0-9a-f-]{36}$/i);
  execFileSync('psql',['-X','-v','ON_ERROR_STOP=1','-h','127.0.0.1','-p','54322','-U','postgres','-d','postgres',
