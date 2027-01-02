@@ -1,5 +1,6 @@
 /* B05 genuine disposable Supabase Auth + private appeals, never hosted. */
 const assert=require('node:assert/strict'),{randomUUID}=require('node:crypto'),{execFileSync}=require('node:child_process');
+const {upgradeToAal2}=require('./admin-aal2-fixture.cjs');
 const base='http://127.0.0.1:54321',anon=process.env.QA_ANON_KEY,service=process.env.QA_SERVICE_KEY;
 assert.ok(anon&&service);if(process.env.QA_PROJECT_URL&&process.env.QA_PROJECT_URL!==base)throw Error('Hosted database prohibited');
 let count=0;function pass(name,ok){assert.ok(ok,name);count++;console.log('PASS B05 account appeals '+name)}
@@ -8,10 +9,11 @@ const rpc=(name,args,token)=>req('/rest/v1/rpc/'+name,'POST',args,token);
 async function user(label){const email='qa-appeals-'+label+'-'+randomUUID()+'@example.invalid',password=randomUUID()+randomUUID();
  const a=await req('/auth/v1/admin/users','POST',{email,password,email_confirm:true},service);assert.ok(a.ok);
  const b=await req('/auth/v1/token?grant_type=password','POST',{email,password});assert.ok(b.ok&&b.data.access_token);
- return{id:a.data.id,token:b.data.access_token};}
+ return{id:a.data.id,email,password,token:b.data.access_token};}
 (async()=>{
  const [admin,senior,target,other]=await Promise.all(['admin','senior','target','other'].map(user));
  assert.ok((await req('/rest/v1/admin_users','POST',[{user_id:admin.id},{user_id:senior.id}],service)).ok);
+ await Promise.all([upgradeToAal2(admin,anon),upgradeToAal2(senior,anon)]);
  execFileSync('psql',['-X','-v','ON_ERROR_STOP=1','-h','127.0.0.1','-p','54322','-U','postgres','-d','postgres','-c',
  "insert into health_private.senior_account_enforcers(user_id) values ('"+senior.id+"')"],{env:{...process.env,PGPASSWORD:'postgres'}});
  const animal=await req('/rest/v1/customer_animals?select=id,user_id','POST',{user_id:target.id,name:'Preserved appeal animal',species:'Dog'},target.token);
