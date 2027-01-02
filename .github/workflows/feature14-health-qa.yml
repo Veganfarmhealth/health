@@ -1,7 +1,7 @@
 name: Feature 14 Guided Health Intake QA
 on:
   push:
-    branches: [feature14-health-assistant-qa]
+    branches: [feature14-health-assistant-qa, veganfarm-a33-f14-safe-integration]
     paths:
       - 'health-guide.html'
       - 'assets/health-*'
