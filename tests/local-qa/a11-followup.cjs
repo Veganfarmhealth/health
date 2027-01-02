@@ -15,7 +15,7 @@ async function user(label){
  const email='qa-a11-'+label+'-'+randomUUID()+'@example.invalid',password=randomUUID()+randomUUID();
  const u=await req('/auth/v1/admin/users','POST',{email,password,email_confirm:true},service);assert.ok(u.ok,'Create synthetic '+label);
  const session=await req('/auth/v1/token?grant_type=password','POST',{email,password});assert.ok(session.ok&&session.data?.access_token);
- return{id:u.data.id,password,token:session.data.access_token};
+ return{id:u.data.id,email,password,token:session.data.access_token};
 }
 (async()=>{
  const [owner,vet,outsider,admin]=await Promise.all(['owner','vet','outsider','admin'].map(user));
