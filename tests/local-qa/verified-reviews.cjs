@@ -4,6 +4,7 @@
  */
 const assert=require('node:assert/strict'),{randomUUID}=require('node:crypto'),{execFileSync}=require('node:child_process');
 const {chromium}=require('playwright');
+const grantLoopbackAccess=require('./grant-loopback-access.cjs');
 const base='http://127.0.0.1:54321',site='http://127.0.0.1:4173';
 const anon=process.env.QA_ANON_KEY,service=process.env.QA_SERVICE_KEY;
 assert.ok(anon&&service,'Disposable local keys required');
@@ -22,10 +23,11 @@ async function user(label){
  assert.ok(made.ok&&made.data?.id,'Genuine disposable user '+label);
  const signed=await api('/auth/v1/token?grant_type=password','POST',{email,password});
  assert.ok(signed.ok&&signed.data?.access_token,'GoTrue local session '+label);
- return{id:made.data.id,token:signed.data.access_token,session:signed.data};
+ return{id:made.data.id,token:signed.data.access_token,session:signed.data,email,password};
 }
 async function browse(browser,who,path,width=390){
  const ctx=await browser.newContext({viewport:{width,height:844},reducedMotion:'reduce'});
+ await grantLoopbackAccess(ctx,site);
  await ctx.route('https://fkktmbffvwyhgcbppwtv.supabase.co/**',r=>r.abort());
  await ctx.route('**/*',async route=>{
   const url=new URL(route.request().url());
@@ -36,12 +38,18 @@ async function browse(browser,who,path,width=390){
  const page=await ctx.newPage();
  if(who){
   await page.goto(site+'/emergency.html',{waitUntil:'domcontentloaded'});
-  await page.evaluate(async({base,anon,session})=>{
-   const {createClient}=await import('https://esm.sh/@supabase/supabase-js@2.49.4');
+  const login=await page.evaluate(async({base,anon,email,password,id})=>{
+   const {createClient}=await import('https://esm.sh/@supabase/supabase-js@2.121.0');
    const db=createClient(base,anon);
-   const r=await db.auth.setSession({access_token:session.access_token,refresh_token:session.refresh_token});
-   if(r.error||!r.data.session)throw Error('Genuine local SDK session unavailable');
-  },{base,anon,session:who.session});
+   const signed=await db.auth.signInWithPassword({email,password});
+   if(signed.error||!signed.data.session)return {ok:false,reason:signed.error?.name||'no-session',code:signed.error?.code||'unknown'};
+   const verified=await db.auth.getUser();
+   return {ok:!verified.error&&verified.data.user?.id===id,reason:verified.error?.name||'identity-mismatch',code:verified.error?.code||'unknown'};
+  },{base,anon,email:who.email,password:who.password,id:who.id});
+  if(!login.ok){
+   console.error('VERIFIED REVIEWS AUTH '+JSON.stringify({reason:login.reason,code:login.code}));
+   throw Error('Genuine local reviews browser password Auth failed');
+  }
  }
  await page.goto(site+'/'+path,{waitUntil:'domcontentloaded'});
  return{ctx,page};
