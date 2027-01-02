@@ -1,13 +1,15 @@
 /* Phase 11: actual authenticated Playwright destination veterinarian referral inbox. */
 const assert=require('node:assert/strict'),{randomUUID}=require('node:crypto'),{chromium}=require('playwright'),AxeBuilder=require('@axe-core/playwright').default;
+const grantLoopbackAccess=require('./grant-loopback-access.cjs');
 const base='http://127.0.0.1:54321',app='http://127.0.0.1:4173',anon=process.env.QA_ANON_KEY,service=process.env.QA_SERVICE_KEY;assert.ok(anon&&service);
 let passed=0;const pass=(name,v)=>{assert.ok(v,name);passed++;console.log('PASS destination inbox browser '+name)};
 async function api(path,method='GET',body,token=anon){const r=await fetch(base+path,{method,headers:{apikey:anon,Authorization:'Bearer '+token,Prefer:'return=representation',...(body===undefined?{}:{'Content-Type':'application/json'})},...(body===undefined?{}:{body:JSON.stringify(body)})});let data;try{data=await r.json()}catch{}return{ok:r.ok,data,status:r.status};}
 const rpc=(name,args,token)=>api('/rest/v1/rpc/'+name,'POST',args,token);
-async function user(label){const email='qa-inbox-ui-'+label+'-'+randomUUID()+'@example.invalid',password=randomUUID()+randomUUID();const r=await api('/auth/v1/admin/users','POST',{email,password,email_confirm:true},service);assert.ok(r.ok);const t=await api('/auth/v1/token?grant_type=password','POST',{email,password});assert.ok(t.ok);return{id:r.data.id,token:t.data.access_token,session:t.data}}
+async function user(label){const email='qa-inbox-ui-'+label+'-'+randomUUID()+'@example.invalid',password=randomUUID()+randomUUID();const r=await api('/auth/v1/admin/users','POST',{email,password,email_confirm:true},service);assert.ok(r.ok);const t=await api('/auth/v1/token?grant_type=password','POST',{email,password});assert.ok(t.ok);return{id:r.data.id,email,password,token:t.data.access_token,session:t.data}}
 const clinic=(name)=>({name,doctor_details:'Synthetic',address:'Test lane',city:'Mumbai',state:'Maharashtra',pin_code:'400001',phone:'0000000000',latitude:19.076,longitude:72.878,consultation_fee_paise:0,services:['consultation'],species:['Dog'],doctor_name:'QA',registration_number:'QA-NONREAL',registration_authority:'QA',identity_checked_at:new Date().toISOString(),registration_checked_at:new Date().toISOString(),qualifications_checked_at:new Date().toISOString(),clinic_checked_at:new Date().toISOString(),verification_status:'approved',active:true,published:true});
 async function sessionPage(browser,who,viewport){
  const context=await browser.newContext({viewport,reducedMotion:'reduce'});
+ await grantLoopbackAccess(context,app);
  await context.route('https://fkktmbffvwyhgcbppwtv.supabase.co/**',route=>route.abort());
  await context.route('**/*',async route=>{
   const u=new URL(route.request().url());if(u.origin!=='http://127.0.0.1:4173'||!(u.pathname.endsWith('.html')||u.pathname.endsWith('.js')))return route.continue();
@@ -16,12 +18,14 @@ async function sessionPage(browser,who,viewport){
  });
  const page=await context.newPage();
  await page.goto(app+'/emergency.html',{waitUntil:'domcontentloaded'});
- await page.evaluate(async({base,anon,session})=>{
-  const {createClient}=await import('https://esm.sh/@supabase/supabase-js@2.49.4');
+ await page.evaluate(async({base,anon,email,password,id})=>{
+  const {createClient}=await import('https://esm.sh/@supabase/supabase-js@2.121.0');
   const db=createClient(base,anon);
-  const result=await db.auth.setSession({access_token:session.access_token,refresh_token:session.refresh_token});
-  if(result.error||!result.data.session)throw Error('Local session setup failed');
- },{base,anon,session:who.session});
+  const login=await db.auth.signInWithPassword({email,password});
+  if(login.error||!login.data.session)throw Error('Genuine local browser sign-in failed: '+(login.error?.code||login.error?.name||'no-session'));
+  const identity=await db.auth.getUser();
+  if(identity.error||identity.data.user?.id!==id)throw Error('Local browser identity verification failed');
+ },{base,anon,email:who.email,password:who.password,id:who.id});
  await page.goto(app+'/professional-referrals.html',{waitUntil:'domcontentloaded'});
  return{context,page};
 }
