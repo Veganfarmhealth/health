@@ -1,5 +1,6 @@
 /* B-09: actual local GoTrue, Edge byte inspection, private Storage and RLS. */
 const assert=require("node:assert/strict"),{randomUUID}=require("node:crypto"),{execFileSync}=require("node:child_process");
+const {upgradeToAal2}=require("./admin-aal2-fixture.cjs");
 const root="http://127.0.0.1:54321",url=root+"/functions/v1/support-attachments",
  anon=process.env.QA_ANON_KEY,service=process.env.QA_SERVICE_KEY;
 assert.ok(anon&&service);if(process.env.QA_PROJECT_URL&&process.env.QA_PROJECT_URL!==root)throw Error("Hosted database forbidden");
@@ -15,7 +16,7 @@ async function human(label){
  const made=await api("/auth/v1/admin/users","POST",{email,password,email_confirm:true},service);
  assert.ok(made.ok&&made.data?.id);const signed=await api("/auth/v1/token?grant_type=password","POST",{email,password});
  assert.ok(signed.ok&&signed.data?.access_token);
- return{id:made.data.id,token:signed.data.access_token};
+ return{id:made.data.id,email,password,token:signed.data.access_token};
 }
 const rpc=(name,args,token)=>api("/rest/v1/rpc/"+name,"POST",args,token);
 async function attachment({ticket,token,key=randomUUID(),bytes=Buffer.from("%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF\n"),mime="application/pdf",filename="proof.pdf"}){
@@ -38,6 +39,7 @@ async function download(ticket,id,token){
 (async()=>{
  const [owner,outsider,admin,senior]=await Promise.all(["owner","outsider","admin","senior"].map(human));
  assert.ok((await api("/rest/v1/admin_users","POST",[{user_id:admin.id},{user_id:senior.id}],service)).ok);
+ await Promise.all([upgradeToAal2(admin,anon),upgradeToAal2(senior,anon)]);
  execFileSync("psql",["-X","-v","ON_ERROR_STOP=1","-h","127.0.0.1","-p","54322","-U","postgres","-d","postgres",
   "-c","insert into health_private.senior_account_enforcers(user_id) values ('"+senior.id+"')"],{env:{...process.env,PGPASSWORD:"postgres"}});
  const create=(who,subject)=>rpc("create_health_support_ticket",{
