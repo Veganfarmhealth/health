@@ -88,6 +88,23 @@ async function assurance(db){
  pass('TOTP factor becomes verified',(afterFactors.totp||[]).some(f=>f.id===enrollment.id&&f.status==='verified'));
  pass('second administrator remains independent AAL1',(await assurance(two)).currentLevel==='aal1');
  pass('ordinary customer remains independent AAL1',(await assurance(outsider)).currentLevel==='aal1');
+ const secondEnrollment=await two.auth.mfa.enroll({factorType:'totp',friendlyName:'Independent second local administrator'});
+ assert.ifError(secondEnrollment.error);
+ assert.ok(secondEnrollment.data?.id&&secondEnrollment.data?.totp?.secret);
+ pass('second administrator has a distinct authenticator',secondEnrollment.data.id!==enrollment.id);
+ const secondVerified=await two.auth.mfa.challengeAndVerify({factorId:secondEnrollment.data.id,code:totp(secondEnrollment.data.totp.secret)});
+ assert.ifError(secondVerified.error);
+ pass('second administrator independently reaches AAL2',(await assurance(two)).currentLevel==='aal2');
+ if(checkDiscovery){
+  const allowed=await two.rpc('admin_search_registered_accounts',discoveryArgs);
+  pass('second verified administrator authorized by backend',!allowed.error&&Array.isArray(allowed.data?.accounts));
+  const removed=await fetch(root+'/rest/v1/admin_users?user_id=eq.'+second.id,{method:'DELETE',headers:{apikey:service,Authorization:'Bearer '+service}});
+  assert.ok(removed.ok,'Remove disposable administrator role');
+  const revoked=await two.rpc('admin_search_registered_accounts',discoveryArgs);
+  pass('existing AAL2 session denied immediately after role removal',!!revoked.error&&revoked.error.code==='42501');
+  const stillAllowed=await one.rpc('admin_search_registered_accounts',discoveryArgs);
+  pass('revoking second administrator does not affect first',!stillAllowed.error);
+ }
  const {error:signout}=await one.auth.signOut();assert.ifError(signout);
  pass('administrator logout clears browser-equivalent SDK session',!(await one.auth.getSession()).data.session);
  const fresh=await login(first);
