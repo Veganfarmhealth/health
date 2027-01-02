@@ -18,6 +18,7 @@ on:
       - 'tests/local-qa/account-storage-enforcement.cjs'
       - 'tests/local-qa/medical-caregiver.cjs'
       - 'tests/local-qa/medical-sharing.cjs'
+      - 'tests/local-qa/medical-quarantine.cjs'
       - 'tests/local-qa/b10-rescue-coordination.cjs'
       - 'tests/local-qa/b10-handover-grievance.cjs'
       - 'tests/local-qa/pricing-reports.cjs'
@@ -198,6 +199,8 @@ jobs:
           timeout --kill-after=10s 120s node tests/local-qa/account-storage-enforcement.cjs
           node --check tests/local-qa/medical-caregiver.cjs
           timeout --kill-after=10s 120s node tests/local-qa/medical-caregiver.cjs
+          node --check tests/local-qa/medical-quarantine.cjs
+          timeout --kill-after=10s 120s node tests/local-qa/medical-quarantine.cjs
           node --check tests/local-qa/medical-sharing.cjs
           timeout --kill-after=10s 120s node tests/local-qa/medical-sharing.cjs
           node --check tests/local-qa/b10-rescue-coordination.cjs
