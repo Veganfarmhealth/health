@@ -1,4 +1,5 @@
 /* B-10: genuine isolated GoTrue, PostgREST and audited rescue coordination. */
+const {upgradeToAal2}=require('./admin-aal2-fixture.cjs');
 const assert=require('node:assert/strict'),{randomUUID}=require('node:crypto');
 const base='http://127.0.0.1:54321',anon=process.env.QA_ANON_KEY,service=process.env.QA_SERVICE_KEY;
 assert.ok(anon&&service,'Disposable local Supabase credentials required');
@@ -18,12 +19,13 @@ async function user(label){
  assert.ok(u.ok,'Create synthetic '+label);
  const s=await req('/auth/v1/token?grant_type=password','POST',{email,password});
  assert.ok(s.ok&&s.data?.access_token,'Genuine local JWT');
- return{id:u.data.id,token:s.data.access_token};
+ return{id:u.data.id,password,token:s.data.access_token};
 }
 (async()=>{
  const [rescuer,other,admin]=await Promise.all(['rescuer','other','admin'].map(user));
  const administrator=await req('/rest/v1/admin_users','POST',{user_id:admin.id},service);
  assert.ok(administrator.ok,'Synthetic admin provisioned');
+ await upgradeToAal2(admin,anon);
  const rescue=await rpc('register_ownerless_rescue_animal',{
  p_species:'Dog',p_label:'Synthetic B10 rescue patient',p_nonce:randomUUID()},rescuer.token);
  assert.ok(rescue.ok&&/^[a-f0-9-]{36}$/.test(rescue.data),'QA rescue identity');
