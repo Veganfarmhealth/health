@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#123d30">
+<title>Animal Health Guidance | Veganfarm Health</title>
+<link rel="stylesheet" href="assets/brand.css">
+<style>
+:root{color-scheme:light}*{box-sizing:border-box}body{margin:0;background:#f5f7f3;color:#163d30;font:16px/1.55 system-ui,sans-serif}main{max-width:850px;margin:auto;padding:clamp(16px,4vw,32px)}.panel{background:#fff;border:1px solid #d7e2d9;border-radius:18px;padding:clamp(16px,3vw,26px);margin:16px 0;box-shadow:0 8px 28px #123d300b}h1,h2{line-height:1.2}label{display:grid;gap:6px;font-weight:600;margin:12px 0}input,select,textarea,button{font:inherit;max-width:100%;padding:11px;border:1px solid #9aafa2;border-radius:9px}textarea{width:100%;min-height:110px}button{background:#174d3c;color:white;border:0;cursor:pointer}button.secondary{background:#e8f0eb;color:#163d30;border:1px solid #b8c9bd}button:disabled{opacity:.5;cursor:not-allowed}.row{display:flex;flex-wrap:wrap;gap:10px}.notice{padding:14px;border-radius:12px;background:#fff5df;border:1px solid #e8d4a8}.critical{background:#fff0ed;border-color:#e7b5aa}.status{min-height:1.5em;color:#34594a}.summary{white-space:pre-wrap;background:#f3f7f4;padding:14px;border-radius:10px}.muted{color:#52685d;font-size:.94rem}a{color:#17533e}
+</style>
+</head>
+<body><main>
+<p><a href="index.html">← Veganfarm Health home</a></p>
+<h1>Animal Health Guidance</h1>
+<p>Prepare a clear symptom summary to share with a qualified veterinarian.</p>
+<div class="notice critical" role="alert"><strong>Emergency?</strong> If the animal has trouble breathing, severe bleeding, collapse, seizures, major trauma or suspected poisoning, contact a veterinary hospital immediately. Do not wait for this page, an AI response or an online appointment.</div>
+<section class="panel" aria-labelledby="availability">
+<h2 id="availability">AI guidance availability</h2>
+<p id="serviceStatus" class="status" role="status">Automated AI guidance is not currently configured for this deployment.</p>
+<p class="muted">No diagnosis or prescription is generated here. Your entries stay in this browser unless you choose to copy and share the summary. Do not enter identifying or highly sensitive information.</p>
+</section>
+<section class="panel">
+<h2>Animal and symptom intake</h2>
+<form id="intake">
+<label>Language<select id="language"><option value="en">English</option><option value="hi">हिन्दी</option><option value="hinglish">Hinglish</option></select></label>
+<label>Animal species<input id="species" maxlength="60" required placeholder="e.g. Dog, cat, cow, bird"></label>
+<label>Approximate age<input id="age" maxlength="40" placeholder="e.g. 2 years / unknown"></label>
+<label>Symptoms and observed changes<textarea id="symptoms" maxlength="2000" required placeholder="Describe what you observed, when it started, and whether it is changing."></textarea></label>
+<label>Duration<input id="duration" maxlength="100" placeholder="e.g. Since this morning"></label>
+<label>Food and water intake<select id="intakeStatus"><option value="unknown">Not sure</option><option value="normal">Normal</option><option value="reduced">Reduced</option><option value="none">Not eating or drinking</option></select></label>
+<label>Other relevant context<textarea id="context" maxlength="1000" placeholder="Known injury, possible toxin exposure, current medicines, or other observations."></textarea></label>
+<div class="row"><button type="button" id="voice" class="secondary">Use voice input</button><button type="button" id="stopVoice" class="secondary" disabled>Stop voice</button><button type="submit">Prepare vet summary</button></div>
+<p id="voiceStatus" class="status" role="status" aria-live="polite"></p>
+</form>
+</section>
+<section class="panel" id="summaryPanel" hidden>
+<h2>Summary for your veterinarian</h2><p class="muted">Review for accuracy before sharing. This is not a diagnosis.</p>
+<pre id="summary" class="summary"></pre>
+<div class="row"><button id="copy" type="button">Copy summary</button><button id="speak" type="button" class="secondary">Read summary aloud</button><button id="stopSpeech" type="button" class="secondary">Stop audio</button></div>
+<p id="summaryStatus" class="status" role="status"></p>
+</section>
+</main><script src="assets/ai-health.js" defer></script></body></html>
