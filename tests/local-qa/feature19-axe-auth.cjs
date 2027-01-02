@@ -39,14 +39,16 @@ async function browserContext(browser,who,viewport){
  });
  const page=await context.newPage();
  await page.goto(app+'/emergency.html',{waitUntil:'domcontentloaded'});
- await page.evaluate(async({api,anon,email,password,id})=>{
-  const {createClient}=await import('https://esm.sh/@supabase/supabase-js@2.121.0');
+ await page.evaluate(async({api,anon,access,refresh,id})=>{
+  // Restore a genuine GoTrue-issued disposable session using the same pinned
+  // Supabase JS version as the application; this verifies browser persistence.
+  const {createClient}=await import('https://esm.sh/@supabase/supabase-js@2.49.4');
   const db=createClient(api,anon);
-  const login=await db.auth.signInWithPassword({email,password});
-  if(login.error||!login.data.session)throw Error('Genuine browser sign-in failed: '+(login.error?.code||login.error?.name||'no-session'));
+  const restored=await db.auth.setSession({access_token:access,refresh_token:refresh});
+  if(restored.error||!restored.data.session)throw Error('Genuine local browser session restore failed: '+(restored.error?.code||restored.error?.name||'no-session'));
   const identity=await db.auth.getUser();
   if(identity.error||identity.data.user?.id!==id)throw Error('Local browser identity verification failed');
- },{api,anon,email:who.email,password:who.password,id:who.id});
+ },{api,anon,access:who.session.access_token,refresh:who.session.refresh_token,id:who.id});
  return{context,page};
 }
 async function scan(page,role,path,locator){
