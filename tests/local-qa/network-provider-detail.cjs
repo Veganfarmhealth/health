@@ -1,4 +1,5 @@
 /* B-05 Feature 17: real local Supabase Auth and verification-gated provider detail. */
+const {upgradeToAal2}=require('./admin-aal2-fixture.cjs');
 const assert=require('node:assert/strict'),{randomUUID}=require('node:crypto');
 const base='http://127.0.0.1:54321',anon=process.env.QA_ANON_KEY,service=process.env.QA_SERVICE_KEY;
 assert.ok(anon&&service);if(process.env.QA_PROJECT_URL&&process.env.QA_PROJECT_URL!==base)throw Error('Hosted DB forbidden');
@@ -7,10 +8,11 @@ async function req(p,m='GET',b,token=anon){const r=await fetch(base+p,{method:m,
 const rpc=(name,args,token)=>req('/rest/v1/rpc/'+name,'POST',args,token);
 async function user(name){const email='b05-network-'+name+'-'+randomUUID()+'@example.invalid',password=randomUUID()+randomUUID();
 const u=await req('/auth/v1/admin/users','POST',{email,password,email_confirm:true},service);assert.ok(u.ok);
-const t=await req('/auth/v1/token?grant_type=password','POST',{email,password});assert.ok(t.ok);return{id:u.data.id,token:t.data.access_token}}
+const t=await req('/auth/v1/token?grant_type=password','POST',{email,password});assert.ok(t.ok);return{id:u.data.id,password,token:t.data.access_token}}
 (async()=>{
  const [admin,outsider]=await Promise.all(['admin','visitor'].map(user));
  assert.ok((await req('/rest/v1/admin_users','POST',{user_id:admin.id},service)).ok);
+ await upgradeToAal2(admin,anon);
  const now=new Date().toISOString();
  const clinic=await req('/rest/v1/clinics?select=id,name','POST',{
   name:'Synthetic B05 linked clinic',doctor_details:'Test only',address:'QA private road',
