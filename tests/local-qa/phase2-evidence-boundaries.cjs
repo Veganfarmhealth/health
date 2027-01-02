@@ -1,5 +1,6 @@
 /* Phase 2 real disposable GoTrue/PostgREST/Storage authorization regression. */
 const assert=require('node:assert/strict'),{randomUUID}=require('node:crypto');
+const {upgradeToAal2}=require('./admin-aal2-fixture.cjs');
 const url='http://127.0.0.1:54321',anon=process.env.QA_ANON_KEY,service=process.env.QA_SERVICE_KEY;
 assert.ok(anon&&service,'Local Supabase keys required');
 if(process.env.QA_PROJECT_URL&&process.env.QA_PROJECT_URL!==url)throw Error('Hosted QA refused');
@@ -13,11 +14,14 @@ async function user(label){
  const email='qa-phase2-'+label+'-'+randomUUID()+'@example.invalid',password=randomUUID()+randomUUID();
  const created=await req('/auth/v1/admin/users','POST',{email,password,email_confirm:true},service);assert.ok(created.ok);
  const session=await req('/auth/v1/token?grant_type=password','POST',{email,password});assert.ok(session.ok&&session.data?.access_token);
- return{id:created.data.id,token:session.data.access_token};
+ return{id:created.data.id,email,password,token:session.data.access_token};
 }
 (async()=>{
  const [owner,other,admin]=await Promise.all(['owner','other','admin'].map(user));
  assert.ok((await req('/rest/v1/admin_users','POST',{user_id:admin.id},service)).ok);
+ const adminAal1=admin.token;
+ await upgradeToAal2(admin,anon);
+ pass('AAL1 rescue evidence administrator cannot suspend account',!(await rpc('decide_health_account_enforcement',{p_target_user:owner.id,p_new_status:'suspended',p_reason:'AAL1 cannot override rescue evidence security'},adminAal1)).ok);
  const animal=await rpc('register_ownerless_rescue_animal',{p_species:'Dog',p_label:'Synthetic Phase 2 rescue',p_nonce:randomUUID()},owner.token);
  assert.ok(animal.ok);
  const emergency=await rpc('vfh_request_rescue_emergency',{p_rescue:animal.data,p_urgency:'urgent',p_situation:'Synthetic isolated evidence boundary and privacy acceptance',p_pickup_area:'Synthetic Mumbai location'},owner.token);
