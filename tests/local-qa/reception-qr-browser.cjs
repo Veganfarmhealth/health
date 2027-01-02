@@ -1,5 +1,6 @@
 /* Feature 11: genuine customer QR -> clinic receptionist browser workflow, local-only. */
 const {chromium}=require('playwright'),assert=require('node:assert/strict'),{randomUUID}=require('node:crypto');
+const grantLoopbackAccess=require('./grant-loopback-access.cjs');
 const base='http://127.0.0.1:54321',app='http://127.0.0.1:4173',anon=process.env.QA_ANON_KEY,service=process.env.QA_SERVICE_KEY;
 assert.ok(anon&&service,'Local QA keys required');
 let count=0;function pass(label,ok){assert.ok(ok,label);count++;console.log('PASS QR browser '+label)}
@@ -15,10 +16,11 @@ async function user(label){
  const email='reception-browser-'+label+'-'+randomUUID()+'@example.invalid',password=randomUUID()+randomUUID();
  const u=await req('/auth/v1/admin/users','POST',{email,password,email_confirm:true},service);assert.ok(u.ok,'Local user creation');
  const s=await req('/auth/v1/token?grant_type=password','POST',{email,password});assert.ok(s.ok&&s.data?.access_token,'Local Auth login');
- return {id:u.data.id,session:s.data,token:s.data.access_token};
+ return {id:u.data.id,email,password,session:s.data,token:s.data.access_token};
 }
 async function sessionPage(browser,user,path){
  const context=await browser.newContext({viewport:{width:390,height:844},permissions:[]});
+ await grantLoopbackAccess(context,app);
  await context.route('https://fkktmbffvwyhgcbppwtv.supabase.co/**',route=>route.abort());
  await context.route('**/*',async route=>{
   const u=new URL(route.request().url());
@@ -27,12 +29,14 @@ async function sessionPage(browser,user,path){
   await route.fulfill({response,body:html,contentType:u.pathname.endsWith('.html')?'text/html':'application/javascript'});
  });
  const page=await context.newPage();await page.goto(app+'/professional-reception.html',{waitUntil:'domcontentloaded'});
- await page.evaluate(async({base,anon,session})=>{
-  const sdk=await import('https://esm.sh/@supabase/supabase-js@2.49.4');
-  const c=sdk.createClient(base,anon);
-  const r=await c.auth.setSession({access_token:session.access_token,refresh_token:session.refresh_token});
-  if(r.error||!r.data.session)throw Error('Genuine Auth session not stored');
- },{base,anon,session:user.session});
+ await page.evaluate(async({base,anon,email,password,id})=>{
+  const {createClient}=await import('https://esm.sh/@supabase/supabase-js@2.121.0');
+  const client=createClient(base,anon);
+  const login=await client.auth.signInWithPassword({email,password});
+  if(login.error||!login.data.session)throw Error('Genuine browser Auth failed: '+(login.error?.code||login.error?.name||'no-session'));
+  const verified=await client.auth.getUser();
+  if(verified.error||verified.data.user?.id!==id)throw Error('Browser identity verification failed');
+ },{base,anon,email:user.email,password:user.password,id:user.id});
  await page.goto(app+path,{waitUntil:'domcontentloaded'});
  return {context,page};
 }
