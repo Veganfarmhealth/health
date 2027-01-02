@@ -5,6 +5,7 @@ const grantLoopbackAccess=require('./grant-loopback-access.cjs');
  */
 const assert=require('node:assert/strict'),{randomUUID}=require('node:crypto');
 const {chromium}=require('playwright'),AxeBuilder=require('@axe-core/playwright').default;
+const {upgradeToAal2}=require('./admin-aal2-fixture.cjs');
 const api='http://127.0.0.1:54321',app='http://127.0.0.1:4173';
 const anon=process.env.QA_ANON_KEY,service=process.env.QA_SERVICE_KEY;
 assert.ok(anon&&service,'Disposable local keys required');
@@ -20,7 +21,7 @@ async function createUser(label){
  assert.ok(u.ok,'create synthetic user '+label);
  const s=await req('/auth/v1/token?grant_type=password','POST',{email,password});
  assert.ok(s.ok&&s.data?.access_token,'real local session '+label);
- return{id:u.data.id,email,session:s.data,token:s.data.access_token};
+ return{id:u.data.id,email,password,session:s.data,token:s.data.access_token};
 }
 async function browserContext(browser,who,viewport){
  const context=await browser.newContext({viewport,reducedMotion:'reduce'});
@@ -33,8 +34,7 @@ async function browserContext(browser,who,viewport){
   const response=await route.fetch();
   const body=(await response.text()).replaceAll('https://fkktmbffvwyhgcbppwtv.supabase.co',api)
     .replace(/sb_publishable_[A-Za-z0-9_-]+/g,anon)
-    // Local administrator fixture keeps the application email gate semantics intact.
-    .replaceAll('veganfarmmovement@gmail.com','a11y-local-admin@example.invalid');
+    ; // Real multi-admin application and MFA gate are unmodified.
   return route.fulfill({response,body,contentType:u.pathname.endsWith('.js')?'application/javascript':'text/html'});
  });
  const page=await context.newPage();
@@ -65,10 +65,6 @@ async function scan(page,role,path,locator){
 }
 (async()=>{
  const [customer,owner,vet,reception,admin]=await Promise.all(['customer','owner','vet','reception','admin'].map(createUser));
- // The actual admin page restricts a specific email. Change only that literal in
- // isolated browser assets, paired with real local server-side check_health_admin.
- const rename=await req('/auth/v1/admin/users/'+admin.id,'PUT',{email:'a11y-local-admin@example.invalid',email_confirm:true},service);
- assert.ok(rename.ok,'synthetic local admin email configured');
  const now=new Date().toISOString();
  const clinics=await req('/rest/v1/clinics?select=*','POST',[{name:'Synthetic A11y Clinic',doctor_details:'Synthetic QA',address:'Synthetic Road',city:'Mumbai',state:'Maharashtra',pin_code:'400001',phone:'0000000000',latitude:19.0759,longitude:72.8777,consultation_fee_paise:0,services:['consultation'],species:['Dog'],doctor_name:'Synthetic Vet',registration_number:'QA-NOT-REAL',registration_authority:'Disposable QA',identity_checked_at:now,registration_checked_at:now,qualifications_checked_at:now,clinic_checked_at:now,verification_status:'approved',active:true,published:true}],service);
  assert.ok(clinics.ok&&clinics.data?.length===1,'clinic fixture');
@@ -79,6 +75,12 @@ async function scan(page,role,path,locator){
  req('/rest/v1/customer_animals?select=*','POST',{name:'Synthetic owned animal',species:'Dog'},customer.token)
  ]);
  for(const g of grants)assert.ok(g.ok,'local role and animal fixtures');
+ // Genuine server-signed AAL2 session from real disposable GoTrue TOTP challenge.
+ // The app must independently check current identity, admin role, and MFA AAL2.
+ await upgradeToAal2(admin,anon);
+ admin.session={...admin.session,access_token:admin.token,refresh_token:admin.refreshToken};
+ const aal=JSON.parse(Buffer.from(admin.token.split('.')[1],'base64url').toString('utf8')).aal;
+ assert.equal(aal,'aal2','genuine GoTrue AAL2 required for admin accessibility');
  const browser=await chromium.launch({headless:true});
  try{
   for(const viewport of [{width:320,height:740},{width:360,height:780},{width:390,height:844},{width:430,height:932},{width:768,height:1024},{width:1440,height:900}]){
