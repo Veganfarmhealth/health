@@ -1,4 +1,5 @@
 const grantLoopbackAccess=require('./grant-loopback-access.cjs');
+const {upgradeToAal2}=require('./admin-aal2-fixture.cjs');
 /* Feature 08 administrator UI end-to-end acceptance.
  * Uses disposable local Supabase, synthetic clinics/users/prices and real browser RPC actions.
  * Hosted projects are explicitly refused.
@@ -22,7 +23,7 @@ async function user(label){
  assert.ok(made.ok&&made.data?.id,'local Auth fixture created');
  const signed=await api('/auth/v1/token?grant_type=password','POST',{email,password});
  assert.ok(signed.ok&&signed.data?.access_token,'local Auth session created');
- return{id:made.data.id,session:signed.data,token:signed.data.access_token};
+ return{id:made.data.id,email,password,session:signed.data,token:signed.data.access_token};
 }
 async function visit(browser,person){
  const context=await browser.newContext({viewport:{width:1440,height:1000},reducedMotion:'reduce'});
@@ -52,6 +53,8 @@ async function visit(browser,person){
  const [admin,customer]=await Promise.all([user('admin'),user('customer')]);
  const adminRow=await api('/rest/v1/admin_users','POST',{user_id:admin.id},service);
  assert.ok(adminRow.ok,'platform admin role fixture');
+ await upgradeToAal2(admin,anon);
+ admin.session={...admin.session,access_token:admin.token,refresh_token:admin.refreshToken};
  const now=new Date().toISOString(),suffix=randomUUID().slice(0,8);
  const clinic=await api('/rest/v1/clinics?select=id','POST',{
   name:'Synthetic Pricing UI '+suffix,doctor_details:'Synthetic pricing admin browser fixture',
