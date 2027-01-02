@@ -4,6 +4,7 @@
  */
 const assert=require('node:assert/strict'),{randomUUID}=require('node:crypto');
 const {chromium}=require('playwright'),AxeBuilder=require('@axe-core/playwright').default;
+const grantLoopbackAccess=require('./grant-loopback-access.cjs');
 const api='http://127.0.0.1:54321',app='http://127.0.0.1:4173';
 const anon=process.env.QA_ANON_KEY,service=process.env.QA_SERVICE_KEY;
 assert.ok(anon&&service,'Disposable local keys required');
@@ -19,10 +20,11 @@ async function createUser(label){
  assert.ok(u.ok,'create synthetic user '+label);
  const s=await req('/auth/v1/token?grant_type=password','POST',{email,password});
  assert.ok(s.ok&&s.data?.access_token,'real local session '+label);
- return{id:u.data.id,email,session:s.data,token:s.data.access_token};
+ return{id:u.data.id,email,password,session:s.data,token:s.data.access_token};
 }
 async function browserContext(browser,who,viewport){
  const context=await browser.newContext({viewport,reducedMotion:'reduce'});
+ await grantLoopbackAccess(context,app);
  await context.route('https://fkktmbffvwyhgcbppwtv.supabase.co/**',route=>{productionCalls++;return route.abort()});
  await context.route('**/*',async route=>{
   const u=new URL(route.request().url());
@@ -37,12 +39,14 @@ async function browserContext(browser,who,viewport){
  });
  const page=await context.newPage();
  await page.goto(app+'/emergency.html',{waitUntil:'domcontentloaded'});
- await page.evaluate(async({api,anon,session})=>{
-  const {createClient}=await import('https://esm.sh/@supabase/supabase-js@2.49.4');
+ await page.evaluate(async({api,anon,email,password,id})=>{
+  const {createClient}=await import('https://esm.sh/@supabase/supabase-js@2.121.0');
   const db=createClient(api,anon);
-  const r=await db.auth.setSession({access_token:session.access_token,refresh_token:session.refresh_token});
-  if(r.error||!r.data.session)throw Error('Real Auth session did not persist');
- },{api,anon,session:who.session});
+  const login=await db.auth.signInWithPassword({email,password});
+  if(login.error||!login.data.session)throw Error('Genuine browser sign-in failed: '+(login.error?.code||login.error?.name||'no-session'));
+  const identity=await db.auth.getUser();
+  if(identity.error||identity.data.user?.id!==id)throw Error('Local browser identity verification failed');
+ },{api,anon,email:who.email,password:who.password,id:who.id});
  return{context,page};
 }
 async function scan(page,role,path,locator){
