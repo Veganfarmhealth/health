@@ -1,0 +1,133 @@
+/* Premium sign-in entry — visual-only enhancement for the existing Supabase Auth flow. */
+:root{
+  --auth-forest:#123d30;--auth-forest-2:#1d5942;--auth-ink:#183b30;
+  --auth-muted:#627468;--auth-ivory:#fbfaf5;--auth-line:#dce5dc;
+  --auth-gold:#b99a5c;--auth-shadow:0 24px 70px rgba(18,61,48,.12);
+}
+html{min-height:100%;background:var(--auth-ivory)}
+body:has(#login:not([hidden])){
+  min-height:100vh;margin:0;color:var(--auth-ink);
+  background:
+    radial-gradient(ellipse at 12% 18%,rgba(210,226,205,.66),transparent 36%),
+    radial-gradient(ellipse at 90% 78%,rgba(236,224,194,.5),transparent 32%),
+    linear-gradient(145deg,#f8f6ed 0%,#fff 54%,#f3f5ee 100%);
+  font-family:"DM Sans",Inter,system-ui,-apple-system,"Segoe UI",sans-serif;
+  display:flex;flex-direction:column;
+}
+body:has(#login:not([hidden])) .brandbar{
+  width:min(1120px,calc(100% - 48px));margin:0 auto;padding:20px 0;
+  display:flex;align-items:center;border:0;border-bottom:1px solid rgba(18,61,48,.1);
+  background:transparent;box-shadow:none;
+}
+body:has(#login:not([hidden])) .brandbar>a{
+  display:flex;align-items:center;gap:13px;text-decoration:none;color:var(--auth-forest);
+  font-size:20px;font-weight:850;letter-spacing:-.04em;
+}
+body:has(#login:not([hidden])) .brandbar img{
+  width:48px;height:48px;object-fit:contain;border-radius:13px;
+  background:#fff;padding:4px;box-shadow:0 5px 18px rgba(18,61,48,.09);
+}
+body:has(#login:not([hidden])) .brandbar b{color:#8c6b32}
+body:has(#login:not([hidden])) .brandbar small{
+  display:block;margin-top:2px;color:#718075;font-size:9px;font-weight:750;
+  letter-spacing:.14em;text-transform:uppercase;
+}
+body:has(#login:not([hidden])) main{
+  width:min(100% - 36px,520px);margin:auto;padding:clamp(38px,8vh,82px) 0 42px;
+}
+body:has(#login:not([hidden])) #welcomeTitle{
+  max-width:500px;margin:0 auto 22px;text-align:center;
+  color:var(--auth-forest);font-size:clamp(32px,5vw,46px);
+  line-height:1.08;letter-spacing:-.055em;font-weight:850;
+}
+body:has(#login:not([hidden])) #login{
+  display:block!important;margin:0;padding:clamp(24px,5vw,38px);
+  border:1px solid rgba(185,154,92,.38);border-top:4px solid var(--auth-gold);
+  border-radius:24px;background:rgba(255,255,255,.94);
+  box-shadow:var(--auth-shadow);backdrop-filter:blur(12px);
+}
+body:has(#login:not([hidden])) #login h2{
+  margin:0 0 10px;color:var(--auth-forest);font-size:clamp(23px,4vw,29px);
+  letter-spacing:-.04em;line-height:1.2;
+}
+body:has(#login:not([hidden])) #login>p:first-of-type{
+  margin:0 0 26px;color:var(--auth-muted);font-size:14px;line-height:1.7;
+}
+body:has(#login:not([hidden])) #emailLogin{display:grid;gap:12px}
+body:has(#login:not([hidden])) #emailLogin label{
+  display:grid;gap:9px;color:#334f40;font-size:13px;font-weight:750;
+}
+body:has(#login:not([hidden])) #emailLogin input{
+  width:100%;min-height:54px;padding:0 15px;border:1px solid #cbd8ce;
+  border-radius:12px;background:#fbfcf9;color:#173b2e;font:inherit;font-size:15px;
+  transition:border-color .18s,box-shadow .18s;
+}
+body:has(#login:not([hidden])) #emailLogin input::placeholder{color:#9aa69c}
+body:has(#login:not([hidden])) #emailLogin input:focus{
+  outline:0;border-color:#47795b;box-shadow:0 0 0 4px rgba(71,121,91,.14);
+}
+body:has(#login:not([hidden])) #emailLogin button{
+  width:100%;min-height:54px;margin-top:3px;padding:13px 18px;
+  border:1px solid var(--auth-forest);border-radius:12px;
+  background:linear-gradient(135deg,#1d5942,#123d30);color:#fff;
+  font:inherit;font-weight:800;box-shadow:0 9px 20px rgba(18,61,48,.17);
+  transition:transform .18s,box-shadow .18s,opacity .18s;
+}
+body:has(#login:not([hidden])) #emailLogin button:hover:not(:disabled){
+  transform:translateY(-1px);box-shadow:0 13px 25px rgba(18,61,48,.22);
+}
+body:has(#login:not([hidden])) #emailLogin button:disabled{opacity:.65;cursor:wait}
+body:has(#login:not([hidden])) #login>p[style*="text-align:center"]{
+  display:flex;align-items:center;gap:13px;color:#879389!important;
+  font-size:12px;margin:20px 0!important;
+}
+body:has(#login:not([hidden])) #login>p[style*="text-align:center"]::before,
+body:has(#login:not([hidden])) #login>p[style*="text-align:center"]::after{
+  content:"";height:1px;flex:1;background:#e5eae3;
+}
+body:has(#login:not([hidden])) #google{
+  min-height:52px;width:100%;display:flex;align-items:center;justify-content:center;
+  gap:11px;border:1px solid #d4ded6!important;border-radius:12px;
+  background:#fff!important;color:#234536!important;font:inherit;font-weight:750;
+  box-shadow:0 3px 12px rgba(18,61,48,.04);
+}
+body:has(#login:not([hidden])) #google::before{
+  content:"G";display:grid;place-items:center;width:23px;height:23px;
+  border:1px solid #e5e9e5;border-radius:50%;font-family:Arial,sans-serif;
+  font-size:15px;font-weight:800;color:#4285f4;background:#fff;
+}
+body:has(#login:not([hidden])) #google:hover{border-color:#8fae96!important;background:#f9fbf8!important}
+body:has(#login:not([hidden])) #login>p:last-child{
+  margin:16px 0 0;color:#77867b;font-size:12px;line-height:1.6;text-align:center;
+}
+body:has(#login:not([hidden])) #status{
+  min-height:24px;margin:13px 0 0;text-align:center;color:#496b55;
+  font-size:13px;line-height:1.55;
+}
+body:has(#login:not([hidden])) main>p:last-child{
+  margin:18px 0 0;text-align:center;font-size:13px;line-height:1.6;
+}
+body:has(#login:not([hidden])) main>p:last-child a{
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  color:#315f43;font-weight:750;text-decoration:none;
+  padding:11px 15px;border:1px solid #d6e1d5;border-radius:999px;
+  background:rgba(255,255,255,.7);
+}
+body:has(#login:not([hidden])) main>p:last-child a:hover{
+  border-color:var(--auth-gold);background:#fff;
+}
+body:has(#login:not([hidden])) :focus-visible{
+  outline:3px solid var(--auth-gold);outline-offset:3px;
+}
+@media(max-width:520px){
+  body:has(#login:not([hidden])) .brandbar{width:calc(100% - 32px);padding:15px 0}
+  body:has(#login:not([hidden])) .brandbar img{width:42px;height:42px}
+  body:has(#login:not([hidden])) .brandbar>a{font-size:18px}
+  body:has(#login:not([hidden])) main{width:calc(100% - 28px);padding:42px 0 30px}
+  body:has(#login:not([hidden])) #welcomeTitle{font-size:34px;margin-bottom:19px}
+  body:has(#login:not([hidden])) #login{padding:23px 19px;border-radius:19px}
+}
+@media(prefers-reduced-motion:reduce){
+  body:has(#login:not([hidden])) *,body:has(#login:not([hidden])) *::before,
+  body:has(#login:not([hidden])) *::after{transition:none!important;animation:none!important}
+}
