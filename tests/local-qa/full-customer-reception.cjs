@@ -3,6 +3,7 @@
  * Camera uses the manual entry path; actual camera hardware remains a separate acceptance gate.
  */
 const assert=require("node:assert/strict"),{randomUUID}=require("node:crypto"),{chromium}=require("playwright");
+const grantLoopbackAccess=require("./grant-loopback-access.cjs");
 const apiBase="http://127.0.0.1:54321",app="http://127.0.0.1:4173";
 const anon=process.env.QA_ANON_KEY,service=process.env.QA_SERVICE_KEY;
 assert.ok(anon&&service,"Disposable local Supabase keys required");
@@ -25,10 +26,11 @@ async function person(label){
  assert.ok(auth.ok&&auth.data?.access_token&&auth.data?.refresh_token,"Genuine GoTrue JWT issued");
  const check=await api("/auth/v1/user","GET",undefined,auth.data.access_token);
  pass(label+" independently authenticated",check.ok&&check.data?.id===created.data.id);
- return{id:created.data.id,token:auth.data.access_token,session:auth.data};
+ return{id:created.data.id,token:auth.data.access_token,session:auth.data,email,password};
 }
 async function sessionPage(browser,identity,path){
  const context=await browser.newContext({viewport:{width:390,height:844},reducedMotion:"reduce"});
+ await grantLoopbackAccess(context,app);
  await context.route("https://fkktmbffvwyhgcbppwtv.supabase.co/**",route=>{prodRequests++;return route.abort()});
  await context.route("**/*",async route=>{
   const u=new URL(route.request().url());
@@ -40,12 +42,14 @@ async function sessionPage(browser,identity,path){
  });
  const page=await context.newPage();
  await page.goto(app+"/emergency.html",{waitUntil:"domcontentloaded"});
- await page.evaluate(async({apiBase,anon,session})=>{
-  const {createClient}=await import("https://esm.sh/@supabase/supabase-js@2.49.4");
+ await page.evaluate(async({apiBase,anon,email,password,id})=>{
+  const {createClient}=await import("https://esm.sh/@supabase/supabase-js@2.121.0");
   const db=createClient(apiBase,anon);
-  const r=await db.auth.setSession({access_token:session.access_token,refresh_token:session.refresh_token});
-  if(r.error||!r.data.session)throw Error("Authenticated browser session could not persist");
- },{apiBase,anon,session:identity.session});
+  const r=await db.auth.signInWithPassword({email,password});
+  if(r.error||!r.data.session)throw Error("Genuine browser sign-in failed: "+(r.error?.code||r.error?.name||"no-session"));
+  const verified=await db.auth.getUser();
+  if(verified.error||verified.data.user?.id!==id)throw Error("Browser identity verification failed");
+ },{apiBase,anon,email:identity.email,password:identity.password,id:identity.id});
  await page.goto(app+path,{waitUntil:"domcontentloaded"});
  return{context,page};
 }
