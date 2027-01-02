@@ -3,6 +3,7 @@
  */
 const assert=require('node:assert/strict'),{randomUUID}=require('node:crypto');
 const {chromium}=require('playwright');
+const grantLoopbackAccess=require('./grant-loopback-access.cjs');
 const base='http://127.0.0.1:54321',site='http://127.0.0.1:4173';
 const anon=process.env.QA_ANON_KEY,service=process.env.QA_SERVICE_KEY;
 assert.ok(anon&&service,'Disposable Supabase keys required');
@@ -21,10 +22,11 @@ async function user(label){
  assert.ok(created.ok&&created.data?.id);
  const signed=await api('/auth/v1/token?grant_type=password','POST',{email,password});
  assert.ok(signed.ok&&signed.data?.access_token);
- return{id:created.data.id,token:signed.data.access_token,session:signed.data};
+ return{id:created.data.id,token:signed.data.access_token,session:signed.data,email,password};
 }
 async function pageFor(browser,who,path,width=390){
  const ctx=await browser.newContext({viewport:{width,height:844},acceptDownloads:true,reducedMotion:'reduce'});
+ await grantLoopbackAccess(ctx,site);
  await ctx.route('https://fkktmbffvwyhgcbppwtv.supabase.co/**',r=>r.abort());
  await ctx.route('**/*',async route=>{
   const u=new URL(route.request().url());
@@ -36,12 +38,14 @@ async function pageFor(browser,who,path,width=390){
  });
  const page=await ctx.newPage();
  await page.goto(site+'/emergency.html',{waitUntil:'domcontentloaded'});
- await page.evaluate(async({base,anon,session})=>{
-  const {createClient}=await import('https://esm.sh/@supabase/supabase-js@2.49.4');
-  const db=createClient(base,anon);
-  const r=await db.auth.setSession({access_token:session.access_token,refresh_token:session.refresh_token});
-  if(r.error||!r.data.session)throw Error('Genuine browser SDK session failed');
- },{base,anon,session:who.session});
+ await page.evaluate(async({base,anon,email,password,id})=>{
+  const {createClient}=await import('https://esm.sh/@supabase/supabase-js@2.121.0');
+  const client=createClient(base,anon);
+  const r=await client.auth.signInWithPassword({email,password});
+  if(r.error||!r.data.session)throw Error('Genuine browser password Auth failed: '+(r.error?.code||r.error?.name||'no-session'));
+  const verified=await client.auth.getUser();
+  if(verified.error||verified.data.user?.id!==id)throw Error('Genuine browser identity verification failed');
+ },{base,anon,email:who.email,password:who.password,id:who.id});
  await page.goto(site+'/'+path,{waitUntil:'domcontentloaded'});
  return{ctx,page};
 }
