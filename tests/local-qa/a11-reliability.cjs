@@ -1,4 +1,5 @@
 /* A-11 Trust: authenticated local GoTrue & disposable Postgres only. No hosted calls. */
+const {upgradeToAal2}=require('./admin-aal2-fixture.cjs');
 const assert=require('node:assert/strict'),{randomUUID}=require('node:crypto');
 const base='http://127.0.0.1:54321',anon=process.env.QA_ANON_KEY,service=process.env.QA_SERVICE_KEY;
 assert.ok(anon&&service,'Disposable Supabase auth credentials required');
@@ -16,12 +17,15 @@ async function person(label){
  const email='qa-a11-trust-'+label+'-'+randomUUID()+'@example.invalid',password=randomUUID()+randomUUID();
  const a=await api('/auth/v1/admin/users','POST',{email,password,email_confirm:true},service);
  assert.ok(a.ok);const s=await api('/auth/v1/token?grant_type=password','POST',{email,password});
- assert.ok(s.ok&&s.data?.access_token);return{id:a.data.id,token:s.data.access_token};
+ assert.ok(s.ok&&s.data?.access_token);return{id:a.data.id,password,token:s.data.access_token};
 }
 (async()=>{
  const [owner,other,admin,doctor,reviewer]=await Promise.all(['owner','other','admin','doctor','reviewer'].map(person));
  const role=await api('/rest/v1/admin_users','POST',{user_id:admin.id},service);assert.ok(role.ok);
  const independentRole=await api('/rest/v1/admin_users','POST',{user_id:reviewer.id},service);assert.ok(independentRole.ok);
+ const adminAal1=admin.token;
+ await Promise.all([upgradeToAal2(admin,anon),upgradeToAal2(reviewer,anon)]);
+ check('password-only admin cannot suspend accounts',!(await rpc('decide_health_account_enforcement',{p_target_user:owner.id,p_new_status:'suspended',p_reason:'AAL1 negative auth test'},adminAal1)).ok);
  check('anonymous reliability access denied',!(await rpc('a11_my_reliability',{},anon)).ok);
  const initial=await rpc('a11_my_reliability',{},owner.token);
  check('initial score 60 neutral with no automatic deductions',initial.ok&&initial.data.score===60&&initial.data.classification==='neutral'&&initial.data.automatic_deductions_enabled===false&&initial.data.emergency_eligibility_unchanged===true);
