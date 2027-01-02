@@ -1,5 +1,6 @@
 /* B05 genuine local Auth JWT and private Supabase Storage enforcement. */
 const assert=require('node:assert/strict'),{randomUUID}=require('node:crypto');
+const {upgradeToAal2}=require('./admin-aal2-fixture.cjs');
 const base='http://127.0.0.1:54321',anon=process.env.QA_ANON_KEY,service=process.env.QA_SERVICE_KEY;
 assert.ok(anon&&service);if(process.env.QA_PROJECT_URL&&process.env.QA_PROJECT_URL!==base)throw Error('Hosted DB prohibited');
 let count=0;function pass(n,v){assert.ok(v,n);count++;console.log('PASS B05 storage '+n)}
@@ -9,10 +10,11 @@ async function req(path,method='GET',body,token=anon,contentType='application/js
 const rpc=(name,args,token)=>req('/rest/v1/rpc/'+name,'POST',args,token);
 async function user(label){const email='b05-storage-'+label+'-'+randomUUID()+'@example.invalid',password=randomUUID()+randomUUID();
 const u=await req('/auth/v1/admin/users','POST',{email,password,email_confirm:true},service);assert.ok(u.ok&&u.data.id);
-const t=await req('/auth/v1/token?grant_type=password','POST',{email,password});assert.ok(t.ok);return{id:u.data.id,token:t.data.access_token};}
+const t=await req('/auth/v1/token?grant_type=password','POST',{email,password});assert.ok(t.ok);return{id:u.data.id,email,password,token:t.data.access_token};}
 (async()=>{
  const [admin,owner,outsider]=await Promise.all(['admin','owner','outsider'].map(user));
  assert.ok((await req('/rest/v1/admin_users','POST',{user_id:admin.id},service)).ok);
+ await upgradeToAal2(admin,anon);
  const animal=await req('/rest/v1/customer_animals?select=id','POST',{user_id:owner.id,name:'Synthetic medical privacy case',species:'Dog'},owner.token);
  assert.ok(animal.ok&&animal.data.length===1);
  const path=owner.id+'/'+animal.data[0].id+'/'+randomUUID()+'.pdf';
