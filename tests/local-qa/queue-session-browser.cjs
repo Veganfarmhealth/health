@@ -3,6 +3,7 @@
  */
 const assert=require('node:assert/strict'),{randomUUID}=require('node:crypto');
 const {chromium}=require('playwright'),AxeBuilder=require('@axe-core/playwright').default;
+const grantLoopbackAccess=require('./grant-loopback-access.cjs');
 const base='http://127.0.0.1:54321',app='http://127.0.0.1:4173',anon=process.env.QA_ANON_KEY,service=process.env.QA_SERVICE_KEY;
 assert.ok(anon&&service);let count=0;
 function pass(label,result){assert.ok(result,label);count++;console.log('PASS queue session browser '+label)}
@@ -15,11 +16,12 @@ async function user(label){
  const email='qa-queue-session-'+label+'-'+randomUUID()+'@example.invalid',password=randomUUID()+randomUUID();
  const u=await api('/auth/v1/admin/users','POST',{email,password,email_confirm:true},service);assert.ok(u.ok);
  const t=await api('/auth/v1/token?grant_type=password','POST',{email,password});assert.ok(t.ok);
- return{id:u.data.id,session:t.data,token:t.data.access_token};
+ return{id:u.data.id,session:t.data,token:t.data.access_token,email,password};
 }
 const clinic=name=>({name,doctor_details:'Synthetic QA',address:'QA road Mumbai',city:'Mumbai',state:'Maharashtra',pin_code:'400001',phone:'0000000000',latitude:19.076,longitude:72.878,consultation_fee_paise:0,services:['consultation'],species:['Dog'],doctor_name:'Synthetic',registration_number:'QA-NONREAL',registration_authority:'QA',identity_checked_at:new Date().toISOString(),registration_checked_at:new Date().toISOString(),qualifications_checked_at:new Date().toISOString(),clinic_checked_at:new Date().toISOString(),verification_status:'approved',active:true,published:true});
 async function pageFor(browser,who,filename,viewport){
  const context=await browser.newContext({viewport,reducedMotion:'reduce'});
+ await grantLoopbackAccess(context,app);
  await context.route('https://fkktmbffvwyhgcbppwtv.supabase.co/**',route=>route.abort());
  await context.route('**/*',async route=>{
   const url=new URL(route.request().url());
@@ -30,12 +32,14 @@ async function pageFor(browser,who,filename,viewport){
  });
  const page=await context.newPage();
  await page.goto(app+'/emergency.html',{waitUntil:'domcontentloaded'});
- await page.evaluate(async({base,anon,session})=>{
-  const {createClient}=await import('https://esm.sh/@supabase/supabase-js@2.49.4');
+ await page.evaluate(async({base,anon,email,password,id})=>{
+  const {createClient}=await import('https://esm.sh/@supabase/supabase-js@2.121.0');
   const client=createClient(base,anon);
-  const r=await client.auth.setSession({access_token:session.access_token,refresh_token:session.refresh_token});
-  if(r.error||!r.data.session)throw Error('Genuine local SDK session was not persisted');
- },{base,anon,session:who.session});
+  const r=await client.auth.signInWithPassword({email,password});
+  if(r.error||!r.data.session)throw Error('Genuine browser password Auth failed: '+(r.error?.code||r.error?.name||'no-session'));
+  const verified=await client.auth.getUser();
+  if(verified.error||verified.data.user?.id!==id)throw Error('Genuine browser identity verification failed');
+ },{base,anon,email:who.email,password:who.password,id:who.id});
  await page.goto(app+'/'+filename,{waitUntil:'domcontentloaded'});
  return{context,page};
 }
@@ -57,6 +61,7 @@ async function pageFor(browser,who,filename,viewport){
  try{
   // Public kiosk is anonymous and uses a different browser context without Auth.
   const kioskContext=await browser.newContext({viewport:{width:390,height:844},reducedMotion:'reduce'});
+  await grantLoopbackAccess(kioskContext,app);
   await kioskContext.route('https://fkktmbffvwyhgcbppwtv.supabase.co/**',route=>route.abort());
   await kioskContext.route('**/*',async route=>{
    const u=new URL(route.request().url());
