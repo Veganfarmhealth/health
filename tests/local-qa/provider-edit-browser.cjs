@@ -1,6 +1,7 @@
 /* Phase 13 Feature 17: genuine local Supabase administrator browser, protected editing, private audits and axe. */
 const assert=require('node:assert/strict'),{randomUUID}=require('node:crypto');
 const {chromium}=require('playwright'),AxeBuilder=require('@axe-core/playwright').default;
+const grantLoopbackAccess=require('./grant-loopback-access.cjs');
 const base='http://127.0.0.1:54321',app='http://127.0.0.1:4173',anon=process.env.QA_ANON_KEY,service=process.env.QA_SERVICE_KEY;
 assert.ok(anon&&service);let passed=0;
 function check(label,result){assert.ok(result,label);passed++;console.log('PASS protected provider browser '+label)}
@@ -13,10 +14,11 @@ async function user(label){
  const email='qa-provider-admin-ui-'+label+'-'+randomUUID()+'@example.invalid',password=randomUUID()+randomUUID();
  const c=await api('/auth/v1/admin/users','POST',{email,password,email_confirm:true},service);assert.ok(c.ok);
  const s=await api('/auth/v1/token?grant_type=password','POST',{email,password});assert.ok(s.ok);
- return{id:c.data.id,session:s.data,token:s.data.access_token};
+ return{id:c.data.id,email,password,session:s.data,token:s.data.access_token};
 }
 async function pageFor(browser,who,viewport){
  const context=await browser.newContext({viewport,reducedMotion:'reduce'});
+ await grantLoopbackAccess(context,app);
  await context.route('https://fkktmbffvwyhgcbppwtv.supabase.co/**',r=>r.abort());
  await context.route('**/*',async route=>{
   const u=new URL(route.request().url());
@@ -27,12 +29,14 @@ async function pageFor(browser,who,viewport){
  });
  const page=await context.newPage();
  await page.goto(app+'/emergency.html',{waitUntil:'domcontentloaded'});
- await page.evaluate(async ({base,anon,session})=>{
-  const {createClient}=await import('https://esm.sh/@supabase/supabase-js@2.49.4');
+ await page.evaluate(async ({base,anon,email,password,id})=>{
+  const {createClient}=await import('https://esm.sh/@supabase/supabase-js@2.121.0');
   const client=createClient(base,anon);
-  const result=await client.auth.setSession({access_token:session.access_token,refresh_token:session.refresh_token});
-  if(result.error||!result.data.session)throw Error('Local GoTrue session not persisted');
- },{base,anon,session:who.session});
+  const login=await client.auth.signInWithPassword({email,password});
+  if(login.error||!login.data.session)throw Error('Genuine local browser sign-in failed: '+(login.error?.code||login.error?.name||'no-session'));
+  const identity=await client.auth.getUser();
+  if(identity.error||identity.data.user?.id!==id)throw Error('Local browser identity verification failed');
+ },{base,anon,email:who.email,password:who.password,id:who.id});
  await page.goto(app+'/admin-healthcare-network.html',{waitUntil:'domcontentloaded'});
  return{context,page};
 }
