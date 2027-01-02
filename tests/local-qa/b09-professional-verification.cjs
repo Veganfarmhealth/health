@@ -1,5 +1,6 @@
 /* B-09 professional milestones: genuine isolated GoTrue, RLS, review audit. */
 const assert=require("node:assert/strict"),{randomUUID}=require("node:crypto"),{execFileSync}=require("node:child_process");
+const {upgradeToAal2}=require("./admin-aal2-fixture.cjs");
 const root="http://127.0.0.1:54321",anon=process.env.QA_ANON_KEY,service=process.env.QA_SERVICE_KEY;
 assert.ok(anon&&service,"Disposable local Supabase credentials required");
 if(process.env.QA_PROJECT_URL&&process.env.QA_PROJECT_URL!==root)throw Error("Hosted QA forbidden");
@@ -13,7 +14,7 @@ async function user(label){
  const email="qa-b09-review-"+label+"-"+randomUUID()+"@example.invalid",password=randomUUID()+randomUUID();
  const made=await api("/auth/v1/admin/users","POST",{email,password,email_confirm:true},service);assert.ok(made.ok&&made.data?.id);
  const login=await api("/auth/v1/token?grant_type=password","POST",{email,password});assert.ok(login.ok&&login.data?.access_token);
- return{id:made.data.id,token:login.data.access_token};
+ return{id:made.data.id,email,password,token:login.data.access_token};
 }
 const specimen=(who,reg)=>({
  applicant_id:who.id,requested_role:"veterinarian",professional_name:"Synthetic QA Applicant",
@@ -23,6 +24,7 @@ const specimen=(who,reg)=>({
 (async()=>{
  const [admin,owner,other,duplicate]=await Promise.all(["admin","owner","other","duplicate"].map(user));
  assert.ok((await api("/rest/v1/admin_users","POST",{user_id:admin.id},service)).ok);
+ await upgradeToAal2(admin,anon);
  const registration="B09-"+randomUUID();
  const ownerApp=await api("/rest/v1/professional_onboarding_applications?select=id,status","POST",specimen(owner,registration),owner.token);
  pass("applicant creates persisted private application",ownerApp.ok&&ownerApp.data?.[0]?.status==="pending");
