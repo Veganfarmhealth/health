@@ -1,5 +1,6 @@
 /* A-11 private no-show accountability: disposable local JWT test only. */
 const assert=require('node:assert/strict'),{randomUUID}=require('node:crypto');
+const {upgradeToAal2}=require('./admin-aal2-fixture.cjs');
 const base='http://127.0.0.1:54321',anon=process.env.QA_ANON_KEY,service=process.env.QA_SERVICE_KEY;
 assert.ok(anon&&service,'Disposable local Supabase credentials required');
 if(process.env.QA_PROJECT_URL&&process.env.QA_PROJECT_URL!==base)throw Error('Refusing hosted QA');
@@ -13,11 +14,12 @@ async function user(label){
  const email='qa-no-show-'+label+'-'+randomUUID()+'@example.invalid',password=randomUUID()+randomUUID();
  const u=await req('/auth/v1/admin/users','POST',{email,password,email_confirm:true},service);assert.ok(u.ok,'create '+label);
  const login=await req('/auth/v1/token?grant_type=password','POST',{email,password});assert.ok(login.ok&&login.data?.access_token);
- return{id:u.data.id,token:login.data.access_token};
+ return{id:u.data.id,email,password,token:login.data.access_token};
 }
 (async()=>{
  const [owner,outsider,clinicStaff,reviewer]=await Promise.all(['owner','outsider','staff','reviewer'].map(user));
  const admin=await req('/rest/v1/admin_users','POST',{user_id:reviewer.id},service);assert.ok(admin.ok);
+ await upgradeToAal2(reviewer,anon);
  const now=new Date().toISOString();
  const clinic=await req('/rest/v1/clinics?select=id','POST',{
  name:'Synthetic A11 Accountability Clinic',doctor_details:'QA only',address:'Fake QA Avenue',
