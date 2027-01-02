@@ -1,14 +1,16 @@
 /* B07 support: genuine disposable GoTrue+RLS customer, admin and banned JWT. */
 const assert=require('node:assert/strict'),{randomUUID}=require('node:crypto');
+const {upgradeToAal2}=require('./admin-aal2-fixture.cjs');
 const root='http://127.0.0.1:54321',anon=process.env.QA_ANON_KEY,service=process.env.QA_SERVICE_KEY;
 assert.ok(anon&&service,'Only isolated credentials accepted');if(process.env.QA_PROJECT_URL&&process.env.QA_PROJECT_URL!==root)throw Error('Hosted QA prohibited');
 let count=0;const pass=(name,ok)=>{assert.ok(ok,name);count++;console.log('PASS B07 support '+name)};
 async function api(path,method='GET',body,token=anon){const r=await fetch(root+path,{method,headers:{apikey:anon,Authorization:'Bearer '+token,Prefer:'return=representation',...(body===undefined?{}:{'Content-Type':'application/json'})},...(body===undefined?{}:{body:JSON.stringify(body)})});let data;try{data=await r.json()}catch{}return{ok:r.ok,data,status:r.status}}
 const rpc=(n,args,token)=>api('/rest/v1/rpc/'+n,'POST',args,token);
-async function person(label){const email='qa-b07-support-'+label+'-'+randomUUID()+'@example.invalid',password=randomUUID()+randomUUID();const a=await api('/auth/v1/admin/users','POST',{email,password,email_confirm:true},service);assert.ok(a.ok&&a.data?.id);const b=await api('/auth/v1/token?grant_type=password','POST',{email,password});assert.ok(b.ok&&b.data?.access_token);return{id:a.data.id,token:b.data.access_token};}
+async function person(label){const email='qa-b07-support-'+label+'-'+randomUUID()+'@example.invalid',password=randomUUID()+randomUUID();const a=await api('/auth/v1/admin/users','POST',{email,password,email_confirm:true},service);assert.ok(a.ok&&a.data?.id);const b=await api('/auth/v1/token?grant_type=password','POST',{email,password});assert.ok(b.ok&&b.data?.access_token);return{id:a.data.id,email,password,token:b.data.access_token};}
 (async()=>{
  const [admin,owner,foreign]=await Promise.all(['admin','owner','foreign'].map(person));
  assert.ok((await api('/rest/v1/admin_users','POST',{user_id:admin.id},service)).ok);
+ await upgradeToAal2(admin,anon);
  const args={p_category:'technical',p_subject:'Synthetic support test',p_description:'Synthetic local-only support ticket, no private customer information.',p_request_key:randomUUID()};
  pass('anonymous cannot submit support ticket',!(await rpc('create_health_support_ticket',args,anon)).ok);
  pass('invalid subject cannot create ticket',!(await rpc('create_health_support_ticket',{...args,p_subject:'short',p_request_key:randomUUID()},owner.token)).ok);
