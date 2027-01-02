@@ -42,7 +42,7 @@ jobs:
           done
       - name: Install local Chromium
         run: |
-          npm install --no-save --package-lock=false playwright@1.66.1 @axe-core/playwright@4.10.2
+          npm install --no-save --package-lock=false playwright@1.66.1 @axe-core/playwright@4.10.2 @supabase/supabase-js@2.57.4
           npx playwright install --with-deps chromium webkit
       - name: Targeted caregiver browser privacy regression
         timeout-minutes: 5
