@@ -1,6 +1,7 @@
 /* Feature 17 customer referral journey: real local Auth, real PostgREST and axe. */
 const assert=require('node:assert/strict'),{randomUUID}=require('node:crypto');
 const {chromium}=require('playwright'),AxeBuilder=require('@axe-core/playwright').default;
+const grantLoopbackAccess=require('./grant-loopback-access.cjs');
 const base='http://127.0.0.1:54321',app='http://127.0.0.1:4173',anon=process.env.QA_ANON_KEY,service=process.env.QA_SERVICE_KEY;
 assert.ok(anon&&service,'Disposable credentials required');let count=0;
 function pass(name,condition){assert.ok(condition,name);count++;console.log('PASS healthcare referral browser '+name)}
@@ -13,11 +14,12 @@ async function user(label){
  const email='qa-network-ui-'+label+'-'+randomUUID()+'@example.invalid',password=randomUUID()+randomUUID();
  const u=await api('/auth/v1/admin/users','POST',{email,password,email_confirm:true},service);assert.ok(u.ok);
  const t=await api('/auth/v1/token?grant_type=password','POST',{email,password});assert.ok(t.ok);
- return{id:u.data.id,session:t.data,token:t.data.access_token};
+ return{id:u.data.id,email,password,session:t.data,token:t.data.access_token};
 }
 const clinic=(name)=>({name,doctor_details:'Synthetic',address:'QA lane Mumbai',city:'Mumbai',state:'Maharashtra',pin_code:'400001',phone:'0000000000',latitude:19.076,longitude:72.878,consultation_fee_paise:0,services:['consultation'],species:['Dog'],doctor_name:'QA',registration_number:'QA-NONREAL',registration_authority:'QA',identity_checked_at:new Date().toISOString(),registration_checked_at:new Date().toISOString(),qualifications_checked_at:new Date().toISOString(),clinic_checked_at:new Date().toISOString(),verification_status:'approved',active:true,published:true});
 async function sessionPage(browser,who,viewport){
  const context=await browser.newContext({viewport,reducedMotion:'reduce'});
+ await grantLoopbackAccess(context,app);
  await context.route('https://fkktmbffvwyhgcbppwtv.supabase.co/**',route=>route.abort());
  await context.route('**/*',async route=>{
   const u=new URL(route.request().url());if(u.origin!=='http://127.0.0.1:4173'||!(u.pathname.endsWith('.html')||u.pathname.endsWith('.js')))return route.continue();
@@ -26,12 +28,14 @@ async function sessionPage(browser,who,viewport){
  });
  const page=await context.newPage();
  await page.goto(app+'/emergency.html',{waitUntil:'domcontentloaded'});
- await page.evaluate(async({base,anon,session})=>{
-  const {createClient}=await import('https://esm.sh/@supabase/supabase-js@2.49.4');
+ await page.evaluate(async({base,anon,email,password,id})=>{
+  const {createClient}=await import('https://esm.sh/@supabase/supabase-js@2.121.0');
   const db=createClient(base,anon);
-  const r=await db.auth.setSession({access_token:session.access_token,refresh_token:session.refresh_token});
-  if(r.error||!r.data.session)throw Error('Local session setup failed');
- },{base,anon,session:who.session});
+  const login=await db.auth.signInWithPassword({email,password});
+  if(login.error||!login.data.session)throw Error('Genuine local browser sign-in failed: '+(login.error?.code||login.error?.name||'no-session'));
+  const identity=await db.auth.getUser();
+  if(identity.error||identity.data.user?.id!==id)throw Error('Local browser identity verification failed');
+ },{base,anon,email:who.email,password:who.password,id:who.id});
  await page.goto(app+'/healthcare-network.html',{waitUntil:'domcontentloaded'});
  return {context,page};
 }
