@@ -2,6 +2,7 @@
  * Never contacts a hosted environment. Synthetic test evidence only.
  */
 const assert=require('node:assert/strict'),{randomUUID}=require('node:crypto');
+const {upgradeToAal2}=require('./admin-aal2-fixture.cjs');
 const root='http://127.0.0.1:54321',endpoint=root+'/functions/v1/rescue-evidence';
 const anon=process.env.QA_ANON_KEY,service=process.env.QA_SERVICE_KEY;
 assert.ok(anon&&service,'Local-only keys required');
@@ -19,7 +20,7 @@ async function makeUser(label){
  assert.ok(u.ok&&u.data?.id);
  const login=await api('/auth/v1/token?grant_type=password','POST',{email,password});
  assert.ok(login.ok&&login.data?.access_token);
- return{id:u.data.id,token:login.data.access_token};
+ return{id:u.data.id,email,password,token:login.data.access_token};
 }
 const validPdf=Buffer.from('%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF\n');
 async function upload({emergency,token,key=randomUUID(),bytes=validPdf,mime='application/pdf',filename='proof.pdf',description='Synthetic rescue intake evidence for authorization testing'}){
@@ -147,6 +148,9 @@ async function list(emergency,token,action='list'){
  pass('previously authorized admin JWT loses evidence access after logout',!(await list(emergency,admin.token)).ok);
  const freshAdmin=await makeUser('enforcement-admin');
  assert.ok((await api('/rest/v1/admin_users','POST',{user_id:freshAdmin.id},service)).ok);
+ const aal1Token=freshAdmin.token;
+ await upgradeToAal2(freshAdmin,anon);
+ pass('AAL1 newly promoted rescue administrator cannot enforce account suspension',!(await rpc('decide_health_account_enforcement',{p_target_user:owner.id,p_new_status:'suspended',p_reason:'AAL1 must not suspend rescue coordinator'},aal1Token)).ok);
  const enforce=await rpc('decide_health_account_enforcement',{
   p_target_user:owner.id,p_new_status:'suspended',
   p_reason:'Synthetic B10 quarantine session enforcement verification'
