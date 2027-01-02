@@ -1,11 +1,12 @@
 const grantLoopbackAccess=require('./grant-loopback-access.cjs');
 /* B-07 genuine Auth Chromium: customer support, privacy and admin six-width review. */
 const assert=require('node:assert/strict'),{randomUUID}=require('node:crypto'),{chromium}=require('playwright');
+const {upgradeToAal2}=require('./admin-aal2-fixture.cjs');
 const base='http://127.0.0.1:54321',site='http://127.0.0.1:4173',anon=process.env.QA_ANON_KEY,service=process.env.QA_SERVICE_KEY;
 assert.ok(anon&&service,'Local Supabase keys required');if(process.env.QA_PROJECT_URL&&process.env.QA_PROJECT_URL!==base)throw Error('Hosted project forbidden');
 let count=0;function pass(name,ok){assert.ok(ok,name);count++;console.log('PASS B07 browser '+name)}
 async function api(path,method='GET',body,token=anon){const r=await fetch(base+path,{method,headers:{apikey:anon,Authorization:'Bearer '+token,Prefer:'return=representation',...(body===undefined?{}:{'Content-Type':'application/json'})},...(body===undefined?{}:{body:JSON.stringify(body)})});let data;try{data=await r.json()}catch{}return{ok:r.ok,data,status:r.status}}
-async function user(label){const email='b07-browser-'+label+'-'+randomUUID()+'@example.invalid',password=randomUUID()+randomUUID();const made=await api('/auth/v1/admin/users','POST',{email,password,email_confirm:true},service);assert.ok(made.ok&&made.data?.id);const signed=await api('/auth/v1/token?grant_type=password','POST',{email,password});assert.ok(signed.ok&&signed.data?.access_token);return{id:made.data.id,token:signed.data.access_token,session:signed.data}}
+async function user(label){const email='b07-browser-'+label+'-'+randomUUID()+'@example.invalid',password=randomUUID()+randomUUID();const made=await api('/auth/v1/admin/users','POST',{email,password,email_confirm:true},service);assert.ok(made.ok&&made.data?.id);const signed=await api('/auth/v1/token?grant_type=password','POST',{email,password});assert.ok(signed.ok&&signed.data?.access_token);return{id:made.data.id,email,password,token:signed.data.access_token,session:signed.data}}
 async function browse(browser,who,path,width=390){const ctx=await browser.newContext({viewport:{width,height:844},reducedMotion:'reduce'});
  await grantLoopbackAccess(ctx,'http://127.0.0.1:4173');
 await ctx.route('https://fkktmbffvwyhgcbppwtv.supabase.co/**',route=>route.abort());
@@ -13,6 +14,9 @@ await ctx.route('**/*',async route=>{const url=new URL(route.request().url());if
 const page=await ctx.newPage();if(who){await page.goto(site+'/emergency.html',{waitUntil:'domcontentloaded'});await page.evaluate(async({base,anon,session})=>{const{createClient}=await import('https://esm.sh/@supabase/supabase-js@2.49.4');const client=createClient(base,anon);const r=await client.auth.setSession({access_token:session.access_token,refresh_token:session.refresh_token});if(r.error||!r.data.session)throw Error('Local authenticated session unavailable')},{base,anon,session:who.session})}
 await page.goto(site+'/'+path,{waitUntil:'domcontentloaded'});return{ctx,page}}
 (async()=>{const [admin,customer,outsider]=await Promise.all(['admin','customer','outsider'].map(user));assert.ok((await api('/rest/v1/admin_users','POST',{user_id:admin.id},service)).ok);
+ const passwordOnlyAdmin={...admin,session:{...admin.session}};
+ await upgradeToAal2(admin,anon);
+ admin.session={...admin.session,access_token:admin.token,refresh_token:admin.refreshToken};
 const adminAuth=await api('/rest/v1/rpc/check_health_admin','POST',{},admin.token);pass('synthetic administrator session passes genuine platform RPC',adminAuth.ok&&adminAuth.data===true);
 const browser=await chromium.launch();try{
  const owner=await browse(browser,customer,'support.html');
@@ -52,6 +56,8 @@ const browser=await chromium.launch();try{
   await p.locator('#nextState').selectOption('pending');await p.locator('#note').fill('Synthetic independent private support decision for authenticated browser regression.');await p.locator('#decision button').click();
   await p.getByText('Private case decision and audit recorded.',{exact:false}).waitFor({timeout:25000});pass('administrator records actual audited ticket decision',true);
  }finally{await adminSupport.ctx.close()}
+ const aal1Privacy=await browse(browser,passwordOnlyAdmin,'admin-privacy-requests.html');
+ try{await aal1Privacy.page.getByText('Administrator authenticator verification required.',{exact:false}).waitFor({timeout:25000});pass('AAL1 admin cannot view private review workspace',await aal1Privacy.page.locator('#workspace').isHidden())}finally{await aal1Privacy.ctx.close()}
  const adminPrivacy=await browse(browser,admin,'admin-privacy-requests.html');
  try{const p=adminPrivacy.page;await p.locator('#workspace').waitFor({state:'visible',timeout:25000});
   await p.locator('#results article').first().waitFor({state:'visible',timeout:25000});
