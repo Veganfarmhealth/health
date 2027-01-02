@@ -77,6 +77,7 @@ function localFixtureClear(id){
  pass('owner immediately revokes future access',revoked.ok&&revoked.data===true);
  pass('revoked veterinarian download now denied',!(await download(vet)).ok);
  pass('revoked clinician request now denied',!(await rpc('request_shared_medical_document',{p_grant_id:grantId},vet.token)).ok);
+ pass('revoked clinician cannot mint a new signed URL',!(await api('/storage/v1/object/sign/vfh-medical-private/'+path,'POST',{expiresIn:60},vet.token)).ok);
  const again=await rpc('grant_medical_document',args,owner.token);
  pass('explicit renewal permitted without new public exposure',again.ok&&again.data===grantId);
  pass('renewed veterinarian access works',(await download(vet)).ok);
